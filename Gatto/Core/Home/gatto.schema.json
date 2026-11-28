@@ -254,6 +254,18 @@
         }
       }
     },
+    "skills": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "the skill folders gatto reads from the home and the project.",
+      "properties": {
+        "list": {
+          "type": "boolean",
+          "default": true,
+          "description": "tell the model which skills exist. false keeps the list out of the prompt; /skills and /<name> still work."
+        }
+      }
+    },
     "update_check": {
       "type": "boolean",
       "description": "may gatto ask github whether a newer release exists. absent means never asked, and nothing is sent."

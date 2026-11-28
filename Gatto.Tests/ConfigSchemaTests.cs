@@ -44,6 +44,7 @@ public class ConfigSchemaTests
         { "properties.search.properties.tavily.properties", nameof(GattoConfig.TavilyKeys) },
         { "properties.search.properties.searxng.properties", nameof(GattoConfig.SearxngKeys) },
         { "properties.memory.properties", nameof(GattoConfig.MemoryKeys) },
+        { "properties.skills.properties", nameof(GattoConfig.SkillsKeys) },
         { "properties.defaults.additionalProperties.properties", nameof(GattoConfig.DefaultsEntryKeys) },
     };
 
@@ -56,6 +57,7 @@ public class ConfigSchemaTests
         nameof(GattoConfig.TavilyKeys) => GattoConfig.TavilyKeys,
         nameof(GattoConfig.SearxngKeys) => GattoConfig.SearxngKeys,
         nameof(GattoConfig.MemoryKeys) => GattoConfig.MemoryKeys,
+        nameof(GattoConfig.SkillsKeys) => GattoConfig.SkillsKeys,
         nameof(GattoConfig.DefaultsEntryKeys) => GattoConfig.DefaultsEntryKeys,
         _ => throw new InvalidOperationException($"no reader array named '{name}'"),
     };

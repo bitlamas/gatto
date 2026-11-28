@@ -265,6 +265,88 @@ public sealed class ResumeEqualityTests : IDisposable
         Assert.Equal(BaselineMarks.Sha256Hex(later), mark.Sha256);
     }
 
+    private string HomeSkill(string name, string description = "does it", string body = "body")
+    {
+        var dir = Path.Combine(_home, "skills", name);
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, "SKILL.md");
+        File.WriteAllText(file, $"---\ndescription: {description}\n---\n{body}");
+        return file;
+    }
+
+    private static string LastUser(JsonElement body) =>
+        body.GetProperty("messages").EnumerateArray().Last(m => m.GetProperty("role").GetString() == "user").GetProperty("content").GetString()!;
+
+    //a replay sends the stored prefix and names each skill whose row moved once, the next resume names none
+    [Fact]
+    public async Task A_REPLAYED_RESUME_NAMES_A_SKILL_ADDED_CHANGED_OR_REMOVED_ONCE()
+    {
+        await using var server = new FakeOpenAiServer();
+        Home(server);
+        HomeSkill("kept");
+        var edited = HomeSkill("edited", "before");
+        var gone = HomeSkill("gone");
+        await Run(server, "-p", "first");
+        var added = HomeSkill("added");
+        HomeSkill("edited", "after");
+        Directory.Delete(Path.GetDirectoryName(gone)!, recursive: true);
+
+        await Run(server, "-p", "second", "--continue");
+        await Run(server, "-p", "third", "--continue");
+
+        var carried = LastUser(server.RequestBodies[1]);
+        Assert.Contains($"Skill added: added ({added}).", carried, StringComparison.Ordinal);
+        Assert.Contains($"Skill removed: gone ({gone}).", carried, StringComparison.Ordinal);
+        Assert.Contains($"Skill changed: edited ({edited}).", carried, StringComparison.Ordinal);
+        Assert.DoesNotContain("kept", carried, StringComparison.Ordinal);
+        AssertPrefix(server.RequestBodies[0], server.RequestBodies[1]);
+        Assert.Equal("third", LastUser(server.RequestBodies[2]));
+    }
+
+    //the row is the source, so a body edit and a change to a row the budget left out move nothing the model was told
+    [Fact]
+    public async Task A_BODY_EDIT_AND_A_LEFT_OUT_ROW_SEND_NO_NOTE()
+    {
+        await using var server = new FakeOpenAiServer();
+        Home(server);
+        var start = new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        for (var i = 0; i < 25; i++)
+        {
+            HomeSkill($"skill-{i:00}", new string('d', 300));
+            Directory.SetCreationTimeUtc(Path.Combine(_home, "skills", $"skill-{i:00}"), start.AddMinutes(i));
+        }
+        await Run(server, "-p", "first");
+        var system = server.RequestBodies[0].GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Assert.DoesNotContain("skill-24", system, StringComparison.Ordinal);
+        HomeSkill("skill-00", new string('d', 300), "a new body");
+        HomeSkill("skill-24", "a new description");
+        Directory.SetCreationTimeUtc(Path.Combine(_home, "skills", "skill-24"), start.AddMinutes(24));
+
+        var (_, err) = await RunCapture(server, "-p", "second", "--continue");
+
+        Assert.DoesNotContain("told the model", err, StringComparison.Ordinal);
+        Assert.Equal("second", LastUser(server.RequestBodies[1]));
+    }
+
+    //the skill lands between the launch read and the recompose, so only the recompose's baseline names it
+    [Fact]
+    public async Task A_RESET_RESUME_STORES_THE_SKILL_ROWS_OF_THE_TEXT_IT_LEADS_WITH()
+    {
+        await using var server = new FakeOpenAiServer();
+        Home(server);
+        await Run(server, "-p", "first");
+        Directory.CreateDirectory(Path.Combine(_home, "extensions"));
+        File.WriteAllText(Path.Combine(_home, "extensions", "planted_tool.csx"),
+            """Gatto.Register("planted_tool", "a planted tool", "{\"type\":\"object\"}", (a,c,t) => System.Threading.Tasks.Task.FromResult(new Gatto.Core.Tools.ToolResult("ok")));""");
+        server.OnNextRequest = () => HomeSkill("late");
+        await Run(server, "-p", "second", "--continue");
+        var files = Directory.GetFiles(Path.Combine(_home, "sessions"), "*.jsonl").Where(f => !f.EndsWith(".ledger.jsonl", StringComparison.Ordinal)).OrderBy(f => f, StringComparer.Ordinal).ToList();
+        var system = File.ReadLines(files[^1]).Select(l => JsonDocument.Parse(l).RootElement)
+            .First(e => e.TryGetProperty("role", out var r) && r.GetString() == "system").GetProperty("content").GetString()!;
+        Assert.Contains("- late: does it", system, StringComparison.Ordinal);
+        Assert.Equal("late", Assert.Single(SessionStore.LoadBaseline(files[^1])!.Sources.Skills!).Name);
+    }
+
     [Fact]
     public async Task A_session_saved_by_the_launch_holds_its_baseline()
     {

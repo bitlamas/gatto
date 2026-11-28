@@ -1895,6 +1895,110 @@ public class GattoAppTests : IDisposable
         Assert.Contains("POLICY-AFTER-SWITCH", System(1), StringComparison.Ordinal);
     }
 
+    private void HomeSkill(string name)
+    {
+        var dir = Path.Combine(_home, "skills", name);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "SKILL.md"), $"---\ndescription: does {name}\n---\nbody");
+    }
+
+    //a skill dropped in after the launch read is absent from the next turn and present after each recompose: /new and a /model on the serve route
+    [Theory]
+    [InlineData("/new")]
+    [InlineData("/model gemma-model")]
+    public async Task A_SKILL_DROPPED_IN_MID_SESSION_IS_LISTED_AFTER_A_RECOMPOSE(string recompose)
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        var port = new Uri(server.BaseUrl).Port;
+        WriteModel("qwen-model", port, "\"auto_serve\":false");
+        WriteModel("gemma-model", port, "\"auto_serve\":false");
+        HomeSkill("at-launch");
+        server.OnNextRequest = () => HomeSkill("dropped-in");
+        server.Enqueue(Completion("one"));
+        server.Enqueue(Completion("two"));
+
+        Console.SetIn(new StringReader($"hi\n{recompose}\nhi again\n/quit\n"));
+        var stdout = new StringWriter();
+        Console.SetOut(stdout);
+        await GattoApp.RunAsync(Array.Empty<string>());
+
+        var sent = server.RequestBodies.Where(b => b.TryGetProperty("messages", out _)).ToList();
+        Assert.True(sent.Count == 2, stdout.ToString());
+        string System(int i) => sent[i].GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Assert.Contains("- at-launch: does at-launch", System(0), StringComparison.Ordinal);
+        Assert.DoesNotContain("dropped-in", System(0), StringComparison.Ordinal);
+        Assert.Contains("- at-launch: does at-launch\n  " + Path.Combine(_home, "skills", "at-launch", "SKILL.md") + "\n- dropped-in: does dropped-in", System(1), StringComparison.Ordinal);
+    }
+
+    //launch says nothing about skills, and /skills on the plain face prints each row with its place and label
+    [Fact]
+    public async Task LAUNCH_PRINTS_NOTHING_ABOUT_SKILLS_AND_THE_PLAIN_SKILLS_LISTS_EACH_ROW()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteModel("qwen-model", new Uri(server.BaseUrl).Port, "\"auto_serve\":false");
+        HomeSkill("deploy");
+        Directory.CreateDirectory(Path.Combine(_home, "skills", "broken-one"));
+        var loser = Path.Combine(_cwd, ".gatto", "skills", "deploy");
+        Directory.CreateDirectory(loser);
+        File.WriteAllText(Path.Combine(loser, "SKILL.md"), "body");
+
+        Console.SetIn(new StringReader("/skills\n/quit\n"));
+        var stdout = new StringWriter();
+        Console.SetOut(stdout);
+        await GattoApp.RunAsync(Array.Empty<string>());
+
+        var output = stdout.ToString();
+        var listing = output.IndexOf("  deploy  does deploy  (home, listed)", StringComparison.Ordinal);
+        Assert.True(listing > 0, output);
+        Assert.DoesNotContain("broken-one", output[..listing], StringComparison.Ordinal);
+        Assert.Contains("  broken-one  not read: no SKILL.md  (home)", output, StringComparison.Ordinal);
+        Assert.Contains("  deploy  same name as " + Path.Combine(_home, "skills", "deploy", "SKILL.md") + "  (project)", output, StringComparison.Ordinal);
+    }
+
+    //context reads the last composition, so after a /new it counts the list that /new composed and not the launch's
+    [Fact]
+    public async Task CONTEXT_AFTER_A_NEW_COUNTS_THE_SKILLS_THE_NEW_PROMPT_HOLDS()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model","glyphs":"unicode"}""");
+        WriteModel("qwen-model", new Uri(server.BaseUrl).Port, "\"auto_serve\":false");
+        server.OnNextRequest = () => HomeSkill("dropped-in");
+
+        Console.SetIn(new StringReader("/new\n/context\n/quit\n"));
+        var stdout = new StringWriter();
+        Console.SetOut(stdout);
+        await GattoApp.RunAsync(Array.Empty<string>());
+
+        Assert.Matches(@"■ skills · 1\s+≈\d+", stdout.ToString());
+    }
+
+    //the launch recomposes once an extension brings a policy line, and that second composition carries the list
+    [Fact]
+    public async Task A_LAUNCH_WITH_A_POLICY_LINE_CARRIES_THE_LIST()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteModel("qwen-model", new Uri(server.BaseUrl).Port, "\"auto_serve\":false");
+        Directory.CreateDirectory(Path.Combine(_home, "extensions"));
+        File.WriteAllText(Path.Combine(_home, "extensions", "zz_policy.csx"), "Gatto.Policy(\"POLICY-AT-LAUNCH\");");
+        HomeSkill("at-launch");
+        server.Enqueue(Completion("one"));
+
+        Console.SetIn(new StringReader("hi\n/quit\n"));
+        Console.SetOut(new StringWriter());
+        await GattoApp.RunAsync(Array.Empty<string>());
+
+        var system = server.RequestBodies.First(b => b.TryGetProperty("messages", out _)).GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Assert.Contains("POLICY-AT-LAUNCH", system, StringComparison.Ordinal);
+        Assert.Contains("- at-launch: does at-launch", system, StringComparison.Ordinal);
+    }
+
     //the command /model must update the value ResolveRole consults. a stale launch value makes the local-model guard refuse every role, including the active one
 
     [Fact]
@@ -3652,6 +3756,13 @@ public class GattoAppTests : IDisposable
         var folders = Assert.IsType<(string NuGet, string HttpCache, string TempParent)>(GattoApp.SandboxFoldersDefault);
         foreach (var folder in new[] { folders.NuGet, folders.HttpCache, folders.TempParent })
             Assert.StartsWith(TestTempRoot.Root! + Path.DirectorySeparatorChar, folder, StringComparison.OrdinalIgnoreCase);
+    }
+
+    //every launch in the suite takes the run's own user folder, so no test reads the machine's other harness's skills
+    [Fact]
+    public void NO_LAUNCH_UNDER_TEST_READS_THE_MACHINES_USER_FOLDER()
+    {
+        Assert.StartsWith(TestTempRoot.Root! + Path.DirectorySeparatorChar, GattoApp.ProfileDefault, StringComparison.OrdinalIgnoreCase);
     }
 
     //a killed sandboxed session leaves its labels, so the next launch that opens a session removes them and says so once, in the session or on stderr under -p

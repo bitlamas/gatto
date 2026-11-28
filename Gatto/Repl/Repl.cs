@@ -175,7 +175,11 @@ public sealed partial class Repl(
     //what a role gate keeps for one session, cleared at /new through the caller since Repl never sees Roles. null clears nothing
     Action? newSession = null,
     //a one-slot holder the face fills, where a gate hands the links of a reply the session never showed. null draws no row
-    Action<IReadOnlyList<string>>?[]? citedSink = null)
+    Action<IReadOnlyList<string>>?[]? citedSink = null,
+    //the skills the session holds and the rows the last composition listed, read at each /skills. null lists none
+    Func<Gatto.Core.Skills.SkillSet>? listSkills = null,
+    Func<IReadOnlyList<Gatto.Core.Skills.SkillRow>>? listedSkills = null,
+    bool skillsList = true)   //the home's skills.list, so /skills can say a row is out because the list is off
 {
     //the links the turn's last reply cited unseen, held until the turn ends, since the gate names them inside it
     private IReadOnlyList<string>? _cited;

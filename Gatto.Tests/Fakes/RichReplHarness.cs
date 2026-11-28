@@ -194,7 +194,9 @@ public sealed class RichReplHarness
         //the login seams, absent as a local session
         Func<CancellationToken, Task<string>>? loginNow = null, Func<string>? logoutNow = null, string? noLoginLine = null,
         //what /new clears in a gate, and the slot a gate names a reply's unseen links into, absent as a seat with no gate
-        Action? newSession = null, Action<IReadOnlyList<string>>?[]? citedSink = null)
+        Action? newSession = null, Action<IReadOnlyList<string>>?[]? citedSink = null,
+        //the held skills, the rows the prompt listed and the home's list key, absent as a home with no skill
+        Func<Gatto.Core.Skills.SkillSet>? listSkills = null, Func<IReadOnlyList<Gatto.Core.Skills.SkillRow>>? listedSkills = null, bool skillsList = true)
     {
         Surface = new VtScreenSurface(width, height);
         _tap = new TappedSurface(Surface, _changes);
@@ -244,7 +246,8 @@ public sealed class RichReplHarness
             roleTint: roleTint, roleAvatar: roleAvatar, firstMessage: firstMessage,
             armTasks: tasks => _context.Tasks = tasks,
             readAllowance: readAllowance, allowanceEndpoint: allowanceEndpoint, noAllowanceLine: noAllowanceLine,
-            loginNow: loginNow, logoutNow: logoutNow, noLoginLine: noLoginLine, newSession: newSession, citedSink: citedSink);
+            loginNow: loginNow, logoutNow: logoutNow, noLoginLine: noLoginLine, newSession: newSession, citedSink: citedSink,
+            listSkills: listSkills, listedSkills: listedSkills, skillsList: skillsList);
     }
 
     //the tool context the loop runs on, which the rich face arms with its background tasks as the app context is armed

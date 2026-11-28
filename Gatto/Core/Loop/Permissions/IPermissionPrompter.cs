@@ -21,11 +21,11 @@ public sealed record PermissionRequest(
     string? EditOld = null, string? EditNew = null, Gatto.Core.Client.EditView? View = null,
     //the file a write would replace as the gate saw it when it asked, null when there was none
     ExistingFile? Existing = null,
-    //the guard on gatto's own folder that asked a call every pass would have let through, null for an ordinary prompt
+    //the guard on gatto's own folder or another program's skills that asked a call every pass would have let through, null for an ordinary prompt
     HomeGuard? Guard = null);
 
-//a write into gatto's own folder or a command that names it, the two calls the gate asks whatever wild or a grant says
-public enum HomeGuard { Write, Command }
+//a write into gatto's own folder, a command that names it, and a write into another program's skills folder, the calls the gate asks whatever wild or a grant says
+public enum HomeGuard { Write, Command, SkillWrite }
 
 //lines when the file reads as text and bytes otherwise, both null when it exists and could not be read
 public sealed record ExistingFile(int? Lines, long? Bytes);

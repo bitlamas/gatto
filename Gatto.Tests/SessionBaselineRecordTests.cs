@@ -17,7 +17,8 @@ public sealed class SessionBaselineRecordTests : IDisposable
 
     private static BaselineSources Full() => new("2026-09-29", "- a fact\n- another",
         new List<ContextFileMark> { new(@"C:\proj\GATTO.md", "aa"), new(@"C:\proj\sub\GATTO.md", "bb") },
-        new List<PolicyMark> { new("web_search", "use it \"quoted\"") }, "r1", "m1");
+        new List<PolicyMark> { new("web_search", "use it \"quoted\"") }, "r1", "m1",
+        new List<SkillRowMark> { new("deploy", @"C:\home\skills\deploy\SKILL.md", "s1"), new("lint", @"C:\proj\.gatto\skills\lint\SKILL.md", "s2") });
 
     private static BaselineSources Bare() => new(null, null, new List<ContextFileMark>(), new List<PolicyMark>(), "r0", "m0");
 
@@ -28,7 +29,8 @@ public sealed class SessionBaselineRecordTests : IDisposable
     //the round trip compares every field, a list element by element
     private static bool SameSources(BaselineSources a, BaselineSources b) =>
         a.Date == b.Date && a.Memory == b.Memory && a.ContextFiles.SequenceEqual(b.ContextFiles) && a.Policy.SequenceEqual(b.Policy)
-        && a.RoleAppendSha256 == b.RoleAppendSha256 && a.ModelAppendSha256 == b.ModelAppendSha256;
+        && a.RoleAppendSha256 == b.RoleAppendSha256 && a.ModelAppendSha256 == b.ModelAppendSha256
+        && (a.Skills ?? []).SequenceEqual(b.Skills ?? []);
 
     private static void AssertSame(SessionBaseline expected, SessionBaseline? actual)
     {
@@ -67,8 +69,18 @@ public sealed class SessionBaselineRecordTests : IDisposable
         var bare = Baseline(Bare(), new ThinkingMark(null, null));
         AssertSame(bare, RoundTrip(bare));
         var line = SessionStore.ChatJson(new ChatMessage("system", "sys"), null, bare);
-        foreach (var absent in new[] { "\"level\"", "\"body\"", "\"date\"", "\"memory\"" })
+        foreach (var absent in new[] { "\"level\"", "\"body\"", "\"date\"", "\"memory\"", "\"skills\"" })
             Assert.DoesNotContain(absent, line, StringComparison.Ordinal);
+    }
+
+    //an empty list is no row, so neither writer writes the key
+    [Fact]
+    public void AN_EMPTY_SKILLS_LIST_WRITES_NO_ARRAY_AND_ROWS_ROUND_TRIP()
+    {
+        var empty = Bare() with { Skills = [] };
+        Assert.DoesNotContain("\"skills\"", SessionStore.ChatJson(new ChatMessage("system", "sys"), null, Baseline(empty)), StringComparison.Ordinal);
+        var back = RoundTrip(Baseline(Full()))!;
+        Assert.Equal(Full().Skills, back.Sources.Skills);
     }
 
     [Fact]

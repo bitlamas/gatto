@@ -369,6 +369,12 @@ public sealed class SessionStore(string homePath, string cwd)
         w.WriteEndArray();
         w.WriteString("role_append_sha256", s.RoleAppendSha256);
         w.WriteString("model_append_sha256", s.ModelAppendSha256);
+        if (s.Skills is { Count: > 0 } skills)
+        {
+            w.WriteStartArray("skills");
+            foreach (var k in skills) { w.WriteStartObject(); w.WriteString("name", k.Name); w.WriteString("path", k.Path); w.WriteString("sha256", k.Sha256); w.WriteEndObject(); }
+            w.WriteEndArray();
+        }
         w.WriteEndObject();
     }
 
@@ -397,7 +403,11 @@ public sealed class SessionStore(string homePath, string cwd)
         s.GetProperty("context_files").EnumerateArray().Select(f => new ContextFileMark(f.GetProperty("path").GetString()!, f.GetProperty("sha256").GetString()!)).ToList(),
         s.GetProperty("policy").EnumerateArray().Select(p => new PolicyMark(p.GetProperty("extension").GetString()!, p.GetProperty("line").GetString()!)).ToList(),
         s.GetProperty("role_append_sha256").GetString()!,
-        s.GetProperty("model_append_sha256").GetString()!);
+        s.GetProperty("model_append_sha256").GetString()!,
+        //absent when the prompt held no skill row, which is no skill and not an older record
+        s.TryGetProperty("skills", out var sk)
+            ? sk.EnumerateArray().Select(k => new SkillRowMark(k.GetProperty("name").GetString()!, k.GetProperty("path").GetString()!, k.GetProperty("sha256").GetString()!)).ToList()
+            : null);
 
     //the update a user record carried, or null, and a malformed one is dropped since it only repeats what the model was told
     private static SessionUpdate? ReadUpdate(JsonElement el)

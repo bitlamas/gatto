@@ -1123,3 +1123,263 @@ public sealed class PermissionGateTests : IDisposable
         Assert.Equal(0, opaque.PreviewTotalLines);
     }
 }
+
+//the gate against real junctions, each judged by where it lands and never refused for being a link
+public sealed class PermissionGateLinkTests : IDisposable
+{
+    private readonly string _top = Directory.CreateTempSubdirectory("gatto-gatelink-").FullName;
+    private string Proj => Path.Combine(_top, "proj");
+    private string Away => Path.Combine(_top, "away");
+
+    public PermissionGateLinkTests()
+    {
+        Directory.CreateDirectory(Proj);
+        Directory.CreateDirectory(Path.Combine(Proj, "in"));
+        Directory.CreateDirectory(Away);
+        File.WriteAllText(Path.Combine(Away, "x.txt"), "away");
+        File.WriteAllText(Path.Combine(Proj, "in", "x.txt"), "in");
+        Links.Junction(Path.Combine(Proj, "out"), Away);
+        Links.Junction(Path.Combine(Proj, "stay"), Path.Combine(Proj, "in"));
+    }
+
+    public void Dispose() => Links.Remove(_top);
+
+    private static ToolCall Call(string tool, object args) => new("c1", tool, JsonSerializer.Serialize(args));
+
+    private static Task Check(PermissionGate gate, ToolCall call) => gate.CheckAsync(new HookPayload(Call: call));
+
+    private PermissionGate YesGate(PermissionStore? store = null, string? home = null) =>
+        new(store ?? PermissionStore.InMemory(Proj), prompter: null, autoYes: true, home: home);
+
+    public static TheoryData<string, string> Reaches => new()
+    {
+        { "read_file", "path" }, { "glob", "root" }, { "grep", "root" }, { "write_file", "path" }, { "edit_file", "path" },
+    };
+
+    private static object ArgsFor(string tool, string key, string path) => tool switch
+    {
+        "read_file" => new { path },
+        "glob" => new { pattern = "*", root = path },
+        "grep" => new { pattern = "x", root = path },
+        "write_file" => new { path, content = "x" },
+        _ => (object)new { path, old_string = "x", new_string = "y" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Reaches))]
+    public async Task UNDER_YES_A_JUNCTION_THAT_LEAVES_IS_REFUSED_AND_ONE_THAT_STAYS_PASSES(string tool, string key)
+    {
+        var leaves = tool is "glob" or "grep" ? Path.Combine(Proj, "out") : Path.Combine(Proj, "out", "x.txt");
+        var stays = tool is "glob" or "grep" ? Path.Combine(Proj, "stay") : Path.Combine(Proj, "stay", "x.txt");
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Check(YesGate(), Call(tool, ArgsFor(tool, key, leaves))));
+        Assert.Equal(PermissionGate.OutsideFolder, ex.Message);
+        await Check(YesGate(), Call(tool, ArgsFor(tool, key, stays)));
+    }
+
+    [Fact]
+    public async Task UNDER_YES_A_NEW_FILE_UNDER_A_JUNCTION_IS_JUDGED_BY_THE_TARGET()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Check(YesGate(), Call("write_file", new { path = Path.Combine(Proj, "out", "new", "n.txt"), content = "x" })));
+        Assert.Equal(PermissionGate.OutsideFolder, ex.Message);
+        await Check(YesGate(), Call("write_file", new { path = Path.Combine(Proj, "stay", "new", "n.txt"), content = "x" }));
+    }
+
+    [Fact]
+    public async Task UNDER_YES_A_STREAM_ON_A_PATH_THAT_LEAVES_IS_REFUSED()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Check(YesGate(), Call("read_file", new { path = Path.Combine(Proj, "out", "x.txt") + ":s" })));
+        Assert.Equal(PermissionGate.OutsideFolder, ex.Message);
+    }
+
+    [Fact]
+    public async Task A_GRANT_ON_A_JUNCTION_AND_A_GRANT_ON_ITS_TARGET_COVER_THE_SAME_FILE()
+    {
+        var shared = Path.Combine(_top, "shared");
+        Directory.CreateDirectory(shared);
+        var alias = Links.Junction(Path.Combine(_top, "alias"), shared);
+
+        var byLink = PermissionStore.InMemory(Proj);
+        byLink.GrantWriteDir(alias, persist: false);
+        await Check(YesGate(byLink), Call("write_file", new { path = Path.Combine(shared, "f.txt"), content = "x" }));
+
+        var byTarget = PermissionStore.InMemory(Proj);
+        byTarget.GrantWriteDir(shared, persist: false);
+        await Check(YesGate(byTarget), Call("write_file", new { path = Path.Combine(alias, "f.txt"), content = "x" }));
+    }
+
+    [Fact]
+    public async Task A_JUNCTION_IN_THE_WORKING_FOLDER_THAT_TARGETS_THE_HOME_GETS_THE_HOME_GUARD()
+    {
+        var home = Path.Combine(_top, "home");
+        Directory.CreateDirectory(home);
+        Links.Junction(Path.Combine(Proj, "h"), home);
+        var prompter = new FakePrompter(PermissionAnswer.Once);
+        var gate = new PermissionGate(PermissionStore.InMemory(Proj), prompter, autoYes: false, wild: new WildState { On = true }, home: home);
+
+        await Check(gate, Call("write_file", new { path = Path.Combine(Proj, "h", "gatto.json"), content = "{}" }));
+
+        Assert.Equal(HomeGuard.Write, prompter.Requests.Single().Guard);
+    }
+
+    [Fact]
+    public async Task A_JUNCTION_INSIDE_A_GRANT_THAT_LEAVES_IT_IS_ASKED_AND_A_PLAIN_FILE_THERE_IS_NOT()
+    {
+        var granted = Path.Combine(_top, "granted");
+        Directory.CreateDirectory(granted);
+        Links.Junction(Path.Combine(granted, "j"), Away);
+        var store = PermissionStore.InMemory(Proj);
+        store.GrantWriteDir(granted, persist: false);
+        var prompter = new FakePrompter(PermissionAnswer.Once);
+        var gate = new PermissionGate(store, prompter, autoYes: false);
+
+        await Check(gate, Call("write_file", new { path = Path.Combine(granted, "plain.txt"), content = "x" }));
+        Assert.Equal(0, prompter.CallCount);
+        await Check(gate, Call("write_file", new { path = Path.Combine(granted, "j", "x.txt"), content = "x" }));
+        Assert.Equal(1, prompter.CallCount);
+    }
+
+    [FileLinkFact]
+    public async Task UNDER_YES_A_WRITE_THROUGH_A_FILE_LINK_WHOSE_TARGET_IS_MISSING_IS_REFUSED()
+    {
+        var target = Path.Combine(Away, "notyet.txt");
+        var link = Links.FileLink(Path.Combine(Proj, "dead.txt"), target);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Check(YesGate(), Call("write_file", new { path = link, content = "x" })));
+        Assert.Equal(PermissionGate.OutsideFolder, ex.Message);
+        Assert.False(File.Exists(target));
+    }
+}
+
+//a held skill's folder is read under --yes like the working folder, and a write into either skills folder in the user's folder asks every time
+public sealed class PermissionGateSkillTests : IDisposable
+{
+    private readonly string _top = Directory.CreateTempSubdirectory("gatto-gateskill-").FullName;
+    private string Profile => Path.Combine(_top, "profile");
+    private string Home => Path.Combine(Profile, ".gatto");
+    private string Proj => Path.Combine(_top, "proj");
+    private string HomeSkills => Path.Combine(Home, "skills");
+    private string ClaudeSkills => Path.Combine(Profile, ".claude", "skills");
+
+    public PermissionGateSkillTests()
+    {
+        Directory.CreateDirectory(Proj);
+        Skill(HomeSkills, "deploy");
+        Directory.CreateDirectory(Path.Combine(HomeSkills, "deploy", "sub"));
+        File.WriteAllText(Path.Combine(HomeSkills, "deploy", "sub", "ref.md"), "ref");
+        Directory.CreateDirectory(Path.Combine(_top, "away"));
+        File.WriteAllText(Path.Combine(_top, "away", "x.md"), "away");
+        Links.Junction(Path.Combine(HomeSkills, "deploy", "out"), Path.Combine(_top, "away"));
+        Links.Junction(Path.Combine(HomeSkills, "deploy", "in"), Path.Combine(HomeSkills, "deploy", "sub"));
+        Directory.CreateDirectory(Path.Combine(HomeSkills, "deploy-extra"));
+        File.WriteAllText(Path.Combine(HomeSkills, "deploy-extra", "x.md"), "sibling");
+        Skill(Path.Combine(_top, "elsewhere"), "linked");
+        Links.Junction(Path.Combine(HomeSkills, "linked"), Path.Combine(_top, "elsewhere", "linked"));
+        Skill(Path.Combine(Proj, ".gatto", "skills"), "Deploy");
+        Skill(Path.Combine(Proj, ".gatto", "skills"), "local");
+        File.WriteAllText(Path.Combine(Proj, ".gatto", "skills", "local", "run.ps1"), "echo hi");
+    }
+
+    public void Dispose() => Links.Remove(_top);
+
+    private static void Skill(string skillsDir, string name)
+    {
+        Directory.CreateDirectory(Path.Combine(skillsDir, name));
+        File.WriteAllText(Path.Combine(skillsDir, name, "SKILL.md"), "---\ndescription: d\n---\nbody");
+    }
+
+    private IReadOnlyList<Gatto.Core.Skills.Skill> Held() =>
+        Gatto.Core.Skills.SkillDiscovery.Read(Home, Profile, Proj, compat: false, parents: false).Skills;
+
+    private PermissionGate Gate(IPermissionPrompter? prompter = null, bool autoYes = false, bool wild = false)
+    {
+        var held = Held();
+        return new PermissionGate(PermissionStore.InMemory(Proj), prompter, autoYes, wild: new WildState { On = wild }, home: Home, profile: Profile, skills: () => held);
+    }
+
+    private static ToolCall Call(string tool, object args) => new("c1", tool, JsonSerializer.Serialize(args));
+
+    private static Task Check(PermissionGate gate, ToolCall call) => gate.CheckAsync(new HookPayload(Call: call));
+
+    private static async Task Refused(PermissionGate gate, ToolCall call, string message) =>
+        Assert.Equal(message, (await Assert.ThrowsAsync<InvalidOperationException>(() => Check(gate, call))).Message);
+
+    [Fact]
+    public async Task UNDER_YES_A_HELD_HOME_SKILL_IS_READ_AND_NOTHING_BESIDE_IT_IS()
+    {
+        var yes = Gate(autoYes: true);
+        var folder = Path.Combine(HomeSkills, "deploy");
+
+        await Check(yes, Call("read_file", new { path = Path.Combine(folder, "SKILL.md") }));
+        await Check(yes, Call("glob", new { pattern = "*", root = folder }));
+        await Check(yes, Call("grep", new { pattern = "x", root = folder }));
+        await Check(yes, Call("read_file", new { path = Path.Combine(folder, "in", "ref.md") }));
+        await Refused(yes, Call("read_file", new { path = Path.Combine(HomeSkills, "deploy-extra", "x.md") }), PermissionGate.OutsideFolder);
+        await Refused(yes, Call("read_file", new { path = Path.Combine(folder, "out", "x.md") }), PermissionGate.OutsideFolder);
+        await Refused(yes, Call("read_file", new { path = Path.Combine(HomeSkills, "linked", "SKILL.md") }), PermissionGate.OutsideFolder);
+        await Refused(yes, Call("read_file", new { path = Path.Combine(HomeSkills, "SKILL.md") }), PermissionGate.OutsideFolder);
+    }
+
+    [Fact]
+    public async Task UNDER_YES_THE_FOLDER_THAT_LOST_A_NAME_GETS_NO_PASS_AND_A_PROJECT_SKILLS_SCRIPT_RUNS()
+    {
+        Skill(ClaudeSkills, "deploy");
+        Skill(ClaudeSkills, "theirs");
+        var set = Gatto.Core.Skills.SkillDiscovery.Read(Home, Profile, Proj, compat: true, parents: false);
+        Assert.Contains(set.NotSkills, n => n.Folder == Path.Combine(ClaudeSkills, "deploy"));
+        var yes = new PermissionGate(PermissionStore.InMemory(Proj), null, autoYes: true, home: Home, profile: Profile, skills: () => set.Skills);
+
+        await Refused(yes, Call("read_file", new { path = Path.Combine(ClaudeSkills, "deploy", "SKILL.md") }), PermissionGate.OutsideFolder);
+        await Check(yes, Call("read_file", new { path = Path.Combine(ClaudeSkills, "theirs", "SKILL.md") }));
+        await Check(yes, Call("shell", new { command = @"powershell -File .gatto\skills\local\run.ps1" }));
+    }
+
+    public static TheoryData<string> Writers => new() { "write_file", "edit_file" };
+
+    private static object WriteArgs(string tool, string path) =>
+        tool == "write_file" ? new { path, content = "x" } : new { path, old_string = "body", new_string = "b" };
+
+    [Theory]
+    [MemberData(nameof(Writers))]
+    public async Task A_WRITE_INTO_EITHER_SKILLS_FOLDER_IN_THE_USERS_FOLDER_IS_ASKED_IN_WILD_AND_REFUSED_WITH_NOBODY_TO_ASK(string tool)
+    {
+        Skill(ClaudeSkills, "theirs");
+        foreach (var (path, guard, refusal) in new[]
+        {
+            (Path.Combine(HomeSkills, "deploy", "SKILL.md"), HomeGuard.Write, PermissionGate.HomeWrite),
+            (Path.Combine(ClaudeSkills, "theirs", "SKILL.md"), HomeGuard.SkillWrite, PermissionGate.ClaudeSkillsWrite),
+        })
+        {
+            var prompter = new FakePrompter(PermissionAnswer.Once);
+            await Check(Gate(prompter, wild: true), Call(tool, WriteArgs(tool, path)));
+            Assert.Null(prompter.Requests.Single().GrantOffer);
+            Assert.Equal(guard, prompter.Requests.Single().Guard);
+            await Refused(Gate(autoYes: true), Call(tool, WriteArgs(tool, path)), refusal);
+            await Refused(Gate(prompter: null), Call(tool, WriteArgs(tool, path)), refusal);
+        }
+    }
+
+    [Fact]
+    public async Task A_JUNCTION_IN_THE_WORKING_FOLDER_THAT_TARGETS_THE_OTHER_PROGRAMS_SKILLS_IS_ASKED()
+    {
+        Directory.CreateDirectory(ClaudeSkills);
+        Links.Junction(Path.Combine(Proj, "theirs"), ClaudeSkills);
+        var prompter = new FakePrompter(PermissionAnswer.Once);
+
+        await Check(Gate(prompter, wild: true), Call("write_file", new { path = Path.Combine(Proj, "theirs", "new", "SKILL.md"), content = "x" }));
+
+        Assert.Equal(HomeGuard.SkillWrite, prompter.Requests.Single().Guard);
+    }
+
+    [Fact]
+    public async Task A_WRITE_INTO_THE_PROJECTS_OTHER_PROGRAM_SKILLS_IS_NOT_ASKED_IN_WILD()
+    {
+        var prompter = new FakePrompter();
+
+        await Check(Gate(prompter, wild: true), Call("write_file", new { path = Path.Combine(Proj, ".claude", "skills", "x", "SKILL.md"), content = "x" }));
+
+        Assert.Equal(0, prompter.CallCount);
+    }
+}

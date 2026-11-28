@@ -66,6 +66,7 @@ public static class SlashCommands
         new("/sandbox", "[on]", "show the sandbox state, or turn it on for this process"),
         new("/permissions", "[all|revoke <n>]", "review + revoke standing permission grants"),
         new("/tools", "", "list the tools armed this session", BypassesQueue: true),
+        new("/skills", "", "list the skills found and the folders that are not one", BypassesQueue: true),
         new("/context", "", "show what fills the context window", BypassesQueue: true),
         //with a reader it may read the provider first, so it waits in the queue, and the reader-less sentence answers at once during a turn
         new("/usage", "", "what the provider reports as left, and the session's cost"),

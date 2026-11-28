@@ -249,4 +249,67 @@ public class WorkspaceBoundaryTests
         Assert.True(b.NamesHome("dir $env:GATTO_HOME"));
         Assert.False(b.NamesHome("Get-Content ~\\.gatto\\gatto.json"));
     }
+
+    private static readonly string Away = Path.Combine(Path.GetTempPath(), "gatto-ws-0f3a", "away");
+
+    //a disk where proj\out lands in away and proj\stay lands in proj\in, and a path under proj\dead has no answer
+    private static string? FakeDisk(string path)
+    {
+        var full = Path.GetFullPath(path);
+        string Swap(string from, string to) => to + full[from.Length..];
+        if (full.StartsWith(Path.Combine(Root, "dead"), StringComparison.OrdinalIgnoreCase)) return null;
+        if (full.StartsWith(Path.Combine(Root, "out"), StringComparison.OrdinalIgnoreCase)) return Swap(Path.Combine(Root, "out"), Away);
+        if (full.StartsWith(Path.Combine(Root, "stay"), StringComparison.OrdinalIgnoreCase)) return Swap(Path.Combine(Root, "stay"), Path.Combine(Root, "in"));
+        return full;
+    }
+
+    private static WorkspaceBoundary FakeBoundary(string root, string? home = null) => new(root, _ => false, home, Profile, FakeDisk);
+
+    [Fact]
+    public void A_PATH_IS_JUDGED_WHERE_IT_LANDS_ON_DISK()
+    {
+        var b = FakeBoundary(Root);
+
+        Assert.False(b.Inside(Path.Combine(Root, "out", "x.txt")));
+        Assert.True(b.Inside(Path.Combine(Root, "stay", "x.txt")));
+        Assert.False(b.Inside(Path.Combine(Root, "dead", "x.txt")));
+    }
+
+    [Fact]
+    public void NO_ANSWER_LEAVES_THE_HOME_TO_ITS_TEXT()
+    {
+        var home = Path.Combine(Root, "dead", "home");
+        var b = FakeBoundary(Root, home);
+
+        Assert.True(b.InHome(Path.Combine(home, "gatto.json")));
+        Assert.False(b.InHome(Path.Combine(Root, "dead", "other.txt")));
+    }
+
+    [Fact]
+    public void A_ROOT_BEHIND_A_LINK_IS_COMPARED_FINAL_TO_FINAL()
+    {
+        var b = FakeBoundary(Path.Combine(Root, "out"));
+
+        Assert.True(b.Inside(Path.Combine(Away, "x.txt")));
+        Assert.True(b.Inside(Path.Combine(Root, "out", "x.txt")));
+        Assert.False(b.Inside(Path.Combine(Root, "in", "x.txt")));
+    }
+
+    [Fact]
+    public void A_HOME_BEHIND_A_JUNCTION_IS_THE_HOME_BY_EITHER_SPELLING()
+    {
+        var top = Directory.CreateTempSubdirectory("gatto-ws-home-").FullName;
+        try
+        {
+            var real = Path.Combine(top, "real-home");
+            Directory.CreateDirectory(real);
+            var spelled = Links.Junction(Path.Combine(top, "home"), real);
+            var b = new WorkspaceBoundary(Path.Combine(top, "proj"), _ => false, spelled, top);
+
+            Assert.True(b.InHome(Path.Combine(spelled, "gatto.json")));
+            Assert.True(b.InHome(Path.Combine(real, "gatto.json")));
+            Assert.True(b.NamesHome($"Get-Content '{Path.Combine(spelled, "gatto.json")}'"));
+        }
+        finally { Links.Remove(top); }
+    }
 }

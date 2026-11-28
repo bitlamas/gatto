@@ -168,6 +168,23 @@ public static class GattoApp
         public void Dispose() => SandboxFoldersOverride.Value = null;
     }
 
+    //a test's own user folder, carried like the probe deadline, so a launch under test reads no skill and spells no home from the machine's
+    private static readonly AsyncLocal<string?> ProfileOverride = new();
+
+    internal static IDisposable ProfileScope(string profile)
+    {
+        ProfileOverride.Value = profile;
+        return new ProfileReset();
+    }
+
+    //the user folder a launch takes when no scope names its own, null in production. a test run sets it so the suite never reads the machine's
+    internal static string? ProfileDefault { get; set; }
+
+    private sealed class ProfileReset : IDisposable
+    {
+        public void Dispose() => ProfileOverride.Value = null;
+    }
+
     //a test's trace switch, carried in its own async flow like the probe deadline, so a parallel test never writes a trace
     private static readonly AsyncLocal<bool> TraceOverride = new();
 
@@ -753,7 +770,7 @@ public static class GattoApp
             //one instance holds what the launch resolves and every switch moves, so no switch reads a copy another switch left behind
             state = new LaunchState(args, config, home, cwd, rolesDir, modelsDir, endpoints, launchEndpoint, sessionModel, warn, memoryOn, policyLines, glyphs, bare,
                 sessionOf: bare ? () => null : () => sessions.Identity.IdText,   //the prefix a check prices belongs to no session, so a bare launch names none
-                catalogue: catalogue, catalogueFor: launchEndpointName);
+                catalogue: catalogue, catalogueFor: launchEndpointName, profile: ProfileOverride.Value ?? ProfileDefault);
 
             launchRole = picked.Role;
             string? brokenName = picked.BrokenName, brokenMessage = picked.BrokenMessage;
@@ -806,10 +823,8 @@ public static class GattoApp
             state.Endpoint = r.Endpoint;
             state.EndpointName = r.EndpointName;
             state.ModelString = r.ModelString;
-            state.Comp = r.Comp;
             //the prefix RecomposeSystem falls back to when a mid-session .gatto.json edit is malformed, so it holds the last one that composed
-            state.LastComposedSystem = state.Comp.SystemText;
-            state.LastComposedSources = state.Comp.Sources;
+            state.Commit(r.Comp, r.Skills);
             //the launch and every committed switch write the three shell variables through the one helper, and a refused switch never reaches it
             state.AdoptEnvironment();
         }
@@ -995,7 +1010,8 @@ public static class GattoApp
             var wildForbiddenBy = ProjectFileConfig.EffectiveWildAllowed(cwd, out var forbiddingFile) ? null : forbiddingFile;
             wildState = new WildState { On = (permissions.Wild || config.Wild) && wildForbiddenBy is null, ForbiddenBy = wildForbiddenBy };
 
-            gate = new PermissionGate(permissions, permPrompter, autoYes: args.Yes, wild: wildState, home: home);
+            gate = new PermissionGate(permissions, permPrompter, autoYes: args.Yes, wild: wildState, home: home, profile: state.Profile,
+                skills: () => state.Skills.Skills);
             //ahead of the gate, so a write outside the role's folder is refused before anyone is asked. the role is read at each call, so a /role moves the limit
             hooks.On(HookEvent.ToolCall, payload =>
                 state.Role?.WriteDir is { } dir && payload.Call is { } call && RoleWriteLimit.Refusal(cwd, [dir], call, RoleWriteLimit.OnDisk) is { } refusal
@@ -1176,9 +1192,7 @@ public static class GattoApp
             {
                 //the resolution and the state both hold a composition from before the extensions loaded, so both are reassigned here
                 launchRes = state.ResolveRole(launchRole);
-                state.Comp = launchRes.Comp;
-                state.LastComposedSystem = state.Comp.SystemText;
-                state.LastComposedSources = state.Comp.Sources;
+                state.Commit(launchRes.Comp, launchRes.Skills);
             }
             return null;
         }
@@ -1446,7 +1460,7 @@ public static class GattoApp
                 serverGone: () => state.Model is { } served
                     ? ServeLines.GoneLine(new ServeManager(home, ServeCommand.ServerBinaryFor(served, config)).Dead(served.Profile.Port), glyphs)
                     : null,
-                        autoCompact: config.AutoCompact, permissions: permissions, listTools: listTools, listPolicy: listPolicy, commands: commands, memoryWarning: launchRes.MemoryTruncatedLines > 0 ? MemoryTruncationWarning(launchRes.MemoryTruncatedLines) : null, cloudNotice: cloudNotice, sandboxNotice: sandboxLine, wildNotice: wildLaunchNotice, inbox: config.Inbox, inboxPause: config.InboxPause, servedNotice: servedInSession && servedLine is not null ? TermText.Sanitize(ServeNotice.Text(servedLine)) : null, launchWarnings: launchWarnings, cloud: state.Cloud, readUsage: usageMeter.Read, onUsageChanged: repaint => usageMeter.Changed = repaint,piggyback: piggyback, turnAbort: turnAbort,
+                        autoCompact: config.AutoCompact, permissions: permissions, listTools: listTools, listPolicy: listPolicy, listSkills: () => state.Skills, listedSkills: () => state.LastListedSkills, skillsList: config.SkillsList, commands: commands, memoryWarning: launchRes.MemoryTruncatedLines > 0 ? MemoryTruncationWarning(launchRes.MemoryTruncatedLines) : null, cloudNotice: cloudNotice, sandboxNotice: sandboxLine, wildNotice: wildLaunchNotice, inbox: config.Inbox, inboxPause: config.InboxPause, servedNotice: servedInSession && servedLine is not null ? TermText.Sanitize(ServeNotice.Text(servedLine)) : null, launchWarnings: launchWarnings, cloud: state.Cloud, readUsage: usageMeter.Read, onUsageChanged: repaint => usageMeter.Changed = repaint,piggyback: piggyback, turnAbort: turnAbort,
                 //a session with no model talks to a server gatto does not manage, so the notice says that instead of offering a model fix
                 unmanagedNotice: !state.ServedHere() && state.Listed is not { Count: > 0 } && !state.Cloud ? UnmanagedSession.ModelUnavailable(state.LaunchBaseUrl) : null,
                 cloudSwitchHint: unlistedRemote && state.Cloud ? CloudSwitchHint(state.EndpointName) : null,
@@ -1465,11 +1479,11 @@ public static class GattoApp
                 newSession: citationGate.Reset, citedSink: citedSink,
                 noAllowanceLine: state.ServedHere() ? Gatto.Repl.Repl.LocalAllowance
                     : usageMeter.Read().HasReader ? null : $"endpoint {state.EndpointName} reports no allowance",
-                //read when /context asks, so a /role or /model since is followed. the shape is the loop's last request, its tools split by origin
+                //read when /context asks, so a /role, /model, /new or compaction since is followed. the shape is the loop's last request, its tools split by origin
                 contextInputs: usage =>
                 {
                     var shape = loop.RequestShape;
-                    return new ContextInputs(state.ModelString, state.Comp.SystemText, state.Comp.SystemParts ?? [],
+                    return new ContextInputs(state.ModelString, state.LastComposedSystem, state.LastSystemParts ?? [],
                         [.. shape.Tools.Where(t => !tools.IsExtension(t.Name))], [.. shape.Tools.Where(t => tools.IsExtension(t.Name))],
                         shape, state.ContextBudget, loop.ArmedAutoCompactAt, usage.Ratio, usage.LastPromptTokens, loop.LastTimings, loop.LastUsage,
                         state.EntryOf(state.ModelString)?.Windows);

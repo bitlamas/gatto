@@ -17,7 +17,11 @@ public sealed record Composition(
     //the values the text was composed from, so a resume can say what changed without composing again
     Gatto.Core.Client.BaselineSources Sources,
     //the same text split by source, so /context can count each part
-    IReadOnlyList<Gatto.Core.Loop.ContextPartText>? SystemParts = null);
+    IReadOnlyList<Gatto.Core.Loop.ContextPartText>? SystemParts = null)
+{
+    //the rows the skills block took, empty when no block was composed, which /skills reads to say what the model was told
+    public IReadOnlyList<Gatto.Core.Skills.SkillRow> ListedSkills { get; init; } = [];
+}
 
 //role x model x context files, pure and total so /role and /compact can recompose through it
 public static class RoleComposition
@@ -56,6 +60,9 @@ public static class RoleComposition
         DateTime? date = null,
         string? memoryIndex = null,
         int memoryTruncatedLines = 0,
+        //the rows the caller cut from the held set, so Compose reads no folder, and the count the budget left out
+        IReadOnlyList<Gatto.Core.Skills.SkillRow>? skills = null,
+        int skillsLeftOut = 0,
         IReadOnlyList<(string Extension, string Line)>? policyLines = null,
         //the level saved for a model with no profile, a cloud model, read after the profile so a local model's order is unchanged
         ThinkingLevel? savedEffort = null)
@@ -100,6 +107,10 @@ public static class RoleComposition
             .Select(p => (Label: p.Label, Detail: p.Detail, Text: p.Text!))
             .Concat(contextFiles.Select(f => (Label: "context files", Detail: (string?)$"{contextFiles.Count}", Text: $"## Context: {f.Path}\n{f.Content}")))
             .ToList();
+        //a raw role and a seat that cannot read a file get no list, since the list is a pointer to files read with read_file
+        IReadOnlyList<Gatto.Core.Skills.SkillRow> listed = !role.Raw && (role.Tools is null || role.Tools.Contains("read_file")) ? skills ?? [] : [];
+        if (Gatto.Core.Skills.SkillList.Block(listed, skillsLeftOut) is { } skillsBlock) labelled.Add(("skills", $"{listed.Count}", skillsBlock));
+        else listed = [];
         if (memoryBlock is not null) labelled.Add(("memory index", null, memoryBlock));
         //last, so a second session in the same project re-reads this line and not the head before it. a raw role keeps it, it serves the user's tooling
         if (sessionId is { Length: > 0 }) labelled.Add(("session", null, $"This is session {sessionId}."));
@@ -134,7 +145,10 @@ public static class RoleComposition
                 contextFiles.Select(f => new Gatto.Core.Client.ContextFileMark(f.Path, Gatto.Core.Client.BaselineMarks.Sha256Hex(f.Content))).ToList(),
                 policyOrdered.Select(p => new Gatto.Core.Client.PolicyMark(p.Extension, p.Line)).ToList(),
                 Gatto.Core.Client.BaselineMarks.Sha256Hex(role.Append ?? ""),
-                Gatto.Core.Client.BaselineMarks.Sha256Hex(model?.SystemAppend ?? "")),
-            systemParts);
+                Gatto.Core.Client.BaselineMarks.Sha256Hex(model?.SystemAppend ?? ""),
+                listed.Count == 0 ? null
+                    : listed.Select(r => new Gatto.Core.Client.SkillRowMark(r.Name, r.Path, Gatto.Core.Client.BaselineMarks.Sha256Hex(Gatto.Core.Skills.SkillList.RowText(r)))).ToList()),
+            systemParts)
+        { ListedSkills = listed };
     }
 }

@@ -78,4 +78,23 @@ public sealed class ResumeUpdateTests
         Assert.Equal("2026-09-28", ResumePlan.EffectiveSources(stored, new[] { U(null), U(older) }).Date);
         Assert.Equal("2026-09-30", ResumePlan.EffectiveSources(stored, new[] { U(current), U(older), U(newest) }).Date);
     }
+
+    private static BaselineSources Rows(params (string Name, string Sha)[] rows) =>
+        S() with { Skills = rows.Length == 0 ? null : rows.Select(r => new SkillRowMark(r.Name, $@"C:\h\skills\{r.Name}\SKILL.md", r.Sha)).ToList() };
+
+    //each skill whose row moved is a line with its path, after the context files, and the short line names it
+    [Fact]
+    public void A_SKILL_ADDED_REMOVED_OR_CHANGED_IS_A_LINE_WITH_ITS_PATH()
+    {
+        const string first = "[gatto: this session was resumed. These facts changed since it began.]";
+        var delta = ResumePlan.Delta(Rows(("kept", "k"), ("gone", "g"), ("edited", "e1")), Rows(("kept", "k"), ("edited", "e2"), ("added", "a")));
+
+        Assert.Equal(first
+            + "\nSkill added: added (C:\\h\\skills\\added\\SKILL.md)."
+            + "\nSkill removed: gone (C:\\h\\skills\\gone\\SKILL.md)."
+            + "\nSkill changed: edited (C:\\h\\skills\\edited\\SKILL.md).", ResumeUpdate.Text(delta, null, null));
+        Assert.Equal("told the model what changed: added, gone, edited", ResumeUpdate.Line(ResumeDecision.Replay, delta, null, @"C:\proj"));
+        Assert.True(ResumePlan.Delta(Rows(), S() with { Skills = [] }).IsEmpty);
+        Assert.True(ResumePlan.Delta(Rows(("kept", "k")), Rows(("kept", "k"))).IsEmpty);
+    }
 }

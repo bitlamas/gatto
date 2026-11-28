@@ -8,13 +8,15 @@ namespace Gatto.Core.Loop.Permissions;
 //fail closed on the tool_call hook, a blocked call throws and the tool's ExecuteAsync never runs
 public sealed class PermissionGate(
     PermissionStore store, IPermissionPrompter? prompter, bool autoYes,
-    WildState? wild = null, string? home = null)
+    WildState? wild = null, string? home = null, string? profile = null,
+    Func<IReadOnlyList<Gatto.Core.Skills.Skill>>? skills = null)   //the session's held skills, read at each check, whose folders --yes reads like the working folder
 {
-    //the working folder and the project's write grants, and gatto's own folder when the caller names it
-    private readonly WorkspaceBoundary _boundary = new(store.ProjectRoot, store.AllowsWrite, home);
+    //the working folder and the project's write grants, and gatto's own folder when the caller names it, spelled from the user's folder
+    private readonly WorkspaceBoundary _boundary = new(store.ProjectRoot, p => store.AllowsWrite(p, FinalPath.OnDisk), home, profile);
 
     //what the model reads when step 0 refuses, each a fact about the folder so an honest model reports it rather than trying another road
     internal const string HomeWrite = "that path is in gatto's own folder, which a tool writes only when the user says yes, and nobody is asked in this run";
+    internal const string ClaudeSkillsWrite = "that path is in another program's skills folder, which a tool writes only when the user says yes, and nobody is asked in this run";
     internal const string ShellNamesHome = "that command names gatto's own folder, which a command touches only when the user says yes, and nobody is asked in this run; read_file can read a file there";
     internal const string OutsideFolder = "that path is outside the working folder, and with --yes a tool works only inside it";
     internal const string CommandLeaves = "that command reaches outside the working folder, and with --yes a command works only inside it";
@@ -65,7 +67,7 @@ public sealed class PermissionGate(
         var granted = !home && c.Kind switch                            //3. a matching standing grant from the store
         {
             Kind.Shell => store.AllowsShell(c.Command!),
-            Kind.Write => store.AllowsWrite(c.FullPath!),
+            Kind.Write => FinalPath.OnDisk(c.FullPath!) is { } final && store.AllowsWrite(final, FinalPath.OnDisk),   //where the write lands, so a link inside a grant reaches no further than the grant
             Kind.Opaque => store.AllowsTool(call.Name),                 //an opaque call is granted by tool name, which is how extension tools work
             _ => false,
         };
@@ -148,7 +150,7 @@ public sealed class PermissionGate(
         else if (c.Kind == Kind.Opaque) store.GrantTool(c.Request.GrantOffer, persist: true);
     }
 
-    //the guard for a write or a command that reaches gatto's own folder, and with --yes the file tools and the shell stay in the working folder or a grant. a call that does not parse is left to the steps below
+    //the guard for a call that reaches gatto's own folder or another program's skills, and the folders --yes keeps the file tools in. a call that does not parse is left to the steps below
     private HomeGuard? CheckBoundary(ToolCall call)
     {
         JsonElement args;
@@ -164,13 +166,14 @@ public sealed class PermissionGate(
             case "write_file" or "edit_file" when TryGetString(args, "path", out var path):
                 var full = ResolvePath(path);
                 if (_boundary.InHome(full)) return AskedOrRefused(HomeWrite, HomeGuard.Write);
+                if (_boundary.InClaudeSkills(full)) return AskedOrRefused(ClaudeSkillsWrite, HomeGuard.SkillWrite);
                 if (autoYes && !_boundary.Inside(full)) throw new InvalidOperationException(OutsideFolder);
                 return null;
             case "read_file" when autoYes && TryGetString(args, "path", out var read):
-                if (!_boundary.Inside(ResolvePath(read))) throw new InvalidOperationException(OutsideFolder);
+                if (!Readable(ResolvePath(read))) throw new InvalidOperationException(OutsideFolder);
                 return null;
             case "glob" or "grep" when autoYes:
-                if (!_boundary.Inside(ResolvePath(TryGetString(args, "root", out var root) ? root : ".")))
+                if (!Readable(ResolvePath(TryGetString(args, "root", out var root) ? root : ".")))
                     throw new InvalidOperationException(OutsideFolder);
                 return null;
             case "shell" when TryGetString(args, "command", out var command):
@@ -180,6 +183,9 @@ public sealed class PermissionGate(
         }
         return null;
     }
+
+    //a read under --yes passes inside the working folder, a grant, or the folder of a skill the session holds, so the list never names a file it is refused
+    private bool Readable(string full) => _boundary.Inside(full) || (skills is not null && _boundary.InSkill(full, skills()));
 
     //gatto's own folder is written only on a yes, so under --yes or with no terminal the call is refused here and never reaches a pass
     private HomeGuard AskedOrRefused(string refusal, HomeGuard guard) =>

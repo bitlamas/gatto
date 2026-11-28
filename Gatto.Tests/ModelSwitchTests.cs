@@ -133,6 +133,25 @@ public class ModelSwitchTests : IDisposable
         Assert.Contains("stop and ask when a choice is the user's", outcome.SystemText, StringComparison.Ordinal);
     }
 
+    //the list is cut at the window of the model switched to, which Decide hands the cut, never the outgoing one's
+    [Fact]
+    public void A_SWITCH_CUTS_THE_SKILLS_AT_THE_NEW_MODELS_WINDOW()
+    {
+        CreateModel("qwen3.6-35b");
+        int? window = null;
+        var outcome = ModelSwitch.Decide(_modelsDir, _home, "qwen3.6-35b", MinimalRole(),
+            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: null,
+            cutSkills: m =>
+            {
+                window = m.Profile.Context;
+                return ([new Gatto.Core.Skills.SkillRow("deploy", "ship it", @"C:\h\skills\deploy\SKILL.md")], 2);
+            });
+
+        Assert.True(outcome.Success);
+        Assert.Equal(outcome.Model!.Profile.Context, window);
+        Assert.Contains("- deploy: ship it\n  C:\\h\\skills\\deploy\\SKILL.md\n[2 more skills are not listed here]", outcome.SystemText, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void DescribeProbe_UnknownLoadedFile_FallsBackToFileName()
     {

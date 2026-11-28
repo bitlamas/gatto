@@ -145,21 +145,33 @@ public sealed class PermissionStore
         }
     }
 
-    //the granted directory is matched with a trailing separator, so a grant on proj never covers proj2
-    public bool AllowsWrite(string fullPath)
+    //the granted directory is matched with a trailing separator, so a grant on proj never covers proj2. with finalOf each grant is compared where it lands on disk
+    public bool AllowsWrite(string fullPath, Func<string, string?>? finalOf = null)
     {
         var normalized = TerminateWithSeparator(Path.GetFullPath(fullPath));
         lock (_sync)
         {
-            foreach (var dir in _writeDirs)
-            {
-                var baseDir = TerminateWithSeparator(Path.GetFullPath(dir));
+            foreach (var baseDir in finalOf is null ? _writeDirs.Select(d => TerminateWithSeparator(Path.GetFullPath(d))) : FinalsLocked(finalOf))
                 if (normalized.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase))
                     return true;
-            }
             return false;
         }
     }
+
+    //the grants where they land on disk, resolved once each time the list changes. a grant the disk gives no answer for grants nothing
+    private List<string> FinalsLocked(Func<string, string?> finalOf)
+    {
+        if (_writeFinals is not null && Equals(_finalsOf, finalOf)) return _writeFinals;
+        _finalsOf = finalOf;
+        return _writeFinals = _writeDirs
+            .Select(d => finalOf(Path.GetFullPath(d)))
+            .OfType<string>()
+            .Select(f => TerminateWithSeparator(Path.GetFullPath(f)))
+            .ToList();
+    }
+
+    private List<string>? _writeFinals;
+    private Func<string, string?>? _finalsOf;
 
     //append the separator when it is missing, both sides terminated so the grant itself matches and a name-prefix sibling doesn't
     private static string TerminateWithSeparator(string path) =>
@@ -261,6 +273,7 @@ public sealed class PermissionStore
                 break;
             case PermissionKind.WriteDir:
                 _writeDirs.RemoveAt(index - _shellPrefixes.Count);
+                _writeFinals = null;
                 break;
             case PermissionKind.Tool:
                 _tools.RemoveAt(index - _shellPrefixes.Count - _writeDirs.Count);
@@ -292,6 +305,7 @@ public sealed class PermissionStore
         if (_writeDirs.Any(d => string.Equals(TerminateWithSeparator(Path.GetFullPath(d)), full, StringComparison.OrdinalIgnoreCase)))
             return false;
         _writeDirs.Add(trimmed);
+        _writeFinals = null;
         return true;
     }
 

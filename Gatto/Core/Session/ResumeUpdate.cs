@@ -17,6 +17,9 @@ public static class ResumeUpdate
         foreach (var path in delta.ContextChanged) lines.Add($"Context file changed: {path} (read it again before relying on it).");
         var moved = delta.ContextAdded.Select(p => $"Context file added: {p}.").Concat(delta.ContextRemoved.Select(p => $"Context file removed: {p}.")).ToList();
         if (moved.Count > 0) lines.Add(string.Join(" ", moved));
+        foreach (var k in delta.SkillsAdded ?? []) lines.Add($"Skill added: {k.Name} ({k.Path}).");
+        foreach (var k in delta.SkillsRemoved ?? []) lines.Add($"Skill removed: {k.Name} ({k.Path}).");
+        foreach (var k in delta.SkillsChanged ?? []) lines.Add($"Skill changed: {k.Name} ({k.Path}).");
         var policy = delta.PolicySet.Select(p => $"Extension policy for {p.Extension} is now: {p.Line}.")
             .Concat(delta.PolicyDropped.Select(e => $"Extension policy for {e} no longer applies.")).ToList();
         if (policy.Count > 0) lines.Add(string.Join(" ", policy));
@@ -39,6 +42,7 @@ public static class ResumeUpdate
                 var notes = carried.MemoryAdded.Count + carried.MemoryRemoved.Count;
                 if (notes > 0) items.Add(notes == 1 ? "1 memory note" : $"{notes} memory notes");
                 items.AddRange(carried.ContextChanged.Concat(carried.ContextAdded).Concat(carried.ContextRemoved).Select(p => Path.GetFileName(p)));
+                items.AddRange((carried.SkillsAdded ?? []).Concat(carried.SkillsRemoved ?? []).Concat(carried.SkillsChanged ?? []).Select(k => k.Name));
                 if (carried.PolicySet.Count + carried.PolicyDropped.Count > 0) items.Add("the extension policy");
                 if (carried.RoleAppendChanged) items.Add("the role instructions");
                 if (carried.ModelAppendChanged) items.Add("the model instructions");

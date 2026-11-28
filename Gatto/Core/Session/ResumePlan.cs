@@ -16,11 +16,13 @@ public sealed record ResumeDelta(
     string? Date, IReadOnlyList<string> MemoryAdded, IReadOnlyList<string> MemoryRemoved,
     IReadOnlyList<string> ContextChanged, IReadOnlyList<string> ContextAdded, IReadOnlyList<string> ContextRemoved,
     IReadOnlyList<PolicyMark> PolicySet, IReadOnlyList<string> PolicyDropped,
-    bool RoleAppendChanged, bool ModelAppendChanged)
+    bool RoleAppendChanged, bool ModelAppendChanged,
+    IReadOnlyList<SkillRowMark>? SkillsAdded = null, IReadOnlyList<SkillRowMark>? SkillsRemoved = null, IReadOnlyList<SkillRowMark>? SkillsChanged = null)
 {
     public bool IsEmpty => Date is null && MemoryAdded.Count == 0 && MemoryRemoved.Count == 0
         && ContextChanged.Count == 0 && ContextAdded.Count == 0 && ContextRemoved.Count == 0
-        && PolicySet.Count == 0 && PolicyDropped.Count == 0 && !RoleAppendChanged && !ModelAppendChanged;
+        && PolicySet.Count == 0 && PolicyDropped.Count == 0 && !RoleAppendChanged && !ModelAppendChanged
+        && (SkillsAdded?.Count ?? 0) == 0 && (SkillsRemoved?.Count ?? 0) == 0 && (SkillsChanged?.Count ?? 0) == 0;
 }
 
 //whether a resumed session sends its stored prefix again or composes a fresh one, the first reason that holds wins
@@ -67,6 +69,10 @@ public static class ResumePlan
         var nowFiles = LastWins(launch.ContextFiles, f => f.Path, f => f.Sha256);
         var wasPolicy = LastWins(effective.Policy, p => p.Extension, p => p.Line);
         var nowPolicy = LastWins(launch.Policy, p => p.Extension, p => p.Line);
+        //a skill is its row as composed, keyed by its path, so a row the budget left out or a body edit is no change
+        IReadOnlyList<SkillRowMark> wasSkills = effective.Skills ?? [], nowSkills = launch.Skills ?? [];
+        var wasRows = LastWins(wasSkills, k => k.Path, k => k.Sha256);
+        var nowRows = LastWins(nowSkills, k => k.Path, k => k.Sha256);
         return new ResumeDelta(
             launch.Date is not null && launch.Date != effective.Date ? launch.Date : null,
             now.Where(l => !was.Contains(l)).ToList(),
@@ -77,7 +83,10 @@ public static class ResumePlan
             launch.Policy.Where(p => !wasPolicy.TryGetValue(p.Extension, out var line) || line != p.Line).ToList(),
             effective.Policy.Where(p => !nowPolicy.ContainsKey(p.Extension)).Select(p => p.Extension).ToList(),
             launch.RoleAppendSha256 != effective.RoleAppendSha256,
-            launch.ModelAppendSha256 != effective.ModelAppendSha256);
+            launch.ModelAppendSha256 != effective.ModelAppendSha256,
+            nowSkills.Where(k => !wasRows.ContainsKey(k.Path)).ToList(),
+            wasSkills.Where(k => !nowRows.ContainsKey(k.Path)).ToList(),
+            nowSkills.Where(k => wasRows.TryGetValue(k.Path, out var sha) && sha != k.Sha256).ToList());
     }
 
     //added, removed and changed by name, and reordered only when the same tools arrive in another order

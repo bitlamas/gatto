@@ -223,6 +223,19 @@ public class PromptTitlesTests
         Assert.Equal(new[] { "1  one", "2  two" }, detail);
     }
 
+    //the plain prompter prints HomeSentence too, so the one constant holds both faces
+    [Fact]
+    public void A_GUARDED_WRITE_INTO_ANOTHER_PROGRAMS_SKILLS_OPENS_WITH_ITS_OWN_SENTENCE()
+    {
+        var request = new PermissionRequest("write_file", @"C:\home\.claude\skills\x\SKILL.md (+1 line)", null,
+            PreviewLines: new[] { "one" }, PreviewTotalLines: 1, Guard: HomeGuard.SkillWrite);
+        var (_, question, _) = For(request);
+
+        Assert.Equal("All writes inside another program's skills folder require approval. Do you want to write new file SKILL.md?", question);
+        Assert.Equal(PromptTitles.SkillWrites, PromptTitles.HomeSentence(HomeGuard.SkillWrite));
+        Assert.True(PromptTitles.For(request, null, Cwd).Question.Warn);
+    }
+
     [Fact]
     public void AN_ORDINARY_PROMPT_KEEPS_ITS_QUESTION_AND_ITS_INK()
     {

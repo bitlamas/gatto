@@ -912,6 +912,45 @@ public class ConfigTests : IDisposable
     }
 
     [Fact]
+    public void SKILLS_LIST_IS_ON_UNLESS_TURNED_OFF()
+    {
+        Assert.True(LoadWith("").SkillsList);
+        Assert.True(LoadWith(""","skills":{}""").SkillsList);
+        Assert.False(LoadWith(""","skills":{"list":false}""").SkillsList);
+    }
+
+    [Fact]
+    public void AN_UNKNOWN_KEY_UNDER_SKILLS_IS_A_CONFIG_ERROR()
+    {
+        var ex = Assert.Throws<GattoConfigException>(() => LoadWith(""","skills":{"x":1}"""));
+        Assert.Equal("unknown key in gatto.json skills: x — known keys: list", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("\"false\"")]
+    [InlineData("null")]
+    public void SKILLS_LIST_THAT_IS_NOT_A_BOOLEAN_IS_A_CONFIG_ERROR(string raw)
+    {
+        var ex = Assert.Throws<GattoConfigException>(() => LoadWith($$""","skills":{"list":{{raw}}}"""));
+        Assert.Equal("gatto.json skills.list has the wrong type — must be a boolean", ex.Message);
+    }
+
+    //a project file only removes capability, and the list is the home's to turn off
+    [Fact]
+    public void SKILLS_IN_THE_PROJECT_FILE_IS_REFUSED()
+    {
+        var dir = Directory.CreateTempSubdirectory("gatto-skills-pfc-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, ProjectFileConfig.FileName), """{"skills":{"list":false}}""");
+            var ex = Assert.Throws<GattoConfigException>(() => ProjectFileConfig.TryReadCompat(dir));
+            Assert.Contains("skills", ex.Message);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void Journal_KeyIsGone_AndNowFailsAsAnUnknownKey()
     {
         //the top level is strict, an old config with a journal key must fail by name

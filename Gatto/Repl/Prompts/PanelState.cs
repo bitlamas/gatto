@@ -86,7 +86,7 @@ internal sealed class PanelState
 
     public IReadOnlyList<SelectOption> OptionsOf(int tab) => _lists[tab];
 
-    public bool Empty => _lists.All(l => l.Count == 0);
+    public bool Empty => _lists.All(l => l.Count == 0) && _panel.EmptyRows is null;
 
     //the live rows came back with another count, which only a re-entry may lay out
     public bool Stale { get; private set; }
@@ -100,11 +100,11 @@ internal sealed class PanelState
     private Func<int, IReadOnlyList<FooterKey>>? KeysForHere => TabHere?.KeysFor ?? _panel.KeysFor;
     private PanelUnder? UnderHere => TabHere?.Under ?? _panel.Under;
 
-    //a tab with no option row is read as text, a detail with no cursor
-    private bool Cursorless => _panel.Tabs is { Count: > 0 } && _lists[_tab].Count == 0;
+    //a tab with no option row is read as text, a detail with no cursor, and so is a tabless panel that brings its empty rows
+    private bool Cursorless => (_panel.Tabs is { Count: > 0 } || _panel.EmptyRows is not null) && _lists[_tab].Count == 0;
 
     //the key of the text the window shows: the open detail's row, or the cursorless tab's own, null on a list
-    private string? TextKey => _detail ?? (Cursorless ? "tab:" + TabHere!.Name : null);
+    private string? TextKey => _detail ?? (Cursorless ? "tab:" + (TabHere?.Name ?? _panel.Title) : null);
 
     //the one offset of the text window, the open detail's or the cursorless tab's
     private int TextOffset
@@ -137,7 +137,7 @@ internal sealed class PanelState
             keys = _panel.DetailKeysFor?.Invoke(_detailIndex);
         }
         else if (!_inBox) keys = RowKeys();
-        if (_detail is null && Cursorless) _detailRows = TabHere!.Rows ?? [];
+        if (_detail is null && Cursorless) _detailRows = TabHere?.Rows ?? _panel.EmptyRows ?? [];
         _shownKeys = keys ?? (_inBox ? null : _detail is not null ? DetailBack : _panel.Keys);
         var text = TextKey;
         return new(_tab, [.. Here.Shown], Here.Shown.Length == 0 ? -1 : Here.Cursor, Here.Draft, _inBox,

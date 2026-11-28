@@ -825,4 +825,57 @@ public class RoleCompositionTests
 
         Assert.Contains("A-LINE\nZ-LINE", text, StringComparison.Ordinal);
     }
+
+    private static readonly Gatto.Core.Skills.SkillRow[] TwoRows =
+        [new("deploy", "ship the site", @"C:\h\skills\deploy\SKILL.md"), new("lint", "check the code", @"C:\p\.gatto\skills\lint\SKILL.md")];
+
+    private static Composition WithSkills(RoleFile role, IReadOnlyList<Gatto.Core.Skills.SkillRow>? rows) => RoleComposition.Compose(
+        role, Pk(), [("C:\\p\\GATTO.md", "notes")], null, modelName: "test-model", os: "Windows", sessionId: "s-1", cwd: @"C:\p",
+        date: new DateTime(2026, 3, 1), memoryIndex: "- a fact", skills: rows);
+
+    [Fact]
+    public void THE_SKILLS_BLOCK_SITS_AFTER_THE_CONTEXT_FILES_AND_BEFORE_THE_MEMORY_AND_TWO_COMPOSITIONS_ARE_BYTE_EQUAL()
+    {
+        var a = WithSkills(Role(), TwoRows);
+        var b = WithSkills(Role(), TwoRows);
+
+        Assert.Equal(a.SystemText, b.SystemText);
+        const string heading = "## Skills (instruction files on this machine. when one fits the task, read it with read_file and follow it; otherwise leave them):";
+        var skills = a.SystemText.IndexOf(heading, StringComparison.Ordinal);
+        Assert.True(skills > a.SystemText.LastIndexOf("## Context: ", StringComparison.Ordinal));
+        Assert.True(skills < a.SystemText.IndexOf("## Memory (", StringComparison.Ordinal));
+        Assert.Contains(heading + "\n- deploy: ship the site\n  C:\\h\\skills\\deploy\\SKILL.md\n- lint: check the code\n  C:\\p\\.gatto\\skills\\lint\\SKILL.md\n\n## Memory (", a.SystemText, StringComparison.Ordinal);
+        Assert.Equal(TwoRows, a.ListedSkills);
+    }
+
+    [Fact]
+    public void A_RAW_ROLE_AND_A_ROLE_THAT_CANNOT_READ_A_FILE_GET_NO_LIST()
+    {
+        var raw = WithSkills(Role(raw: true), TwoRows);
+        var noRead = WithSkills(Role() with { Tools = ["shell", "write_file"] }, TwoRows);
+        var reads = WithSkills(Role() with { Tools = ["read_file"] }, TwoRows);
+
+        Assert.DoesNotContain("## Skills", raw.SystemText, StringComparison.Ordinal);
+        Assert.Empty(raw.ListedSkills);
+        Assert.DoesNotContain("## Skills", noRead.SystemText, StringComparison.Ordinal);
+        Assert.Empty(noRead.ListedSkills);
+        Assert.Contains("## Skills", reads.SystemText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void THE_SKILLS_PART_IS_COUNTED_BY_CONTEXT_WITH_ITS_ROWS_AND_THE_PARTS_ADD_UP()
+    {
+        var c = WithSkills(Role(), TwoRows);
+
+        Assert.Equal(["system prompt", "context files", "skills", "memory index", "session"], c.SystemParts!.Select(p => p.Label));
+        Assert.Equal("2", c.SystemParts!.Single(p => p.Label == "skills").Detail);
+        Assert.Equal(c.SystemText.Length, c.SystemParts!.Sum(p => p.Text.Length) + 2 * (c.SystemParts!.Count - 1));
+    }
+
+    [Fact]
+    public void NO_ROWS_COMPOSE_NO_BLOCK()
+    {
+        Assert.Equal(WithSkills(Role(), null).SystemText, WithSkills(Role(), []).SystemText);
+        Assert.DoesNotContain("## Skills", WithSkills(Role(), null).SystemText, StringComparison.Ordinal);
+    }
 }

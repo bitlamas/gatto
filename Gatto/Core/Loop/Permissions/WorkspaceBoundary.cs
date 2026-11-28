@@ -3,19 +3,53 @@ using System.Text.RegularExpressions;
 namespace Gatto.Core.Loop.Permissions;
 
 //where a tool may reach: a file tool by its resolved path, a shell command only by its text, so the shell half is a screen and not a wall
-internal sealed partial class WorkspaceBoundary(string workingFolder, Func<string, bool> granted, string? home, string? profile = null)
+internal sealed partial class WorkspaceBoundary(string workingFolder, Func<string, bool> granted, string? home, string? profile = null, Func<string, string?>? finalOf = null)
 {
+    private readonly Func<string, string?> _finalOf = finalOf ?? FinalPath.OnDisk;
     private readonly string _root = Terminate(Path.GetFullPath(workingFolder));
     private readonly string? _home = home is { Length: > 0 } h ? Terminate(Path.GetFullPath(h)) : null;
+
+    //the same two folders where they land on disk, the text standing in when the disk gives no answer. the screens of a command keep the text
+    private readonly string _rootFinal = FinalOr(finalOf ?? FinalPath.OnDisk, workingFolder);
+    private readonly string? _homeFinal = home is { Length: > 0 } hf ? FinalOr(finalOf ?? FinalPath.OnDisk, hf) : null;
 
     //this home as a shell spells it from the user's folder, ~\.gatto by default and ~\.gatto-b for a second home, null when the home sits elsewhere
     private readonly Regex? _homeFromProfile = FromProfile(home, profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    //under the working folder or a folder the project granted, compared whole segments so a sibling with a longer name is outside
-    public bool Inside(string fullPath) => Under(fullPath, _root) || granted(fullPath);
+    //under the working folder or a folder the project granted where the path lands on disk, whole segments so a sibling with a longer name is outside. no answer is outside
+    public bool Inside(string fullPath) => _finalOf(fullPath) is { } final && (Under(final, _rootFinal) || granted(final));
 
-    //under gatto's own folder, which no tool writes
-    public bool InHome(string fullPath) => _home is not null && Under(fullPath, _home);
+    //under gatto's own folder by its text or where it lands on disk, which no tool writes
+    public bool InHome(string fullPath) =>
+        _home is not null && (Under(fullPath, _home) || (_finalOf(fullPath) is { } final && Under(final, _homeFinal!)));
+
+    //the other harness's skills in the user's folder, which gatto reads under compat and a tool writes only on a yes
+    private readonly string _claudeSkills = Terminate(Path.Combine(profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills"));
+    private readonly string _claudeSkillsFinal = FinalOr(finalOf ?? FinalPath.OnDisk,
+        Path.Combine(profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills"));
+
+    //under the other harness's skills folder by its text or where it lands on disk
+    public bool InClaudeSkills(string fullPath) =>
+        Under(fullPath, _claudeSkills) || (_finalOf(fullPath) is { } final && Under(final, _claudeSkillsFinal));
+
+    //the held skills' folders where they land, resolved once for each list the session hands in. a folder that is itself a link gets no exception
+    private HeldFolders? _skillFolders;
+
+    private sealed record HeldFolders(IReadOnlyList<Gatto.Core.Skills.Skill> Held, List<string> Finals);
+
+    //under the folder of a held skill where the path lands on disk, whole segments, so a sibling whose name extends the skill's is outside
+    public bool InSkill(string fullPath, IReadOnlyList<Gatto.Core.Skills.Skill> held)
+    {
+        if (held.Count == 0 || _finalOf(fullPath) is not { } final) return false;
+        var cached = _skillFolders;
+        if (cached is null || !ReferenceEquals(cached.Held, held))
+            _skillFolders = cached = new HeldFolders(held,
+                held.Where(s => !s.FolderIsLink).Select(s => _finalOf(s.Folder)).OfType<string>().Select(f => Terminate(Path.GetFullPath(f))).ToList());
+        return cached.Finals.Any(folder => Under(final, folder));
+    }
+
+    private static string FinalOr(Func<string, string?> finalOf, string folder) =>
+        Terminate(finalOf(Path.GetFullPath(folder)) is { } final ? Path.GetFullPath(final) : Path.GetFullPath(folder));
 
     private static bool Under(string fullPath, string root) =>
         Terminate(Path.GetFullPath(fullPath)).StartsWith(root, StringComparison.OrdinalIgnoreCase);

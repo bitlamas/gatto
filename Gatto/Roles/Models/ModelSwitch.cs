@@ -34,7 +34,9 @@ internal static class ModelSwitch
         string? cwd = null,
         //a delegate, since the index budget belongs to the model being switched to. the caller owns rooting, and null means memory is off
         Func<Model, MemoryIndex.LoadResult>? loadMemory = null,
-        IReadOnlyList<(string Extension, string Line)>? policyLines = null)
+        IReadOnlyList<(string Extension, string Line)>? policyLines = null,
+        //the held skills cut at the window of the model being switched to, null when the list is off
+        Func<Model, (IReadOnlyList<Gatto.Core.Skills.SkillRow> Rows, int LeftOut)>? cutSkills = null)
     {
         //load the model, and on failure nothing must change
         Model model;
@@ -54,8 +56,9 @@ internal static class ModelSwitch
 
         //recompose against the new model, with the role, the gates and the context files unchanged, since gates come from the role file
         var memory = loadMemory?.Invoke(model) ?? new MemoryIndex.LoadResult(null, 0);
+        var cut = cutSkills?.Invoke(model);
         var comp = RoleComposition.Compose(role, model, contextFiles, endpointThinking, model.Id, Gatto.Core.OsWords.Name(), sessionId, cwd: cwd, date: DateTime.Now,
-            memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines, policyLines: policyLines);
+            memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines, skills: cut?.Rows, skillsLeftOut: cut?.LeftOut ?? 0, policyLines: policyLines);
 
         //the caller persists and recomposes after the server work, so a failed start never leaves default_model written for weights that never loaded
         return new ModelSwitchOutcome(true, model.Id, comp.SystemText, model.Profile.Context, null,

@@ -17,6 +17,7 @@ public class InfoPanelTests
     [InlineData("/context", true)]
     [InlineData("/help", true)]
     [InlineData("/tools", true)]
+    [InlineData("/skills", true)]
     [InlineData("/permissions", true)]
     [InlineData("/permissions all", true)]
     [InlineData("/permissions revoke 1", false)]

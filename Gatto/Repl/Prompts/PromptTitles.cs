@@ -25,14 +25,16 @@ internal static class PromptTitles
     private static readonly Regex SizingSuffix =
         new(@" \(\+?\d+ (?:lines?|bytes?)\)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    //what a prompt the home guard asked says ahead of its question, and the plain prompter prints the same words
+    //what a prompt a guard asked says ahead of its question, and the plain prompter prints the same words
     internal const string HomeCommands = "All commands executed inside gatto's home require approval.";
     internal const string HomeWrites = "All writes inside gatto's home require approval.";
+    internal const string SkillWrites = "All writes inside another program's skills folder require approval.";
 
     internal static string? HomeSentence(HomeGuard? guard) => guard switch
     {
         HomeGuard.Command => HomeCommands,
         HomeGuard.Write => HomeWrites,
+        HomeGuard.SkillWrite => SkillWrites,
         _ => null,
     };
 

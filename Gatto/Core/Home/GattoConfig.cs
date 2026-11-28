@@ -84,7 +84,9 @@ public sealed record GattoConfig(
     bool Sandbox = false,
     IReadOnlyList<string>? SandboxGrants = null,
     //the extension sources the user turned off, by source name, read once at launch
-    IReadOnlyList<string>? ExtensionsOff = null)
+    IReadOnlyList<string>? ExtensionsOff = null,
+    //false keeps the skills out of the prompt and leaves their commands and /skills as they are
+    bool SkillsList = true)
 {
     //never null: Load resolves the section or its default, and the nullable field keeps test instances terse
     public SearchConfig Search => SearchOrNull ?? SearchConfig.Default;
@@ -107,13 +109,14 @@ public sealed record GattoConfig(
 
     //the one statement of what gatto.json accepts, asserted against the schema in both directions, so a key added here needs a schema entry
     internal static readonly string[] TopKeys =
-        { "$schema", "endpoints", "default_endpoint", "default_model", "defaults", "llama_server", "context_files", "theme", "glyphs", "reasoning", "regions", "search", "weights_root", "think", "alt_screen", "dump_on_exit", "stop_server_on_exit", "mouse", "wheel_lines", "copy_on_select", "auto_compact", "deny_reason", "memory", "update_check", "extensions_off", "default_role", "wild", "inbox", "inbox_pause", "sandbox", "sandbox_grants" };
+        { "$schema", "endpoints", "default_endpoint", "default_model", "defaults", "llama_server", "context_files", "theme", "glyphs", "reasoning", "regions", "search", "weights_root", "think", "alt_screen", "dump_on_exit", "stop_server_on_exit", "mouse", "wheel_lines", "copy_on_select", "auto_compact", "deny_reason", "memory", "update_check", "extensions_off", "default_role", "wild", "inbox", "inbox_pause", "sandbox", "sandbox_grants", "skills" };
     internal static readonly string[] ValidThemes = { "dark", "light", "auto" };
     //the same three-value shape as theme: auto asks the host, the two names answer for it
     internal static readonly string[] ValidGlyphs = { "auto", "unicode", "ascii" };
     internal static readonly string[] EndpointKeys = { "base_url", "key_env", "context", "thinking", "models" };
     internal static readonly string[] DefaultsEntryKeys = { "model", "effort" };
     internal static readonly string[] ContextFilesKeys = { "compat", "home" };
+    internal static readonly string[] SkillsKeys = { "list" };
     internal static readonly string[] SearchKeys = { "providers", "tavily", "searxng" };
     internal static readonly string[] MemoryKeys = { "enabled", "index_budget" };
     internal static readonly string[] ValidProviders = { "ddg", "tavily", "searxng" };
@@ -599,7 +602,16 @@ public sealed record GattoConfig(
             }
         }
 
-        return new GattoConfig(endpoints, defaultEp, defaults, llamaServer, contextCompat, contextHome, theme, glyphs, reasoning, search, weightsDir, think, altScreen, dumpOnExit, mouse, wheelLines, copyOnSelect, autoCompact, denyReason, memoryEnabled, memoryIndexBudget, updateCheck, stopServerOnExit, defaultRole, wildDefault, inbox, inboxPause, sandbox, sandboxGrants, extensionsOff)
+        //the skills section: the list in the prompt is on unless the user turns it off
+        var skillsList = true;
+        if (ConfigSection.Read(root, "skills", SkillsKeys, "gatto.json") is { } sk && sk.TryGetProperty("list", out var slist))
+        {
+            if (slist.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw new GattoConfigException("gatto.json skills.list has the wrong type — must be a boolean");
+            skillsList = slist.GetBoolean();
+        }
+
+        return new GattoConfig(endpoints, defaultEp, defaults, llamaServer, contextCompat, contextHome, theme, glyphs, reasoning, search, weightsDir, think, altScreen, dumpOnExit, mouse, wheelLines, copyOnSelect, autoCompact, denyReason, memoryEnabled, memoryIndexBudget, updateCheck, stopServerOnExit, defaultRole, wildDefault, inbox, inboxPause, sandbox, sandboxGrants, extensionsOff, skillsList)
         { Raw = root };
     }
 

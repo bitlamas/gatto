@@ -3,6 +3,7 @@ using Gatto.Core;
 using Gatto.Core.Client;
 using Gatto.Core.Home;
 using Gatto.Core.Session;
+using Gatto.Core.Skills;
 using Gatto.Core.Loop;
 using Gatto.Core.Memory;
 using Gatto.Core.Tools;
@@ -19,7 +20,7 @@ namespace Gatto.Cli.Launch;
 //the role, endpoint, model and composition resolved for a launch or a /role switch, plus the memory index lines its budget dropped
 internal sealed record RoleResolution(
     RoleFile Role, Model? Model, EndpointConfig Endpoint, string EndpointName, string ModelString, Composition Comp,
-    int MemoryTruncatedLines);
+    int MemoryTruncatedLines, SkillSet Skills);
 
 //one launch's role, model and thinking with the switches that move them, so /role, /model and /effort read what the last switch wrote
 internal sealed class LaunchState(
@@ -29,8 +30,11 @@ internal sealed class LaunchState(
     bool bare = false,   //true composes what every session in this home carries, so no project's context files and no project's memory index
     Func<string?>? sessionOf = null,   //the store's live session, read when a composition runs, null for a prefix that belongs to no session
     ModelCatalogue? catalogue = null,   //the live list the launch read, which speaks for the endpoint it was read for alone
-    string? catalogueFor = null)
+    string? catalogueFor = null,
+    string? profile = null)   //the user's folder, which holds the other harness's skills and spells the home for the gate, the OS value when null
 {
+    internal readonly string Profile = profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
     //a stale default is said once per process, since /role and the policy pass resolve again
     private readonly HashSet<string> _staleDefaultWarned = new(StringComparer.Ordinal);
 
@@ -46,6 +50,11 @@ internal sealed class LaunchState(
     //the session every composition names last, read from the store after it changed, so a rotation that never committed names nothing it began
     private string? SessionId => sessionOf?.Invoke();
     internal BaselineSources LastComposedSources = null!;
+    //the rows and parts of the last composition, which /new, /compact and a reset recompose without replacing Comp, so /skills and /context read these
+    internal IReadOnlyList<SkillRow> LastListedSkills = [];
+    internal IReadOnlyList<ContextPartText>? LastSystemParts;
+    //the skills the last read found, the one set the list, /skills and the gate use, replaced only where a composition commits
+    internal SkillSet Skills = SkillSet.Empty;
     internal string? LaunchBaseUrl;
     internal bool Cloud;
     internal int? ContextBudget;
@@ -87,7 +96,7 @@ internal sealed class LaunchState(
         _launchTheme = launchTheme;
     }
 
-    //the time every role resolution spent reading context files and the memory index, which the launch span reads once
+    //the time every role resolution spent reading context files with the skills beside them and the memory index, which the launch span reads once
     internal long ContextFilesTicks;
     internal long MemoryTicks;
 
@@ -101,6 +110,37 @@ internal sealed class LaunchState(
     internal MemoryIndex.LoadResult LoadMemory(Model? p) => memoryOn && !bare
         ? MemoryIndex.Compose(MemoryDir.FindProjectRoot(cwd), MemoryBudget(p))
         : new MemoryIndex.LoadResult(null, 0);
+
+    //the list's budget, 2 percent of the model's window clamped as the memory index is, the floor when the window is unknown
+    internal static int SkillsBudget(Model? p) => GattoApp.DerivedMemoryBudget(p?.Profile.Context);
+
+    //the skills read beside the context files. bare holds the home's alone, read under the home's own compat key
+    private SkillSet ReadSkills(bool compatAtCwd)
+    {
+        var set = SkillDiscovery.Read(home, Profile, cwd, bare ? config.ContextCompat : compatAtCwd, parents: false);
+        return bare ? new SkillSet([.. set.Skills.Where(s => s.Place is SkillPlace.Home or SkillPlace.ClaudeHome)],
+            [.. set.NotSkills.Where(n => n.Place is SkillPlace.Home or SkillPlace.ClaudeHome)]) : set;
+    }
+
+    //the rows a composition takes for a model, none when the list is off
+    private (IReadOnlyList<SkillRow>? Rows, int LeftOut) CutSkills(SkillSet set, Model? p) =>
+        config.SkillsList ? SkillList.Cut(set.Skills, SkillsBudget(p)) : (null, 0);
+
+    //the one place a committed composition lands, so the prompt, its sources, the rows /skills reads and the held set name the same read
+    internal void Commit(Composition comp, SkillSet skills)
+    {
+        Comp = comp;
+        Recorded(comp, skills);
+    }
+
+    private void Recorded(Composition comp, SkillSet skills)
+    {
+        LastComposedSystem = comp.SystemText;
+        LastComposedSources = comp.Sources;
+        LastListedSkills = comp.ListedSkills;
+        LastSystemParts = comp.SystemParts;
+        Skills = skills;
+    }
 
     //the owner of the endpoint a site resolves, asked per endpoint since a child or a picker may read another endpoint than the session's
     internal string? OwnerOf(string endpoint) => endpoints.TryGetValue(endpoint, out var ep) ? ep.Owner : null;
@@ -261,22 +301,25 @@ internal sealed class LaunchState(
 
         var readFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         var homeFile = config.ContextHome ? Path.GetFullPath(Path.Combine(home, "GATTO.md")) : null;
-        var contextFiles = ContextFiles.Collect(cwd, config.ContextCompat, homeFile);
+        var contextFiles = ContextFiles.Collect(cwd, config.ContextCompat, homeFile, out var compatAtCwd);
         //bare keeps the home's own file, which every session here carries, and drops each project's
         if (bare) contextFiles = [.. contextFiles.Where(f => string.Equals(f.Path, homeFile, StringComparison.OrdinalIgnoreCase))];
+        var skills = ReadSkills(compatAtCwd);
         var memoryFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         ContextFilesTicks += memoryFrom - readFrom;
         //reloaded beside the context files at launch and on every /role, so the memory budget follows the model the role resolves to
         var memory = LoadMemory(model);
         MemoryTicks += System.Diagnostics.Stopwatch.GetTimestamp() - memoryFrom;
+        var cut = CutSkills(skills, model);
         var comp = RoleComposition.Compose(role, model, contextFiles, endpoint.Thinking, modelString, OsWords.Name(), SessionId, cwd: cwd, date: DateTime.Now,
             memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines,
+            skills: cut.Rows, skillsLeftOut: cut.LeftOut,
             policyLines: PolicyFor(role),
             savedEffort: endpointIsLocal ? null
                 : SavedOffered(endpointName, modelString, SavedCloudEffort(config, home, endpointName, OwnerOf(endpointName), modelString), model?.Profile.Thinking ?? endpoint.Thinking)
                   ?? EntryEffort(endpointName, modelString));
 
-        return new RoleResolution(role, model, endpoint, endpointName, modelString, comp, memory.TruncatedLines);
+        return new RoleResolution(role, model, endpoint, endpointName, modelString, comp, memory.TruncatedLines, skills);
     }
 
     //the role files run_agent may call, one warning per file that fails to load, since a broken file is never a dead launch
@@ -399,29 +442,33 @@ internal sealed class LaunchState(
     private ComposedSystem RecomposeSystem(string? sessionId)
     {
         IReadOnlyList<(string Path, string Content)> contextFiles;
+        bool compatAtCwd;
         try
         {
-            //first, so a throw here leaves memory untouched and the degrade cannot half-apply a write
+            //first, so a throw here leaves memory and the held skills untouched and the degrade cannot half-apply a write
             contextFiles = ContextFiles.Collect(
-                cwd, config.ContextCompat, config.ContextHome ? Path.Combine(home, "GATTO.md") : null);
+                cwd, config.ContextCompat, config.ContextHome ? Path.Combine(home, "GATTO.md") : null, out compatAtCwd);
         }
         catch (GattoConfigException ex)   //never throws: a bad .gatto.json warns and hands back the last prefix that composed, since /new is how an edit is picked up
         {
             warn.Warn($"context files not re-read: {ex.Message}");
             return new ComposedSystem(LastComposedSystem, NextBaseline(LastComposedSources));
         }
+        var skills = ReadSkills(compatAtCwd);
 
         var memory = LoadMemory(Model);
         //always call it, the zero case clears the latch so a later truncation is news again
         if (MemoryNag.ShouldWarn(MemoryBudget(Model), memory.TruncatedLines))
             warn.Warn(GattoApp.MemoryTruncationWarning(memory.TruncatedLines));
+        var cut = CutSkills(skills, Model);
         var composed = RoleComposition.Compose(
             Role, Model, contextFiles,
             Endpoint.Thinking, ModelString, OsWords.Name(), sessionId, cwd: cwd, date: DateTime.Now,
             memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines,
+            skills: cut.Rows, skillsLeftOut: cut.LeftOut,
             policyLines: PolicyFor(Role));
-        LastComposedSystem = composed.SystemText;
-        LastComposedSources = composed.Sources;
+        //never Comp, which carries the effort and the toggle the user set, so a fresh composition here would record the role's default
+        Recorded(composed, skills);
         return new ComposedSystem(LastComposedSystem, NextBaseline(composed.Sources));
     }
 
@@ -459,13 +506,12 @@ internal sealed class LaunchState(
 
         Role = res.Role; Model = res.Model; Endpoint = res.Endpoint;
         _loop.TraceRole = Role.Name;   //the next turn span names the role this switch armed
-        EndpointName = res.EndpointName; ModelString = res.ModelString; Comp = res.Comp;
+        EndpointName = res.EndpointName; ModelString = res.ModelString;
+        Commit(res.Comp, res.Skills);   //updated here, the degrade target must follow the newly armed role
         RoleFiles = LoadRoleFiles();   //only on a switch that commits, since run_agent's description rides every request and a refused switch must move no prefix
         ArmSeatTools(Role);   //the manifest rides every request too, so only a committed switch may change it
         WarnSeatTools();
         WarnWriteDirShell();
-        LastComposedSystem = Comp.SystemText;   //updated here, the degrade target must follow the newly armed role
-        LastComposedSources = Comp.Sources;
         //the newly armed model may have a tighter memory.index_budget, so warn here rather than stay silent
         if (MemoryNag.ShouldWarn(MemoryBudget(Model), res.MemoryTruncatedLines))
             warn.Warn(GattoApp.MemoryTruncationWarning(res.MemoryTruncatedLines));
@@ -504,10 +550,9 @@ internal sealed class LaunchState(
                 return new ModelSwitchResult(false, requestedModel, null, null, ex.Message, null, null);
             }
             var systemBefore = LastComposedSystem;
-            Role = switched.Role; Model = switched.Model; ModelString = switched.ModelString; Comp = switched.Comp;
+            Role = switched.Role; Model = switched.Model; ModelString = switched.ModelString;
+            Commit(switched.Comp, switched.Skills);
             _loop.TraceRole = Role.Name;   //a /model can swap the role too, so the next turn span follows it
-            LastComposedSystem = Comp.SystemText;
-            LastComposedSources = Comp.Sources;
             //re-derived for the new model by the launch's own expression, or a switch between shapes keeps the old map's toggle or levels
             ReasoningMap = Model?.Profile.Thinking ?? Endpoint.Thinking;
             BinaryOn = Gatto.Roles.Models.Thinking.BinaryOnLevel(ReasoningMap);
@@ -541,21 +586,24 @@ internal sealed class LaunchState(
             return new ModelSwitchResult(false, requestedModel, null, null, UnmanagedSession.ModelUnavailable(LaunchBaseUrl), null, null);
 
         IReadOnlyList<(string Path, string Content)> contextFiles;
+        bool compatAtCwd;
         //a malformed .gatto.json fails the switch and leaves the session as it was, nothing is armed yet
         try
         {
             contextFiles = ContextFiles.Collect(
-                cwd, config.ContextCompat, config.ContextHome ? Path.Combine(home, "GATTO.md") : null);
+                cwd, config.ContextCompat, config.ContextHome ? Path.Combine(home, "GATTO.md") : null, out compatAtCwd);
         }
         catch (GattoConfigException ex)
         {
             return new ModelSwitchResult(false, requestedModel, null, null, ex.Message, null, null);
         }
+        var skills = ReadSkills(compatAtCwd);
 
-        //the index is re-read against the model being switched to, so the load is a delegate rather than a value read up front
+        //the index and the list are cut against the model being switched to, so each is a delegate rather than a value read up front
         var outcome = ModelSwitch.Decide(
             modelsDir, home, requestedModel, Role, contextFiles, Endpoint.Thinking, LaunchBaseUrl, SessionId, cwd,
-            loadMemory: LoadMemory, policyLines: PolicyFor(Role));
+            loadMemory: LoadMemory, policyLines: PolicyFor(Role),
+            cutSkills: config.SkillsList ? m => SkillList.Cut(skills.Skills, SkillsBudget(m)) : null);
         if (!outcome.Success || outcome.Model is null || outcome.Composition is null)
             return new ModelSwitchResult(false, outcome.ModelId, outcome.SystemText, outcome.ContextBudget,
                 outcome.Message, null, null);   //no probe on a failed switch, nothing changed
@@ -589,9 +637,7 @@ internal sealed class LaunchState(
         if (MemoryNag.ShouldWarn(MemoryBudget(outcome.Model), outcome.MemoryTruncatedLines))
             warn.Warn(GattoApp.MemoryTruncationWarning(outcome.MemoryTruncatedLines));
         Model = outcome.Model;
-        Comp = outcome.Composition;
-        LastComposedSystem = Comp.SystemText;   //updated, the degrade target must follow the newly armed model
-        LastComposedSources = Comp.Sources;
+        Commit(outcome.Composition, skills);   //updated, the degrade target must follow the newly armed model
         ModelString = outcome.Model.Id;
         ContextBudget = outcome.Model.Profile.Context;
         ReasoningHistory = outcome.Model.Profile.ReasoningHistory;
@@ -920,13 +966,13 @@ internal sealed class LaunchState(
             : Array.Empty<(string Path, string Content)>();
         if (called.Model is null)
             return (RoleComposition.Compose(merged, Model, files, Endpoint.Thinking, ModelString, OsWords.Name(), SessionId, cwd: cwd, date: DateTime.Now,
-                memoryIndex: null, policyLines: null,
+                memoryIndex: null, skills: null, policyLines: null,
                 savedEffort: EndpointName == "local" ? null
                     : SavedOffered(EndpointName, ModelString, SavedCloudEffort(config, home, EndpointName, OwnerOf(EndpointName), ModelString), Model?.Profile.Thinking ?? Endpoint.Thinking)), ModelString);
         //the refusal check resolved the same merged role before this runs, so a throw here is a file changed in between and the loop reports it
         var res = ResolveLoaded(called.ThinkingRequested is null ? merged with { ThinkingRequested = Comp.Thinking } : merged);   //another model with no level of its own takes the session's, and --effort still wins inside
         return (RoleComposition.Compose(res.Role, res.Model, files, res.Endpoint.Thinking, res.ModelString, OsWords.Name(), SessionId, cwd: cwd, date: DateTime.Now,
-            memoryIndex: null, policyLines: null,
+            memoryIndex: null, skills: null, policyLines: null,
             savedEffort: res.EndpointName == "local" ? null : SavedCloudEffort(config, home, res.EndpointName, OwnerOf(res.EndpointName), res.ModelString)), res.ModelString);
     }
 

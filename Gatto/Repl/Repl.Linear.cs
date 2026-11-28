@@ -316,6 +316,14 @@ public sealed partial class Repl
                         rejected = carry;
                         continue;
                     }
+                    //the skills panel opens here as well, read-only like the tools panel
+                    if (text.Trim() == "/skills")
+                    {
+                        OpenSkillsOrSay(s);
+                        lock (s.Gate) { if (!stopped) RedrawLocked(idleView); }
+                        rejected = carry;
+                        continue;
+                    }
                     //help opens here too, and Enter on a command hands its text back to the composer to finish, never to run
                     if (text.Trim() == "/help")
                     {

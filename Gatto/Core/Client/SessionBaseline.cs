@@ -7,6 +7,8 @@ namespace Gatto.Core.Client;
 public sealed record ToolMark(string Name, string Sha256);
 public sealed record ContextFileMark(string Path, string Sha256);
 public sealed record PolicyMark(string Extension, string Line);
+//one row of the skills list as composed, hashed over its two lines, so an edit to a body alone moves no mark
+public sealed record SkillRowMark(string Name, string Path, string Sha256);
 public sealed record ThinkingMark(string? Level, string? BodyJson)
 {
     //held compact, so a session record stays on one line and a body read back equals the live one however the profile indented it
@@ -30,7 +32,8 @@ public sealed record ThinkingMark(string? Level, string? BodyJson)
 public sealed record BaselineSources(
     string? Date, string? Memory,
     IReadOnlyList<ContextFileMark> ContextFiles, IReadOnlyList<PolicyMark> Policy,
-    string RoleAppendSha256, string ModelAppendSha256);
+    string RoleAppendSha256, string ModelAppendSha256,
+    IReadOnlyList<SkillRowMark>? Skills = null);   //null and empty both mean no row, and a row the budget left out is no source
 
 public sealed record SessionBaseline(
     int Seq, string Role, string Model, string ReasoningHistory, ThinkingMark Thinking,
