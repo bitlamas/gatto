@@ -103,6 +103,7 @@ public sealed partial class Repl
                 loop.ResetStripWarning();              //a fresh session reports its own first leak
                 loop.ResetAutoCompact();               //a fresh session may auto-compact again
                 newSession?.Invoke();                  //and a gate keeps nothing of the session that ended
+                _skillPathsSaid.Clear();               //a skill outside the home is named again
                 Console.WriteLine(NewConversationLine);
                 if (SeedFirstMessage(convo, firstMessage))
                     ReplayTranscript(convo.Messages, renderer, u => Console.WriteLine("\n> " + u), PlainBackgroundEcho, echoImages: m => Console.WriteLine(PlainRenderer.ImageLine(m, _glyphs)));
@@ -241,8 +242,11 @@ public sealed partial class Repl
                 if (HandleEffortCommand(arg) is { } effortLine) Console.WriteLine(effortLine);
                 continue;
             }
+            //a skill typed by its name runs the turn below on its own record, ahead of the net that answers an argument
+            var invoked = MatchSkill(trimmedLine);
+            if (invoked is { } named && FirstPathRow(named.Skill) is { } pathRow) Console.WriteLine($"{_glyphs.Sharp} {pathRow}");
             //a declared command with an argument no branch above took is answered here, never sent as text
-            if (SlashGate.UntakenArgumentLine(trimmedLine, KnownCommands()) is { } untaken)
+            if (invoked is null && SlashGate.UntakenArgumentLine(trimmedLine, KnownCommands()) is { } untaken)
             {
                 Console.WriteLine(untaken);
                 continue;
@@ -274,7 +278,9 @@ public sealed partial class Repl
             var kept = false;
             try
             {
-                kept = await RunTurnGuardedAsync(loop, convo, line, renderer, sessions, turnCts.Token, serverGone: serverGone);
+                kept = invoked is { } run
+                    ? await RunTurnGuardedAsync(loop, convo, SkillRecord(run.Skill, run.Arg), renderer, sessions, turnCts.Token, serverGone: serverGone)
+                    : await RunTurnGuardedAsync(loop, convo, line, renderer, sessions, turnCts.Token, serverGone: serverGone);
             }
             finally
             {

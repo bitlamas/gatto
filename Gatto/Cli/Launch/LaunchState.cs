@@ -117,7 +117,7 @@ internal sealed class LaunchState(
     //the skills read beside the context files. bare holds the home's alone, read under the home's own compat key
     private SkillSet ReadSkills(bool compatAtCwd)
     {
-        var set = SkillDiscovery.Read(home, Profile, cwd, bare ? config.ContextCompat : compatAtCwd, parents: false);
+        var set = SkillDiscovery.Read(home, Profile, cwd, bare ? config.ContextCompat : compatAtCwd, parents: !bare && config.SkillsParents);
         return bare ? new SkillSet([.. set.Skills.Where(s => s.Place is SkillPlace.Home or SkillPlace.ClaudeHome)],
             [.. set.NotSkills.Where(n => n.Place is SkillPlace.Home or SkillPlace.ClaudeHome)]) : set;
     }

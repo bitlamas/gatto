@@ -1382,4 +1382,58 @@ public sealed class PermissionGateSkillTests : IDisposable
 
         Assert.Equal(0, prompter.CallCount);
     }
+
+    private ToolCall Shell(string command) => Call("shell", new { command });
+
+    //wild mode runs a held home skill's script unasked, and asks for anything else in the home, a skill whose folder is a link included
+    [Fact]
+    public async Task IN_WILD_A_HELD_HOME_SKILLS_SCRIPT_RUNS_UNASKED_AND_THE_REST_OF_THE_HOME_ASKS()
+    {
+        var script = Shell($"& '{Path.Combine(HomeSkills, "deploy", "run.ps1")}'");
+        var wildOn = new FakePrompter(PermissionAnswer.Once, PermissionAnswer.Once, PermissionAnswer.Once);
+        await Check(Gate(wildOn, wild: true), script);
+        Assert.Equal(0, wildOn.CallCount);
+
+        await Check(Gate(wildOn, wild: true), Shell($"& '{Path.Combine(HomeSkills, "deploy", "run.ps1")}'; Get-Content '{Path.Combine(Home, "gatto.json")}'"));
+        await Check(Gate(wildOn, wild: true), Shell($"& '{Path.Combine(HomeSkills, "linked", "run.ps1")}'"));
+        await Check(Gate(wildOn, wild: true), Shell($"Get-Content '{Path.Combine(HomeSkills, "deploy")}\\..\\..\\gatto.json'"));
+        Assert.Equal(3, wildOn.CallCount);
+        Assert.All(wildOn.Requests, r => Assert.Equal(HomeGuard.Command, r.Guard));
+
+        var wildOff = new FakePrompter(PermissionAnswer.Once);
+        await Check(Gate(wildOff), script);
+        Assert.Equal(HomeGuard.Command, wildOff.Requests.Single().Guard);
+        await Refused(Gate(autoYes: true), script, PermissionGate.ShellNamesHome);
+    }
+
+    //a parent's skill sits outside the working folder: under --yes its file is read as a home skill's is, and its script is refused
+    [Fact]
+    public async Task UNDER_YES_A_PARENTS_SKILL_IS_READ_AND_ITS_SCRIPT_REFUSED()
+    {
+        var cwd = Path.Combine(Proj, "sub");
+        Directory.CreateDirectory(cwd);
+        Skill(Path.Combine(Proj, ".gatto", "skills"), "upper");
+        var set = Gatto.Core.Skills.SkillDiscovery.Read(Home, Profile, cwd, compat: false, parents: true);
+        var upper = set.Skills.Single(s => s.Name == "upper");
+        Assert.Equal(Gatto.Core.Skills.SkillPlace.Parent, upper.Place);
+        var yes = new PermissionGate(PermissionStore.InMemory(cwd), null, autoYes: true, home: Home, profile: Profile, skills: () => set.Skills);
+
+        await Check(yes, Call("read_file", new { path = upper.Path }));
+        await Refused(yes, Shell($"& '{Path.Combine(upper.Folder, "run.ps1")}'"), PermissionGate.CommandLeaves);
+    }
+
+    //the gate answers a share's path from its text: under --yes it is refused, and a write is asked, neither after a connection to the host. the addresses are documentation ranges
+    [Fact]
+    public async Task A_SHARE_IS_REFUSED_OR_ASKED_WITHOUT_A_CONNECTION()
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        await Refused(Gate(autoYes: true), Call("read_file", new { path = @"\\192.0.2.1\share\file.txt" }), PermissionGate.OutsideFolder);
+        var prompter = new FakePrompter(PermissionAnswer.Once, PermissionAnswer.Once);
+        await Check(Gate(prompter), Call("write_file", new { path = @"\\198.51.100.7\share\file.txt", content = "x" }));
+        await Check(Gate(prompter), Call("edit_file", new { path = @"\\203.0.113.9\share\file.txt", old_string = "a", new_string = "b" }));
+
+        Assert.Equal(2, prompter.CallCount);
+        Assert.Null(prompter.Requests[0].Existing);
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(10), $"the three calls took {timer.Elapsed}, the time of a connection");
+    }
 }

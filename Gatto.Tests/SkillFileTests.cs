@@ -122,4 +122,42 @@ public class SkillFileTests
         Assert.False(SkillName.Valid(new string('a', 65)));
         Assert.False(SkillName.Valid(""));
     }
+
+    //the forms another harness or a YAML writer puts in a file, each read as that writer meant it
+    [Fact]
+    public void A_LIST_AT_THE_MARGIN_UNDER_A_KEY_IS_THAT_KEYS()
+    {
+        var f = Read("---\nname: x\nallowed-tools:\n- Read\n- Grep\ndescription: d\n---\nbody");
+
+        Assert.Equal(["allowed-tools"], f.OtherKeys);
+        Assert.Equal("d", f.Description);
+    }
+
+    [Fact]
+    public void A_COMMENT_AFTER_A_VALUE_IS_NOT_THE_VALUE()
+    {
+        Assert.Equal("ship it", Read("---\ndescription: \"ship it\" # note\n---\nbody").Description);
+        Assert.Equal("release", Read("---\nname: release # the release skill\n---\nbody", "my-folder").Name);
+        Assert.Equal("it's here", Read("---\ndescription: 'it''s here' # a note\n---\nbody").Description);
+    }
+
+    [Fact]
+    public void A_PLAIN_VALUE_GOES_ON_OVER_ITS_INDENTED_LINES()
+    {
+        Assert.Equal("Use this when the user wants to ship the site to production",
+            Read("---\ndescription: Use this when the user wants to ship\n  the site to production\nname: x\n---\nbody").Description);
+        Assert.Equal("on the next line", Read("---\ndescription:\n  on the next line\n---\nbody").Description);
+    }
+
+    [Fact]
+    public void BLANK_LINES_BEFORE_THE_FRONTMATTER_LEAVE_IT_READ()
+    {
+        var f = Read("\n\n---\nname: x\ndescription: d\n---\nbody");
+
+        Assert.Equal(("x", "d", "body"), (f.Name, f.Description, f.Body));
+    }
+
+    [Fact]
+    public void A_QUOTE_FOLLOWED_BY_TEXT_THAT_IS_NO_COMMENT_DOES_NOT_PARSE() =>
+        Assert.Equal(SkillFile.Unparsed, Refused("---\ndescription: \"ship\" it\n---\nbody"));
 }

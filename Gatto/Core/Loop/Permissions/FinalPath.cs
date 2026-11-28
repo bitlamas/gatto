@@ -27,7 +27,7 @@ internal static class FinalPath
     [SupportedOSPlatform("windows")]
     private static string? Resolve(string full)
     {
-        //only a drive, its long form or a share is opened, since a pipe or a device acts on an open and this runs before anyone is asked
+        //only a drive or its long form is opened, since this runs before anyone is asked. an open of a share connects to its host, and a pipe or a device acts
         if (LongForm(full) is not { } longForm || Path.GetPathRoot(longForm) is not { Length: > 0 } root) return null;
         var tail = WithoutStream(longForm[root.Length..].Trim('\\'));
         var current = tail.Length == 0 ? root : Path.Combine(root, tail);
@@ -44,13 +44,10 @@ internal static class FinalPath
         }
     }
 
-    //the path with the prefix a raw call needs for long paths, null for any shape that is not a drive or a share
+    //the path with the prefix a raw call needs for long paths, null for any shape that is not a drive. a share answers null too, so --yes refuses every read in a working folder on one
     private static string? LongForm(string full)
     {
-        if (full.StartsWith(LongShare, StringComparison.OrdinalIgnoreCase)) return full;
         if (full.StartsWith(LongDrive, StringComparison.Ordinal)) return IsDrive(full, 4) ? full : null;
-        if (full.StartsWith(@"\\.\", StringComparison.Ordinal) || full.StartsWith(@"\??\", StringComparison.Ordinal)) return null;
-        if (full.StartsWith(Share, StringComparison.Ordinal)) return string.Concat(LongShare, full.AsSpan(2));
         return IsDrive(full, 0) ? string.Concat(LongDrive, full) : null;
     }
 

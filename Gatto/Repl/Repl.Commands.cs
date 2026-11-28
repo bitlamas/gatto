@@ -301,9 +301,9 @@ public sealed partial class Repl
     internal static string MailboxName(string segment) =>
         string.Concat(segment.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
 
-    //built-ins first, then the registered rows in commit order. every site that reads the command table reads this, so none can disagree
+    //built-ins first, then the registered rows in commit order, then each skill no row takes. every site that reads the command table reads this, so none can disagree
     internal IReadOnlyList<SlashCommands.Cmd> KnownCommands() =>
-        [.. SlashCommands.All, .. _commands.Rows.Select(r => new SlashCommands.Cmd(r.Name, r.Args, r.Summary, Source: r.SourceFile))];
+        [.. SlashCommands.All, .. _commands.Rows.Select(r => new SlashCommands.Cmd(r.Name, r.Args, r.Summary, Source: r.SourceFile)), .. SkillRows()];
 
     //a registered handler's answer said through the face's sink. a listing is a panel on the rich face and a table on the plain one, and a throw is its message alone
     private async Task AnswerRegisteredAsync(Gatto.Core.Commands.CommandRow row, string arg, Action<string> say, RichState? s, CancellationToken appCt)
@@ -376,7 +376,9 @@ public sealed partial class Repl
         for (var i = aIdx - 1; i >= 0; i--)
             if (msgs[i].Role == "user" && msgs[i].By is null && msgs[i].Content is { Length: > 0 } u)   //a tool's image record is not the user's words, the search goes past it
                 //a background end is not the user's words, so its head line names it and its output stays out of the summary
-                return (msgs[i].Background is null ? u : Gatto.Core.Tools.BackgroundTasks.HeadOf(u), msgs[aIdx].Content!);
+                return (msgs[i].Background is not null ? Gatto.Core.Tools.BackgroundTasks.HeadOf(u)
+                    : msgs[i].Skill is { } skill ? Gatto.Core.Skills.SkillInvocation.Kept(skill)   //a skill keeps where it is and not its body
+                    : u, msgs[aIdx].Content!);
         return null;
     }
 
@@ -816,7 +818,7 @@ public sealed partial class Repl
     {
         for (var i = 0; i < convo.Count; i++)
             if (convo.Messages[i].Role == "user" && convo.Messages[i].Content is { } c)
-                return CommandText.MakeGist(c);
+                return CommandText.MakeGist(convo.Messages[i].Skill is { } skill ? Gatto.Core.Skills.SkillInvocation.Row(skill) : c);   //a skill's gist is the typed line, not its body
         return "";
     }
 

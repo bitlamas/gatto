@@ -129,6 +129,19 @@ public sealed class FinalPathTests : IDisposable
     [InlineData(@"\\?\GLOBALROOT\Device\Null")]
     public void A_PIPE_OR_A_DEVICE_ANSWERS_NULL(string path) => Assert.Null(FinalPath.OnDisk(path));
 
+    //an open of a share connects to its host, which a check that runs before anyone is asked must never do. the addresses are documentation ranges, so an open would wait out a connection
+    [Theory]
+    [InlineData(@"\\192.0.2.1\share\file.txt")]
+    [InlineData(@"\\?\UNC\198.51.100.7\share\file.txt")]
+    [InlineData(@"\\203.0.113.9@443\DavWWWRoot\file.txt")]
+    public void A_SHARE_ANSWERS_NULL_WITHOUT_AN_OPEN(string path)
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.Null(FinalPath.OnDisk(path));
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"the answer took {timer.Elapsed}, the time of a connection");
+    }
+
     [Fact]
     public void A_PATH_UNDER_NOTHING_THAT_EXISTS_KEEPS_ITS_TEXT_UNDER_THE_NEAREST_ANCESTOR()
     {

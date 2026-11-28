@@ -82,9 +82,11 @@ public sealed class AgentLoop(
     //whether the turn ran its closing round, read by the turn span the way the round count is
     private bool _traceClosing;
 
-    //the text a turn's prompt reads as, the head line alone for a background end so its output never rides a continuation
+    //the text a turn's prompt reads as: a background end's head line, a skill's place and not its body, else the record's text
     internal static string PromptOf(ChatMessage record) =>
-        record.Background is not null ? BackgroundTasks.HeadOf(record.Content) : record.Content ?? "";
+        record.Background is not null ? BackgroundTasks.HeadOf(record.Content)
+        : record.Skill is { } skill ? Gatto.Core.Skills.SkillInvocation.Kept(skill)
+        : record.Content ?? "";
 
     //swap the overrides every later turn reads, without rebuilding the loop and losing its tools. budgetTokens stays out, the window has its own seam
     public void UpdateOverrides(string newModel, JsonElement? newSampling, JsonElement? newBody, string? newPromptSuffix = null)

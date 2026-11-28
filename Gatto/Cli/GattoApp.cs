@@ -168,22 +168,8 @@ public static class GattoApp
         public void Dispose() => SandboxFoldersOverride.Value = null;
     }
 
-    //a test's own user folder, carried like the probe deadline, so a launch under test reads no skill and spells no home from the machine's
-    private static readonly AsyncLocal<string?> ProfileOverride = new();
-
-    internal static IDisposable ProfileScope(string profile)
-    {
-        ProfileOverride.Value = profile;
-        return new ProfileReset();
-    }
-
-    //the user folder a launch takes when no scope names its own, null in production. a test run sets it so the suite never reads the machine's
+    //the user folder a launch takes, null in production. a test run sets it so a launch under test reads no skill and spells no home from the machine's
     internal static string? ProfileDefault { get; set; }
-
-    private sealed class ProfileReset : IDisposable
-    {
-        public void Dispose() => ProfileOverride.Value = null;
-    }
 
     //a test's trace switch, carried in its own async flow like the probe deadline, so a parallel test never writes a trace
     private static readonly AsyncLocal<bool> TraceOverride = new();
@@ -770,7 +756,7 @@ public static class GattoApp
             //one instance holds what the launch resolves and every switch moves, so no switch reads a copy another switch left behind
             state = new LaunchState(args, config, home, cwd, rolesDir, modelsDir, endpoints, launchEndpoint, sessionModel, warn, memoryOn, policyLines, glyphs, bare,
                 sessionOf: bare ? () => null : () => sessions.Identity.IdText,   //the prefix a check prices belongs to no session, so a bare launch names none
-                catalogue: catalogue, catalogueFor: launchEndpointName, profile: ProfileOverride.Value ?? ProfileDefault);
+                catalogue: catalogue, catalogueFor: launchEndpointName, profile: ProfileDefault);
 
             launchRole = picked.Role;
             string? brokenName = picked.BrokenName, brokenMessage = picked.BrokenMessage;
@@ -1367,7 +1353,12 @@ public static class GattoApp
             CloseLaunch();
             try
             {
-                var r = await loop.RunTurnAsync(convo, prompt, new OneShotObserver(), oneShotCts.Token);
+                //the one command -p reads is a held skill typed by its name, by the rule the REPL applies, and any other prompt goes as typed
+                var invoked = Gatto.Repl.Repl.MatchSkill(prompt.Trim(), Gatto.Repl.Repl.Invocable(state.Skills.Skills, commands.Rows.Select(row => row.Name)));
+                var r = invoked is { } skill
+                    ? await loop.RunTurnAsync(convo, convo.UserRecord(Gatto.Core.Skills.SkillInvocation.Message(skill.Skill, skill.Arg),
+                        skill: Gatto.Core.Skills.SkillInvocation.Mark(skill.Skill, skill.Arg)), new OneShotObserver(), oneShotCts.Token)
+                    : await loop.RunTurnAsync(convo, prompt, new OneShotObserver(), oneShotCts.Token);
                 sessions.Save(convo);   //this sets CurrentPath, so the stop-reason line must come after it
                 Console.WriteLine();
                 WriteStopReasonJson(r, sessions.CurrentPath);

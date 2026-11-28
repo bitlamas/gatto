@@ -319,9 +319,9 @@ public sealed partial class Repl
                     //the skills panel opens here as well, read-only like the tools panel
                     if (text.Trim() == "/skills")
                     {
-                        OpenSkillsOrSay(s);
+                        var skillSeed = OpenSkillsOrSay(s);
                         lock (s.Gate) { if (!stopped) RedrawLocked(idleView); }
-                        rejected = carry;
+                        rejected = skillSeed ?? carry;
                         continue;
                     }
                     //help opens here too, and Enter on a command hands its text back to the composer to finish, never to run
@@ -823,6 +823,7 @@ public sealed partial class Repl
                     loop.ResetStripWarning();              //a fresh session reports its own first leak
                     loop.ResetAutoCompact();               //a fresh session may auto-compact again
                     newSession?.Invoke();                  //and a gate keeps nothing of the session that ended
+                    _skillPathsSaid.Clear();               //a skill outside the home is named again
                     s.Ctx?.RecordUsedTokens(null);         //the same for the context figure
                     s.Refresh();                           //a fresh conversation, so the ctx estimate resets too
                 },
@@ -1004,6 +1005,18 @@ public sealed partial class Repl
                 s.Renderer.CommitSystem(line);
                 s.Refresh();   //the footer's level chip must reflect the switch at once
             }
+            return false;
+        }
+        //a skill typed by its name runs a turn on its own record, the echo being the typed line, ahead of the net that answers an argument
+        if (MatchSkill(trimmed) is { } invoked)
+        {
+            if (FirstPathRow(invoked.Skill) is { } pathRow) s.Renderer.CommitSystem(pathRow);
+            Watch? typedWatch;
+            lock (s.Gate) typedWatch = _watch;
+            typedWatch?.Typed();
+            var record = SkillRecord(invoked.Skill, invoked.Arg);
+            await RunModelTurnAsync(s, [],
+                ct => RunTurnGuardedAsync(loop, convo, record, s.Renderer, sessions, ct, s.Painter.Model, serverGone, _takeQueued), appCt);
             return false;
         }
         //a declared command with an argument no branch above took is answered here, never sent as text

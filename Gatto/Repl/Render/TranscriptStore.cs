@@ -88,6 +88,10 @@ public static class TranscriptStore
                     //a background end draws as it did live, its block from the record and never as the user's words
                     model.Append(BackgroundEndItem.From(m, theme, glyphs, role));
                     break;
+                case "user" when m.Skill is { } skill:
+                    //a skill invoked by name draws the line the user typed, never the body it sent
+                    model.Append(new UserEchoItem([Gatto.Core.Skills.SkillInvocation.Row(skill)]));
+                    break;
                 case "user":
                     if (m.Content is { Length: > 0 } u) model.Append(new UserEchoItem(u.Split('\n')));
                     break;

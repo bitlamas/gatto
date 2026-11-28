@@ -29,7 +29,12 @@ public sealed record ChatMessage(string Role, string? Content,
     //the tool whose read put these images here, so a reader tells gatto's image record from the user's words without parsing its text
     string? By = null,
     //the name the provider answered under when it differs from the one requested, drawn and recorded and never sent back
-    string? ServedModel = null);
+    string? ServedModel = null,
+    //the skill the user invoked by name, so the screen draws the typed row and a compaction keeps where the skill is, never its body
+    SkillMark? Skill = null);
+
+//what a user record that invoked a skill names: the skill, its SKILL.md and the argument typed, null when none was
+public sealed record SkillMark(string Name, string Path, string? Argument);
 public sealed record ChatRequest(string Model, IReadOnlyList<ChatMessage> Messages,
     IReadOnlyList<ToolSpec>? Tools = null,
     JsonElement? SamplingOverrides = null, JsonElement? BodyOverrides = null,

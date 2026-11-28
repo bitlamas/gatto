@@ -84,6 +84,26 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
         return Regex.IsMatch(text, full, RegexOptions.IgnoreCase) || _homeFromProfile?.IsMatch(text) == true || HomeVariable().IsMatch(text);
     }
 
+    //true when a command naming gatto's own folder reaches past its held skills: a two-dot segment, or a mention of the home outside a held folder
+    public bool NamesHomeOutside(string command, IReadOnlyList<string> skillFolders)
+    {
+        if (_home is null || !NamesHome(command)) return false;
+        var text = command.Replace('/', '\\');
+        if (DotDot().IsMatch(text)) return true;
+        var held = skillFolders.Select(f => Path.GetRelativePath(_home, Path.GetFullPath(f))).Where(r => !r.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(r)).ToList();
+        //the full path and the profile spelling take the separator after the home inside their match, the variable leaves it
+        var mentions = Regex.Matches(text, Regex.Escape(_home[..^1]) + @"(\\|$|[\s""';)|])", RegexOptions.IgnoreCase)
+            .Concat(_homeFromProfile?.Matches(text) ?? Enumerable.Empty<Match>())
+            .Select(m => m.Value.EndsWith('\\') ? text[(m.Index + m.Length)..] : "")
+            .Concat(HomeVariable().Matches(text).Select(m => text[(m.Index + m.Length)..].TrimStart('\\')));
+        return mentions.Any(rest => !held.Any(folder => InFolder(rest, folder)));
+    }
+
+    //the rest of a path starts with the folder and then a separator or the end of the path
+    private static bool InFolder(string rest, string folder) =>
+        rest.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+        && (rest.Length == folder.Length || rest[folder.Length] is '\\' or ' ' or '\t' or '"' or '\'' or ';' or ')' or '|');
+
     private static Regex? FromProfile(string? home, string profile)
     {
         if (home is not { Length: > 0 } || profile.Length == 0) return null;
@@ -126,6 +146,10 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     //one percent escape of a URL, which the variable screen would read as half of a %name%
     [GeneratedRegex(@"%[0-9a-f]{2}", RegexOptions.IgnoreCase)]
     private static partial Regex PercentEscape();
+
+    //two dots as a whole segment, the upward half of Upward alone
+    [GeneratedRegex(@"(^|[\s""'=(\\])\.\.($|[\s""'\\;)|])")]
+    private static partial Regex DotDot();
 
     //the variable that points the home elsewhere, in both spellings
     [GeneratedRegex(@"\$env:gatto_home\b|%gatto_home%", RegexOptions.IgnoreCase)]

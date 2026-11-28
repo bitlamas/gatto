@@ -1902,6 +1902,44 @@ public class GattoAppTests : IDisposable
         File.WriteAllText(Path.Combine(dir, "SKILL.md"), $"---\ndescription: does {name}\n---\nbody");
     }
 
+    private async Task<(string Sent, ChatMessage? Saved)> OneShot(string prompt, params string[] skills)
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteModel("qwen-model", new Uri(server.BaseUrl).Port, "\"auto_serve\":false");
+        foreach (var s in skills) HomeSkill(s);
+        server.Enqueue(Completion("done"));
+        Console.SetOut(new StringWriter());
+        Console.SetError(new StringWriter());
+        Assert.Equal(0, await GattoApp.RunAsync(["-p", prompt]));
+        var sent = server.RequestBodies.Last(b => b.TryGetProperty("messages", out _)).GetProperty("messages").EnumerateArray()
+            .Last(m => m.GetProperty("role").GetString() == "user").GetProperty("content").GetString()!;
+        var file = Directory.GetFiles(Path.Combine(_home, "sessions"), "*.jsonl").Single(f => !f.EndsWith(".ledger.jsonl", StringComparison.Ordinal) && !f.EndsWith(".trace.jsonl", StringComparison.Ordinal));
+        var saved = File.ReadLines(file).Select(l => Gatto.Core.Session.SessionStore.ParseChatElement(JsonDocument.Parse(l).RootElement)).LastOrDefault(m => m.Role == "user");
+        return (sent, saved);
+    }
+
+    //under -p the one command read is a held skill typed by its name, any other prompt goes as typed, and a command's name wins
+    [Fact]
+    public async Task P_INVOKES_A_SKILL_BY_ITS_NAME_AND_SENDS_ANY_OTHER_SLASH_AS_TYPED()
+    {
+        var (sent, saved) = await OneShot("/deploy x", "deploy");
+        Assert.StartsWith("instructions to follow for deploy, from " + Path.Combine(_home, "skills", "deploy", "SKILL.md"), sent, StringComparison.Ordinal);
+        Assert.EndsWith("\n\nargument the user typed: x", sent, StringComparison.Ordinal);
+        Assert.Equal(new SkillMark("deploy", Path.Combine(_home, "skills", "deploy", "SKILL.md"), "x"), saved!.Skill);
+    }
+
+    [Theory]
+    [InlineData("/nosuch x")]
+    [InlineData("/help")]
+    public async Task P_SENDS_A_SLASH_THAT_NAMES_NO_SKILL_AS_TYPED(string prompt)
+    {
+        var (sent, saved) = await OneShot(prompt, "help");
+        Assert.Equal(prompt, sent);
+        Assert.Null(saved!.Skill);
+    }
+
     //a skill dropped in after the launch read is absent from the next turn and present after each recompose: /new and a /model on the serve route
     [Theory]
     [InlineData("/new")]

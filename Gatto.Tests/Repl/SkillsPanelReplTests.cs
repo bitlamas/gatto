@@ -74,14 +74,53 @@ public sealed class SkillsPanelReplTests : IDisposable
         await Shows(h, s => s.Contains(@"same name as C:\h\skills\deploy\SKILL.md") && s.Contains("claude project"), "the losing folder never showed the path that won");
         await Shows(h, s => s.Contains("not read: the frontmatter does not parse") && s.Contains("not read: SKILL.md is empty"), "an unread folder never showed its reason");
 
-        await Press(h, EnterKey);
-        await Shows(h, s => s.Contains(@"C:\h\skills\deploy\SKILL.md") && s.Contains("tokens") && s.Contains("read and not acted on: allowed-tools, model") && s.Contains("listed"),
-            "the detail never showed the path, the size, the keys and the label");
-        await Press(h, Esc);
-        await Shows(h, s => s.Contains("skills · 2 found") && s.Contains("does lint"), "Esc in the detail never returned to the list, counting the skills alone");
+        await Shows(h, s => s.Contains("skills · 2 found") && s.Contains(@"listed") && s.Contains(@"C:\h\skills\deploy\SKILL.md") && s.Contains("not acted on: allowed-tools, model")
+            && s.Contains("Enter compose   Esc close"), "a skill Enter composes never showed its label, file and keys under the list");
+        await Press(h, Down);
+        await Shows(h, s => s.Contains("not listed, over the budget"), "a skill the list left out never said so");
         await Press(h, Down);
         await Press(h, EnterKey);
-        await Shows(h, s => s.Contains("not listed, over the budget"), "a skill the list left out never said so");
+        await Shows(h, s => s.Contains(@"C:\p\.claude\skills\deploy") && s.Contains("Esc back"), "the losing folder's detail never opened on Enter");
+        await Press(h, Esc);
+        await Press(h, Esc);
+        await Release(h);
+        h.Keys.Line("/quit");
+        await run;
+    }
+
+    private static readonly ConsoleKeyInfo Backspace = new('\b', ConsoleKey.Backspace, false, false, false);
+
+    //a skill a name invokes is put in the composer on Enter as /help does, and nothing runs
+    [Fact]
+    public async Task ENTER_ON_A_SKILL_COMPOSES_ITS_COMMAND()
+    {
+        var h = Harness(Found);
+        var run = h.RunAsync(60_000);
+
+        h.Keys.Line("/skills");
+        await Shows(h, s => s.Contains("does deploy"), "the panel never opened");
+        await Press(h, EnterKey);
+        await Release(h);
+        await Shows(h, s => s.Contains("/deploy") && !s.Contains("skills · 2 found"), "Enter never composed the skill's command");
+        Assert.Empty(h.Client.Requests);
+        for (var i = 0; i < 8; i++) await Press(h, Backspace);
+        await Release(h);
+        await Shows(h, s => !s.Contains("/deploy"), "the composer never emptied");
+        h.Keys.Line("/quit");
+        await run;
+    }
+
+    //a skill whose name a command takes stays a row and says why it is not invoked, and its detail opens on Enter
+    [Fact]
+    public async Task A_SKILL_NAMED_AS_A_COMMAND_SAYS_IT_IS_NOT_INVOKED()
+    {
+        var h = Harness(new SkillSet([S("help", SkillPlace.Home, 0)], []), listed: [new("help", "does help", @"C:\h\skills\help\SKILL.md")]);
+        var run = h.RunAsync(60_000);
+
+        h.Keys.Line("/skills");
+        await Shows(h, s => s.Contains("not invoked by /help, which is the command") && s.Contains("Enter detail"), "the taken name's row never said so");
+        await Press(h, EnterKey);
+        await Shows(h, s => s.Contains("body") && s.Contains("listed") && s.Contains("Esc back"), "the taken name's detail never opened");
         await Press(h, Esc);
         await Press(h, Esc);
         await Release(h);
@@ -115,7 +154,7 @@ public sealed class SkillsPanelReplTests : IDisposable
         h.Keys.Line("go");
         Assert.True(await h.UntilAsync(() => h.Client.Requests.Count == 1, Waits.Bound), "the turn never started");
         h.Keys.Line("/skills");
-        await Shows(h, s => s.Contains("does deploy") && s.Contains("Enter detail   Esc close"), "the mid-turn panel never opened");
+        await Shows(h, s => s.Contains("does deploy") && s.Contains("Enter compose   Esc close"), "the mid-turn panel never opened");
         held.SetResult();
         Assert.True(await h.UntilAsync(() => h.Saw("the answer"), Waits.Bound), "the turn's text never landed behind the panel");
         await Press(h, Esc);
@@ -140,11 +179,11 @@ public sealed class SkillsPanelReplTests : IDisposable
     [Fact]
     public void THE_PLAIN_FACE_PRINTS_THE_SAME_ROWS_AS_LINES()
     {
-        var lines = SkillsPanel.Lines(Found, OnlyDeploy, listOn: true);
+        var lines = SkillsPanel.Lines(Found, OnlyDeploy, listOn: true, s => s.Name != "lint");
 
         Assert.Equal("  deploy  does deploy  (home, listed)", lines[0]);
-        Assert.Equal("  lint  does lint  (project, not listed, over the budget)", lines[1]);
+        Assert.Equal("  lint  not invoked by /lint, which is the command  (project, not listed, over the budget)", lines[1]);
         Assert.Equal(@"  deploy  same name as C:\h\skills\deploy\SKILL.md  (claude project)", lines[2]);
-        Assert.Equal(["no skills found"], SkillsPanel.Lines(SkillSet.Empty, [], listOn: true));
+        Assert.Equal(["no skills found"], SkillsPanel.Lines(SkillSet.Empty, [], listOn: true, _ => true));
     }
 }

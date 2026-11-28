@@ -51,9 +51,9 @@ public sealed class Conversation
     public void AddUser(string text, IReadOnlyList<ImageRef>? images = null) => Append(UserRecord(text, images));
 
     //a typed message or a watched letter as its record, which takes the pending resume note with it, so the record must be appended at once
-    public ChatMessage UserRecord(string text, IReadOnlyList<ImageRef>? images = null, string? watch = null)
+    public ChatMessage UserRecord(string text, IReadOnlyList<ImageRef>? images = null, string? watch = null, SkillMark? skill = null)
     {
-        var m = new ChatMessage("user", text, Ts: _now(), Images: images, Update: PendingUpdate, Watch: watch);
+        var m = new ChatMessage("user", text, Ts: _now(), Images: images, Update: PendingUpdate, Watch: watch, Skill: skill);
         if (PendingUpdate is not null) { _updateCarrier = m; PendingUpdate = null; }
         return m;
     }

@@ -177,12 +177,17 @@ public sealed class PermissionGate(
                     throw new InvalidOperationException(OutsideFolder);
                 return null;
             case "shell" when TryGetString(args, "command", out var command):
-                if (_boundary.NamesHome(command)) return AskedOrRefused(ShellNamesHome, HomeGuard.Command);
+                if (NamesHomeHere(command)) return AskedOrRefused(ShellNamesHome, HomeGuard.Command);
                 if (autoYes && _boundary.Leaves(command)) throw new InvalidOperationException(CommandLeaves);
                 return null;
         }
         return null;
     }
+
+    //in wild mode a command naming the home only inside a held home skill's folder runs unasked, since the user put that script there
+    private bool NamesHomeHere(string command) => wild?.On == true && !autoYes
+        ? _boundary.NamesHomeOutside(command, [.. (skills?.Invoke() ?? []).Where(s => s.Place == Gatto.Core.Skills.SkillPlace.Home && !s.FolderIsLink).Select(s => s.Folder)])
+        : _boundary.NamesHome(command);
 
     //a read under --yes passes inside the working folder, a grant, or the folder of a skill the session holds, so the list never names a file it is refused
     private bool Readable(string full) => _boundary.Inside(full) || (skills is not null && _boundary.InSkill(full, skills()));
@@ -238,6 +243,8 @@ public sealed class PermissionGate(
     //the edit's view on the file as it is, read only here where the prompt is about to be asked. any failure gives no view and the prompt all the same
     private PermissionRequest WithView(Classified c)
     {
+        //a share's file is never touched before the answer, since reading it connects to the host it names
+        if (c.FullPath is { } shared && shared.StartsWith(@"\\", StringComparison.Ordinal)) return c.Request;
         if (c.Request is { Tool: "write_file" } w && c.FullPath is { } target)
             return File.Exists(target) ? w with { Existing = Measure(target) } : w;
         if (c.Request is not { Tool: "edit_file", EditOld: { } oldS, EditNew: { } newS } r || c.FullPath is not { } path) return c.Request;

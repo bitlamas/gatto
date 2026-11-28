@@ -312,4 +312,41 @@ public class WorkspaceBoundaryTests
         }
         finally { Links.Remove(top); }
     }
+
+    private static readonly string[] HeldFolders = [Path.Combine(Home, "skills", "deploy"), Path.Combine(Home, "skills", "foo")];
+
+    //the three spellings a command names the home by: its full path, the tilde form and the variable
+    public static TheoryData<string> Spellings => new() { Home, "~\\.gatto", "$env:GATTO_HOME" };
+
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public void A_COMMAND_NAMING_ONLY_A_HELD_HOME_SKILLS_FOLDER_IS_NOT_OUTSIDE(string home)
+    {
+        Assert.False(Boundary.NamesHomeOutside($"& '{home}\\skills\\deploy\\run.ps1' -Target staging", HeldFolders));
+        Assert.False(Boundary.NamesHomeOutside($"python {home}/skills/deploy/build.py", HeldFolders));
+        Assert.False(Boundary.NamesHomeOutside($"Get-ChildItem {home}\\skills\\foo", HeldFolders));
+    }
+
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public void A_SECOND_PATH_IN_THE_HOME_OR_A_SIBLING_FOLDER_IS_OUTSIDE(string home)
+    {
+        Assert.True(Boundary.NamesHomeOutside($"& '{home}\\skills\\deploy\\run.ps1'; Get-Content {home}\\gatto.json", HeldFolders));
+        Assert.True(Boundary.NamesHomeOutside($"Get-ChildItem {home}\\skills-other\\x", HeldFolders));
+        Assert.True(Boundary.NamesHomeOutside($"Get-ChildItem {home}\\skills\\foo-bar\\x", HeldFolders));
+        Assert.True(Boundary.NamesHomeOutside($"Get-ChildItem {home}", HeldFolders));
+    }
+
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public void A_TWO_DOT_SEGMENT_IS_OUTSIDE_WITH_EITHER_SLASH(string home)
+    {
+        Assert.True(Boundary.NamesHomeOutside($"Get-Content {home}\\skills\\deploy\\..\\..\\gatto.json", HeldFolders));
+        Assert.True(Boundary.NamesHomeOutside($"Get-Content {home}/skills/deploy/../../gatto.json", HeldFolders));
+        Assert.True(Boundary.NamesHomeOutside($"cd {home}\\skills\\deploy; Get-Content ..\\..\\gatto.json", HeldFolders));
+        Assert.True(Boundary.NamesHomeOutside($"cd {home}/skills/deploy; Get-Content ../../gatto.json", HeldFolders));
+    }
+
+    [Fact]
+    public void A_COMMAND_THAT_NAMES_NO_HOME_IS_NEVER_OUTSIDE() => Assert.False(Boundary.NamesHomeOutside("cd ..; dir", HeldFolders));
 }

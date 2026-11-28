@@ -164,4 +164,38 @@ public sealed class SkillDiscoveryTests : IDisposable
 
         Assert.Equal("fine", Assert.Single(set.Skills).Name);
     }
+
+    private string Above(int levels) => Enumerable.Range(0, levels).Aggregate(Cwd, (d, _) => Path.GetDirectoryName(d)!);
+
+    [Fact]
+    public void A_PARENTS_SKILL_IS_READ_ONLY_WITH_THE_SETTING_AND_THE_NEAREST_FOLDER_WINS_A_NAME()
+    {
+        Skill(Path.Combine(Above(1), ".gatto", "skills"), "near", "---\ndescription: near one\n---\nb");
+        Skill(Path.Combine(Above(2), ".gatto", "skills"), "near", "---\ndescription: far one\n---\nb");
+        Skill(Path.Combine(Above(1), ".gatto", "skills"), "shared", "---\ndescription: the parent's\n---\nb");
+        Skill(ProjectSkills, "shared", "---\ndescription: the launch folder's\n---\nb");
+
+        Assert.DoesNotContain(SkillDiscovery.Read(Home, Profile, Cwd, compat: false, parents: false).Skills, s => s.Place == SkillPlace.Parent);
+        var on = SkillDiscovery.Read(Home, Profile, Cwd, compat: false, parents: true);
+
+        Assert.Equal("near one", on.Skills.Single(s => s.Name == "near").Description);
+        Assert.Equal(SkillPlace.Parent, on.Skills.Single(s => s.Name == "near").Place);
+        Assert.Equal("the launch folder's", on.Skills.Single(s => s.Name == "shared").Description);
+        Assert.Equal(2, on.NotSkills.Count(n => n.Reason.StartsWith("same name as ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_LAUNCH_FOLDER_UNDER_THE_PROFILE_READS_THE_HOME_ONCE()
+    {
+        var profile = Path.Combine(_top, "user");
+        var home = Path.Combine(profile, ".gatto");
+        var cwd = Path.Combine(profile, "code", "proj");
+        Directory.CreateDirectory(cwd);
+        Skill(Path.Combine(home, "skills"), "mine", "body");
+
+        var set = SkillDiscovery.Read(home, profile, cwd, compat: false, parents: true);
+
+        Assert.Equal(SkillPlace.Home, Assert.Single(set.Skills).Place);
+        Assert.Empty(set.NotSkills);
+    }
 }

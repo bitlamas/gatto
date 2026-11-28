@@ -86,7 +86,9 @@ public sealed record GattoConfig(
     //the extension sources the user turned off, by source name, read once at launch
     IReadOnlyList<string>? ExtensionsOff = null,
     //false keeps the skills out of the prompt and leaves their commands and /skills as they are
-    bool SkillsList = true)
+    bool SkillsList = true,
+    //true reads the skill folders of every folder above the launch folder too, nearest first
+    bool SkillsParents = false)
 {
     //never null: Load resolves the section or its default, and the nullable field keeps test instances terse
     public SearchConfig Search => SearchOrNull ?? SearchConfig.Default;
@@ -116,7 +118,7 @@ public sealed record GattoConfig(
     internal static readonly string[] EndpointKeys = { "base_url", "key_env", "context", "thinking", "models" };
     internal static readonly string[] DefaultsEntryKeys = { "model", "effort" };
     internal static readonly string[] ContextFilesKeys = { "compat", "home" };
-    internal static readonly string[] SkillsKeys = { "list" };
+    internal static readonly string[] SkillsKeys = { "list", "parents" };
     internal static readonly string[] SearchKeys = { "providers", "tavily", "searxng" };
     internal static readonly string[] MemoryKeys = { "enabled", "index_budget" };
     internal static readonly string[] ValidProviders = { "ddg", "tavily", "searxng" };
@@ -602,16 +604,19 @@ public sealed record GattoConfig(
             }
         }
 
-        //the skills section: the list in the prompt is on unless the user turns it off
+        //the skills section: the list in the prompt is on unless the user turns it off, and the folders above the launch folder are read only when asked
         var skillsList = true;
-        if (ConfigSection.Read(root, "skills", SkillsKeys, "gatto.json") is { } sk && sk.TryGetProperty("list", out var slist))
+        var skillsParents = false;
+        if (ConfigSection.Read(root, "skills", SkillsKeys, "gatto.json") is { } sk)
         {
-            if (slist.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json skills.list has the wrong type — must be a boolean");
-            skillsList = slist.GetBoolean();
+            static bool Flag(JsonElement v, string key) => v.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? v.GetBoolean()
+                : throw new GattoConfigException($"gatto.json skills.{key} has the wrong type — must be a boolean");
+            if (sk.TryGetProperty("list", out var slist)) skillsList = Flag(slist, "list");
+            if (sk.TryGetProperty("parents", out var sparents)) skillsParents = Flag(sparents, "parents");
         }
 
-        return new GattoConfig(endpoints, defaultEp, defaults, llamaServer, contextCompat, contextHome, theme, glyphs, reasoning, search, weightsDir, think, altScreen, dumpOnExit, mouse, wheelLines, copyOnSelect, autoCompact, denyReason, memoryEnabled, memoryIndexBudget, updateCheck, stopServerOnExit, defaultRole, wildDefault, inbox, inboxPause, sandbox, sandboxGrants, extensionsOff, skillsList)
+        return new GattoConfig(endpoints, defaultEp, defaults, llamaServer, contextCompat, contextHome, theme, glyphs, reasoning, search, weightsDir, think, altScreen, dumpOnExit, mouse, wheelLines, copyOnSelect, autoCompact, denyReason, memoryEnabled, memoryIndexBudget, updateCheck, stopServerOnExit, defaultRole, wildDefault, inbox, inboxPause, sandbox, sandboxGrants, extensionsOff, skillsList, skillsParents)
         { Raw = root };
     }
 

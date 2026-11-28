@@ -200,6 +200,14 @@ public sealed class SessionStore(string homePath, string cwd)
             if (m.Background is int task) w.WriteNumber("background", task);
             if (m.Watch is not null) w.WriteString("watch", m.Watch);
             if (m.By is not null) w.WriteString("by", m.By);
+            if (m.Skill is { } skill)
+            {
+                w.WriteStartObject("skill");
+                w.WriteString("name", skill.Name);
+                w.WriteString("path", skill.Path);
+                if (skill.Argument is not null) w.WriteString("argument", skill.Argument);
+                w.WriteEndObject();
+            }
             if (m.Update is { } update)
             {
                 w.WriteStartObject("gatto_update");
@@ -326,8 +334,18 @@ public sealed class SessionStore(string homePath, string cwd)
             el.TryGetProperty("background", out var bg) && bg.ValueKind == JsonValueKind.Number && bg.TryGetInt32(out var task) ? task : null,
             el.TryGetProperty("watch", out var wt) && wt.ValueKind == JsonValueKind.String ? wt.GetString() : null,
             el.TryGetProperty("by", out var by) && by.ValueKind == JsonValueKind.String ? by.GetString() : null,
-            el.TryGetProperty("served_model", out var sv) && sv.ValueKind == JsonValueKind.String ? sv.GetString() : null);
+            el.TryGetProperty("served_model", out var sv) && sv.ValueKind == JsonValueKind.String ? sv.GetString() : null,
+            ReadSkill(el));
     }
+
+    //a name and a path or no mark, an argument only when one was typed
+    private static Gatto.Core.Client.SkillMark? ReadSkill(JsonElement el) =>
+        el.TryGetProperty("skill", out var sk) && sk.ValueKind == JsonValueKind.Object
+        && sk.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
+        && sk.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String
+            ? new Gatto.Core.Client.SkillMark(n.GetString()!, p.GetString()!,
+                sk.TryGetProperty("argument", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null)
+            : null;
 
     //both fields or neither, an absent pair is a reply whose request went out uncut
     private static Gatto.Core.Client.ShapeMark? ReadShape(JsonElement el) =>

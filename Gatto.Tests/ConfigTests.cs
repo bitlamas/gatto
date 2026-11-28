@@ -920,10 +920,19 @@ public class ConfigTests : IDisposable
     }
 
     [Fact]
+    public void SKILLS_PARENTS_IS_OFF_UNLESS_TURNED_ON_AND_TAKES_A_BOOLEAN_ONLY()
+    {
+        Assert.False(LoadWith("").SkillsParents);
+        Assert.True(LoadWith(""","skills":{"parents":true}""").SkillsParents);
+        var ex = Assert.Throws<GattoConfigException>(() => LoadWith(""","skills":{"parents":1}"""));
+        Assert.Equal("gatto.json skills.parents has the wrong type — must be a boolean", ex.Message);
+    }
+
+    [Fact]
     public void AN_UNKNOWN_KEY_UNDER_SKILLS_IS_A_CONFIG_ERROR()
     {
         var ex = Assert.Throws<GattoConfigException>(() => LoadWith(""","skills":{"x":1}"""));
-        Assert.Equal("unknown key in gatto.json skills: x — known keys: list", ex.Message);
+        Assert.Equal("unknown key in gatto.json skills: x — known keys: list, parents", ex.Message);
     }
 
     [Theory]

@@ -263,6 +263,11 @@
           "type": "boolean",
           "default": true,
           "description": "tell the model which skills exist. false keeps the list out of the prompt; /skills and /<name> still work."
+        },
+        "parents": {
+          "type": "boolean",
+          "default": false,
+          "description": "also read the skills of every folder above the one gatto starts in, the nearest first."
         }
       }
     },

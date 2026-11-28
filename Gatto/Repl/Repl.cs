@@ -695,6 +695,10 @@ public sealed partial class Repl(
                 case "user" when m.Watch is not null && echoLetter is not null:
                     echoLetter(m);
                     break;
+                //a skill invoked by name echoes the line the user typed, never the body it sent
+                case "user" when m.Skill is { } skill:
+                    echoUser(Gatto.Core.Skills.SkillInvocation.Row(skill));
+                    break;
                 case "user" when m.Content is { Length: > 0 }:
                     echoUser(m.Content);
                     break;
