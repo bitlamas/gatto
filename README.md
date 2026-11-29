@@ -103,4 +103,6 @@ Used daily by one person (me) against a handful of local models. Found something
 
 ## license
 
+Copyright (C) 2026 bitlamas
+
 GPL-3.0. See [LICENSE](LICENSE).
