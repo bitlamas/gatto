@@ -1492,7 +1492,7 @@ public class ReplToolsTests : IDisposable
         IReadOnlyList<ToolInfo> Hostile() =>
         [
             new ToolInfo("read_file", "Read a file from disk.", null),
-            new ToolInfo("evil[31m", "Hostile name.", "evil.csx"),
+            new ToolInfo("ev\u0007il\u001b[31m", "Hostile name.", "evil.csx"),
         ];
 
         var output = RunTools("/tools\n/quit\n", Hostile);
@@ -1509,8 +1509,8 @@ public class ReplToolsTests : IDisposable
         Assert.Single(columns);
 
         //control bytes must never reach the terminal.
-        Assert.DoesNotContain('', output);
-        Assert.DoesNotContain('', output);
+        Assert.DoesNotContain('\u0007', output);
+        Assert.DoesNotContain('\u001b', output);
     }}
 
 //redirected test output forces a plain terminal, so this drives the plain half of the effort command

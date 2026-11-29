@@ -30,20 +30,10 @@ public sealed class ExtensionSecrets(string home, string name, ISecretSeal seal)
 
     public void RemoveAll()
     {
-        try { Retried(() => { if (File.Exists(Path)) File.Delete(Path); return true; }); }
+        try { FileRetry.Retried(() => { if (File.Exists(Path)) File.Delete(Path); }); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new GattoConfigException($"could not delete {Path}: {ex.Message}");
-        }
-    }
-
-    //another caller's read or write holds the file for milliseconds, so a step that meets it is tried again before it fails
-    private static T Retried<T>(Func<T> step)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try { return step(); }
-            catch (Exception ex) when (attempt < 20 && ex is IOException or UnauthorizedAccessException) { Thread.Sleep(10); }
         }
     }
 
@@ -57,7 +47,7 @@ public sealed class ExtensionSecrets(string home, string name, ISecretSeal seal)
         byte[]? sealedBytes;
         try
         {
-            sealedBytes = Retried(() =>
+            sealedBytes = FileRetry.Retried(() =>
             {
                 if (!File.Exists(Path)) return null;
                 try

@@ -19,7 +19,7 @@ public class CtrlCTests
     }
 
     private static ConsoleKeyInfo CtrlC =>
-        new('', ConsoleKey.C, false, false, control: true);
+        new('\u0003', ConsoleKey.C, false, false, control: true);
 
     private static ConsoleKeyInfo K(ConsoleKey k) => new('\0', k, false, false, false);
 

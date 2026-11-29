@@ -224,7 +224,7 @@ public sealed class MemoryPiggybackWiringTests : IDisposable
     public async Task Auto_compaction_carries_the_current_turns_images_into_the_continuation()
     {
         var fx = NewFixture(SummaryWith("none"));
-        var img = new ImageRef(@"C:\shots.png", 1234, "abc123", "image/png");
+        var img = new ImageRef(@"C:\shots\a.png", 1234, "abc123", "image/png");
         fx.Repl.ConversationForTest.AddUser("what is wrong in this screenshot", new[] { img });
 
         var result = await fx.Repl.AutoCompactAsync(

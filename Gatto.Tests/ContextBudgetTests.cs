@@ -504,7 +504,7 @@ public class ContextBudgetTests
     public void Elision_never_touches_an_image_bearing_message()
     {
         //elision must never touch an image-bearing message, stripping the image would blind the model. this test bars widening elision past the tool role
-        var img = new ImageRef(@"C:\shots.png", 1234, "abc123", "image/png");
+        var img = new ImageRef(@"C:\shots\a.png", 1234, "abc123", "image/png");
         var msgs = new[]
         {
             new ChatMessage("user", "look at this", Images: new[] { img }),

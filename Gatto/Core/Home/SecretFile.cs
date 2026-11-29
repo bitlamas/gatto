@@ -44,7 +44,7 @@ public static class SecretFile
             File.WriteAllBytes(tmp, []);
             Restrict(tmp);
             File.WriteAllBytes(tmp, content);
-            File.Move(tmp, path, overwrite: true);
+            FileRetry.Retried(() => File.Move(tmp, path, overwrite: true));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

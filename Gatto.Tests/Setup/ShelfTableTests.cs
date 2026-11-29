@@ -313,10 +313,10 @@ public class ShelfTableTests
     public void ATTACKER_TEXT_IN_A_REPO_NAME_CANNOT_DRIVE_THE_TERMINAL()
     {
         //don't sanitize a repo name here, TableLayout.CellSpans already did it before measuring (a second pass measures one string and paints another)
-        var rows = new[] { Row("unsloth/evil[31m-GGUF") };
+        var rows = new[] { Row("unsloth/evil\u001b[31m-GGUF") };
 
         foreach (var line in Lines(rows, 80))
-            Assert.DoesNotContain('', line);
+            Assert.DoesNotContain('\u001b', line);
     }
 
     [Fact]

@@ -65,7 +65,7 @@ public class CommandWalkTests : IDisposable
         Assert.Equal(0, r.Exit);
         Assert.Equal("", r.Screen);                          //the seam received nothing.
         Assert.Contains("usage: gatto", r.Raw);
-        Assert.DoesNotContain('', r.Raw);              //the banner stays byte-pure, a script reads it.
+        Assert.DoesNotContain('\u001b', r.Raw);              //the banner stays byte-pure, a script reads it.
     }
 
     //the body of start is asserted at the ServeManager seam over a fake process. this drive tests the real cli and can't fake a running server.
@@ -104,7 +104,7 @@ public class CommandWalkTests : IDisposable
         //don't trim before this check, trimming removes the gutter it exists to detect.
         var body = Rows(r.Screen)[0];
         Assert.StartsWith("{", body);
-        Assert.DoesNotContain('', r.Screen);
+        Assert.DoesNotContain('\u001b', r.Screen);
     }
 
     private sealed class ScriptedKeys(IEnumerable<ConsoleKeyInfo> keys) : IKeySource

@@ -72,7 +72,7 @@ public sealed class ExtensionSettings(string home, string name)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             File.WriteAllText(tmp, root.ToJsonString(WriteOptions));
-            File.Move(tmp, Path, overwrite: true);
+            FileRetry.Retried(() => File.Move(tmp, Path, overwrite: true));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -87,16 +87,27 @@ public sealed class ExtensionSettings(string home, string name)
     //the one read path, an absent file is an empty object and every other failure is a config error naming the file
     internal JsonObject Read()
     {
-        string text;
+        string? text;
         try
         {
-            if (!File.Exists(Path)) return new JsonObject();
-            text = File.ReadAllText(Path);
+            text = FileRetry.Retried(() =>
+            {
+                if (!File.Exists(Path)) return null;
+                try
+                {
+                    //shared for write and delete, so a read and a move over the file do not fail each other
+                    using var file = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(file);
+                    return reader.ReadToEnd();
+                }
+                catch (FileNotFoundException) { return null; }   //removed between the check and the open
+            });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new GattoConfigException($"could not read {Path}: {ex.Message}");
         }
+        if (text is null) return new JsonObject();
 
         JsonNode? node;
         try { node = JsonNode.Parse(text); }

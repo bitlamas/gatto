@@ -6,7 +6,7 @@ namespace Gatto.Tests.Cli;
 //the same calls give gatto's grammar on a terminal and plain text through a pipe. the surface decides that once, so no call site asks which one it has
 public class CliSurfaceTests
 {
-    private const char Esc = '';
+    private const char Esc = '\u001b';
 
     private static (CliSurface S, StringWriter W) Plain()
     {

@@ -27,7 +27,7 @@ public sealed class LocalClockTests
     public void A_control_character_in_the_pattern_gives_no_time()
     {
         Assert.Equal("14:21", LocalClock.Format(Late, "HH:mm", "en-US"));
-        Assert.Null(LocalClock.Format(Late, "HH:mm''", "en-US"));
+        Assert.Null(LocalClock.Format(Late, "HH:mm'\u0007'", "en-US"));
         Assert.Null(LocalClock.Format(Late, null, "en-US"));
     }
 

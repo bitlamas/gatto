@@ -56,7 +56,7 @@ internal sealed partial class SetupFlow
     //a two-space gutter for hero rows (the cat is pre-composed, without it it sits two cells left of the rows below)
     private const string Gutter = "  ";
 
-    //the map column is separate from ColumnLabel's, one width over both label sets fits neither
+    //the strip map's five steps and their glosses, aligned on a column of their own
     private static class StripMap
     {
         public static readonly string[] Labels =
@@ -82,22 +82,14 @@ internal sealed partial class SetupFlow
                 RowTone.Aside, Indent: 2, Hang: Column));
     }
 
-    //the one home for the two-column labels the map and the install pair share. the width reads every label here, so a rename can't collapse the alignment
+    //the left-column labels of the install pair's two rows
     private static class ColumnLabel
     {
-        public const string Install = "Install";
-        public const string Model = "Model";
-        public const string First = "First question";
         public const string From = "from";
         public const string To = "to";
-
-        public static readonly string[] All = [Install, Model, First, From, To];
-
-        //the gutter between the two columns: widest label plus two spaces
-        public static readonly int Column = All.Max(s => s.Length) + 2;
     }
 
-    //the from and to rows sit on SummaryFacts rows, so they take the done step's column rather than ColumnLabel's
+    //the from and to rows sit on SummaryFacts rows, so they take the done step's column
     private static SetupRow MapRow(string step, string what) => SummaryFacts.Row(step, what);
 
     private SetupScreen AnswerWelcome(string key)

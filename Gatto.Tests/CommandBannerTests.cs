@@ -110,7 +110,7 @@ public class CommandBannerTests
     public void With_NO_THEME_the_banner_is_byte_pure()
     {
         //redirected stdout gets the null theme, so the banner holds no escape code
-        Assert.DoesNotContain("", Render(null, "doctor"), StringComparison.Ordinal);
+        Assert.DoesNotContain("\u001b", Render(null, "doctor"), StringComparison.Ordinal);
     }
 
     [Fact]

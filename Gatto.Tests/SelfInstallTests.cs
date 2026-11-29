@@ -135,7 +135,7 @@ public class SelfInstallTests : IDisposable
     {
         Assert.Equal(
             InstallState.DevBuild,
-            SelfInstall.Probe(_dir, @"D:\src\gattoin\gatto.exe", installedExeExists, dirOnPath,
+            SelfInstall.Probe(_dir, @"D:\src\gatto\bin\gatto.exe", installedExeExists, dirOnPath,
                 frameworkDependent: true));
     }
 
@@ -145,7 +145,7 @@ public class SelfInstallTests : IDisposable
     {
         Assert.Equal(
             InstallState.AlreadyInstalledElsewhere,
-            SelfInstall.Probe(_dir, @"D:\src\gattoin\gatto.exe", installedExeExists: true,
+            SelfInstall.Probe(_dir, @"D:\src\gatto\bin\gatto.exe", installedExeExists: true,
                 dirOnPath: true, frameworkDependent: true));
     }
 

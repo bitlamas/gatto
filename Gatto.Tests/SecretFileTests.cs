@@ -111,6 +111,22 @@ public sealed class SecretFileTests : IDisposable
         Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(p));
     }
 
+    //a handle that shares no delete holds the target for a moment, so the move is tried again
+    [Fact]
+    public void WriteAtomic_waits_out_a_target_held_for_a_moment()
+    {
+        var p = Path_("alpha.bin");
+        SecretFile.WriteAtomic(p, [9]);
+        var hold = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var release = new Thread(() => { Thread.Sleep(30); hold.Dispose(); });
+        release.Start();
+
+        SecretFile.WriteAtomic(p, [1, 2]);
+
+        release.Join();
+        Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(p));
+    }
+
     //only the current user, system and administrators, and the file does not inherit the folder's rules
     [SupportedOSPlatform("windows")]
     internal static void AssertRestricted(string p)

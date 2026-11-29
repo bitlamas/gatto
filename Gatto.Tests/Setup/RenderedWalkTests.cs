@@ -637,7 +637,7 @@ public class RenderedWalkTests : IDisposable
     //write the line feed as a value, the escape can be turned into a real newline by an editing pipeline
     private const char Lf = (char)10;
 
-    private static ConsoleKeyInfo Esc => new('', ConsoleKey.Escape, false, false, false);
+    private static ConsoleKeyInfo Esc => new('\u001b', ConsoleKey.Escape, false, false, false);
 
     private SetupRig Connect(ConnectProbe? server, params ConsoleKeyInfo[] keys)
     {

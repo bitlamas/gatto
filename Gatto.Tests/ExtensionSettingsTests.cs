@@ -135,6 +135,30 @@ public sealed class ExtensionSettingsTests : IDisposable
         Assert.Equal($"{s.Path} count has the wrong type", ex.Message);
     }
 
+    //a cloud extension reads its file on every request while a model or effort switch writes it
+    [Fact]
+    public void A_read_in_flight_never_fails_a_write_and_a_write_never_fails_a_read()
+    {
+        var s = New();
+        s.Set("effort", 0);
+        using var stop = new CancellationTokenSource();
+        var reader = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested) _ = New().Get<int>("effort");
+        });
+        try
+        {
+            for (var i = 1; i <= 300; i++) s.Set("effort", i);
+        }
+        finally
+        {
+            stop.Cancel();
+            reader.GetAwaiter().GetResult();
+        }
+
+        Assert.Equal(300, s.Get<int>("effort"));
+    }
+
     [Fact]
     public void A_held_target_throws_could_not_write_and_keeps_the_old_file()
     {

@@ -260,7 +260,7 @@ public class ImageAttachTests : IDisposable
     public void A_pasted_image_is_announced_by_its_LABEL_not_its_content_hash()
     {
         //a blob path is a content hash, so a pasted image is announced by its display label
-        var blob = new ImageRef(@"C:lobs\995f71cf.png", 100, "995f71cf", "image/png",
+        var blob = new ImageRef(@"C:\blobs\995f71cf.png", 100, "995f71cf", "image/png",
                                 DisplayName: "pasted image 1");
         var r = ImageAttach.ApplyGuards(new[] { blob }, NoShas, Limits);
 
@@ -316,7 +316,7 @@ public class ImageAttachTests : IDisposable
     }
 
     private static ImageRef Blob(int n) =>
-        new($@"C:lobs\{n}.png", 100, $"sha{n}", "image/png", DisplayName: $"pasted image {n}");
+        new($@"C:\blobs\{n}.png", 100, $"sha{n}", "image/png", DisplayName: $"pasted image {n}");
 
     [Fact]
     public void Only_images_whose_placeholder_SURVIVED_are_attached()
