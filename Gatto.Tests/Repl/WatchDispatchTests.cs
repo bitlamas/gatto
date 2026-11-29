@@ -104,7 +104,7 @@ public sealed class WatchDispatchTests : IDisposable
     }
 
     [Fact]
-    public async Task A_BARE_INBOX_OPENS_THE_SEATS_INBOX_AND_WRITES_ITS_GITIGNORE()
+    public async Task A_BARE_INBOX_OPENS_THE_SEATS_INBOX_AND_THE_GATTO_FOLDERS_IGNORE_FILE()
     {
         var h = new RichReplHarness(_cwd, width: 400);
         h.Keys.Line("/inbox").Line("/quit");
@@ -113,7 +113,8 @@ public sealed class WatchDispatchTests : IDisposable
         var folder = Path.Combine(_cwd, ".gatto", "mailbox", "gatto", "test-model", "default");
         Assert.Equal(folder, Gatto.Repl.Repl.SeatInboxFor(_cwd, h.ModelName, "default"));
         Assert.True(h.Saw($"inbox open: {Shown(folder)}"), h.Written());
-        Assert.Equal("*\n", File.ReadAllText(Path.Combine(folder, ".gitignore")));
+        Assert.False(File.Exists(Path.Combine(folder, ".gitignore")));
+        Assert.Equal("*\n!skills/\n!skills/**\n", File.ReadAllText(Path.Combine(_cwd, ".gatto", ".gitignore")));
     }
 
     [Fact]
@@ -125,7 +126,7 @@ public sealed class WatchDispatchTests : IDisposable
 
         var folder = Path.Combine(_cwd, ".gatto", "mailbox", "gatto", "test-model", "Reviewer");
         Assert.True(h.Saw($"inbox open: {Shown(folder)}"), h.Written());
-        Assert.True(File.Exists(Path.Combine(folder, ".gitignore")));
+        Assert.True(Directory.Exists(folder));
     }
 
     [Fact]
@@ -173,7 +174,7 @@ public sealed class WatchDispatchTests : IDisposable
     [InlineData("org/m", "reviewer", "org-m", "reviewer")]
     public void THE_SEAT_INBOX_IS_GATTO_MODEL_ROLE_EACH_A_FOLDER_NAME(string model, string role, string modelFolder, string roleFolder)
     {
-        Assert.Equal(Path.Combine("x", ".gatto", "mailbox", "gatto", modelFolder, roleFolder), Gatto.Repl.Repl.SeatInboxFor("x", model, role));
+        Assert.Equal(Path.Combine(_cwd, ".gatto", "mailbox", "gatto", modelFolder, roleFolder), Gatto.Repl.Repl.SeatInboxFor(_cwd, model, role));
     }
 
     [Fact]
@@ -323,7 +324,7 @@ public sealed class WatchDispatchTests : IDisposable
         Assert.False(File.Exists(Path.Combine(Seat, "a.md")));
         Assert.False(File.Exists(Path.Combine(Seat, "a.md.read")));
         Assert.Equal("the letter", File.ReadAllText(Path.Combine(Kept, "a.md")));
-        Assert.Equal("*\n", File.ReadAllText(Path.Combine(Kept, ".gitignore")));
+        Assert.False(File.Exists(Path.Combine(Kept, ".gitignore")));
         var id = store.Identity.IdText;
         var lines = File.ReadAllText(Path.Combine(Kept, "a.md.read")).Split('\n');
         Assert.Equal($"read-by: gatto/test-model/default/{id[..8]}", lines[0]);
@@ -764,7 +765,7 @@ public sealed class WatchDispatchTests : IDisposable
             .Select(i => Path.GetRelativePath(_cwd, i.FullName)).Order(StringComparer.Ordinal).ToList();
         string[] want = [".gatto", Path.Combine(".gatto", "mailbox"), Path.Combine(".gatto", "mailbox", "gatto"),
             Path.Combine(".gatto", "mailbox", "gatto", "test-model"), Path.Combine(".gatto", "mailbox", "gatto", "test-model", "default"),
-            Path.Combine(".gatto", "mailbox", "gatto", "test-model", "default", ".gitignore")];
+            Path.Combine(".gatto", ".gitignore")];
         Assert.Equal(want.Order(StringComparer.Ordinal), made);
     }
 

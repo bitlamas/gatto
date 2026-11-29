@@ -49,9 +49,9 @@ internal static class ClaudeSeat
         return false;
     }
 
-    //the seat's inbox under the project's mailbox. the project folder is always the full path the record carries
-    public static string Inbox(string projectFolder, string seat) =>
-        Path.Combine(projectFolder, ".gatto", "mailbox", "claude", seat);
+    //the seat's inbox under the launch's mailbox, the project's or the home's profile. a null home is the environment's
+    public static string Inbox(string projectFolder, string seat, string? home = null) =>
+        Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(projectFolder, home), "mailbox", "claude", seat);
 
     //the inbox as the open and off rows show it, the path read from the project folder
     public static string Shown(string inbox, string projectFolder) => Path.GetRelativePath(projectFolder, inbox);

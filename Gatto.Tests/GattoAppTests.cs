@@ -3159,14 +3159,14 @@ public class GattoAppTests : IDisposable
     {
         //one source feeds the launch line and every reload-boundary warning. the sentence counts facts and names the directory to prune, since INDEX.md no longer exists
         Assert.Equal(@"memory index over budget: 4 facts not shown; prune .gatto\memory\",
-            GattoApp.MemoryTruncationWarning(4));
+            GattoApp.MemoryTruncationWarning(4, Path.Combine(Path.GetTempPath(), "gatto-warning-proj")));
     }
 
     [Fact]
     public void MemoryTruncationWarning_NamesNoRetiredFile()
     {
         //no user-facing memory text may name INDEX.md, since that file does not exist
-        Assert.DoesNotContain("INDEX.md", GattoApp.MemoryTruncationWarning(1), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("INDEX.md", GattoApp.MemoryTruncationWarning(1, Path.Combine(Path.GetTempPath(), "gatto-warning-proj")), StringComparison.OrdinalIgnoreCase);
     }
 
     //these tests drive ModelSwitch.Switch directly, its closure sits behind a launch. each model gets a distinct model_path for MatchesLoaded

@@ -109,7 +109,7 @@ public class MemoryLaunchWarningTests : IDisposable
     [Fact]
     public async Task LaunchWarning_PrintedAfterTheBanner_BeforeTheFirstPrompt()
     {
-        var warning = Gatto.Cli.GattoApp.MemoryTruncationWarning(3);
+        var warning = Gatto.Cli.GattoApp.MemoryTruncationWarning(3, Path.Combine(Path.GetTempPath(), "gatto-warning-proj"));
 
         var output = await RunPlainRepl(warning);
 

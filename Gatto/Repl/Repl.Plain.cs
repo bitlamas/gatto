@@ -265,7 +265,11 @@ public sealed partial class Repl
                 }
                 line = CommandText.RememberPrompt(rememberArg);   //the prompt goes through the normal turn below, as if typed
             }
-            if (trimmedLine == "/init") line = InitPrompt.Text;   //the prompt goes through the normal turn below, as if typed
+            if (trimmedLine == "/init")
+            {
+                EnsureInitFolder();
+                line = InitPrompt.Text;   //the prompt goes through the normal turn below, as if typed
+            }
 
             RefreshServingBeforeTurn(renderer);   //re-probe the server and check the context fit before the request is sent
 

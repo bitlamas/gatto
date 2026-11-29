@@ -3,19 +3,19 @@ using Gatto.Core;
 
 namespace Gatto.Repl;
 
-//where a handed-over letter is kept: the archive mirrors the inbox under the nearest .gatto\mailbox above it, read from the letter's own path and never from the live watch
+//a handed-over letter is kept under the nearest mailbox above it, decided by its own path, never the live watch
 internal static class Archive
 {
     //the archive's top folder under the mailbox, one name for the guard and the mirror
     private const string Top = ".archive";
 
-    //the archive folder of an inbox, null when no .gatto\mailbox sits above it or the inbox is under the archive already. the path's structure decides, so a role named archive or mailbox mirrors too
+    //the archive folder of an inbox, null when no mailbox sits above it or it is under the archive already
     public static string? FolderFor(string inbox)
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(inbox));
         for (var dir = Path.GetDirectoryName(full); dir is not null; dir = Path.GetDirectoryName(dir))
         {
-            if (!Named(dir, "mailbox") || Path.GetDirectoryName(dir) is not { } parent || !Named(parent, ".gatto")) continue;
+            if (!Named(dir, "mailbox") || Path.GetDirectoryName(dir) is not { } parent || !IsMailboxParent(dir, parent)) continue;
             var relative = Path.GetRelativePath(dir, full);
             var first = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
             return first.Equals(Top, StringComparison.OrdinalIgnoreCase) ? null : Path.Combine(dir, Top, relative);
@@ -71,4 +71,9 @@ internal static class Archive
     }
 
     private static bool Named(string dir, string name) => Path.GetFileName(dir).Equals(name, StringComparison.OrdinalIgnoreCase);
+
+    //a mailbox sits in a project's gatto folder or in a home's profile folder, and anywhere else is a folder that happens to be named so
+    private static bool IsMailboxParent(string mailbox, string parent) =>
+        Gatto.Core.Home.GattoFolder.Owner(Path.Combine(mailbox, "x")) is { Kind: Gatto.Core.Home.FolderOwner.Project or Gatto.Core.Home.FolderOwner.Profile } owner
+        && string.Equals(owner.Folder, parent, StringComparison.OrdinalIgnoreCase);
 }

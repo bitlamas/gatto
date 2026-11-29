@@ -285,15 +285,26 @@ public sealed class WatchTests : IDisposable
         Assert.Equal(path + "\n\nheld at arm", Assert.Single(Got()));
     }
 
+    //an inbox holds no ignore file of its own, the gatto folder above it holds the one, written once and never overwritten
     [Fact]
-    public void THE_GITIGNORE_IS_WRITTEN_ONCE_AND_NEVER_OVERWRITTEN()
+    public void THE_GATTO_FOLDERS_IGNORE_FILE_IS_WRITTEN_ONCE_AND_NEVER_OVERWRITTEN()
+    {
+        var inbox = Path.Combine(_root, ".gatto", "mailbox", "gatto", "m", "r");
+        Arm(inbox).Dispose();
+        var ignore = Path.Combine(_root, ".gatto", ".gitignore");
+        Assert.False(File.Exists(Path.Combine(inbox, ".gitignore")));
+        Assert.Equal("*\n!skills/\n!skills/**\n", File.ReadAllText(ignore));
+        File.WriteAllText(ignore, "kept\n");
+        Arm(inbox);
+        Assert.Equal("kept\n", File.ReadAllText(ignore));
+    }
+
+    //a folder the user names outside any mailbox gets no ignore file from gatto
+    [Fact]
+    public void A_NAMED_FOLDER_OUTSIDE_A_MAILBOX_GETS_NO_IGNORE_FILE()
     {
         Arm().Dispose();
-        var ignore = Path.Combine(Folder, ".gitignore");
-        Assert.Equal("*\n", File.ReadAllText(ignore));
-        File.WriteAllText(ignore, "kept\n");
-        Arm();
-        Assert.Equal("kept\n", File.ReadAllText(ignore));
+        Assert.Empty(Directory.GetFiles(_root, ".gitignore", SearchOption.AllDirectories));
     }
 
     [Fact]

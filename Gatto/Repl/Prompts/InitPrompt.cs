@@ -22,7 +22,7 @@ public static class InitPrompt
           Options: "Improve it" (recommended) | "Replace it" | "Cancel"
           Improve: survey, interview for what changed, then propose edits to the existing file.
           Replace: survey, full interview, then write a new file.
-          Cancel: stop here and change nothing.
+          Cancel: stop here and leave GATTO.md as it is.
 
         ## Phase 1: Survey the project
 

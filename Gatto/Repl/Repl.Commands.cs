@@ -217,9 +217,9 @@ public sealed partial class Repl
     //the seat's inbox for the model and role running now
     private string SeatInbox() => SeatInboxFor(cwd, modelName, roleName);
 
-    //gatto\<model>\<role> under the project's mailbox, each segment the folder name MailboxName gives
+    //gatto\<model>\<role> under the launch's mailbox, the project's or the home's profile, each segment the folder name MailboxName gives
     internal static string SeatInboxFor(string cwd, string modelName, string roleName) =>
-        Path.Combine(cwd, ".gatto", "mailbox", "gatto", MailboxName(Gatto.Core.Models.ServedModelName.Display(modelName)), MailboxName(roleName));
+        Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(cwd), "mailbox", "gatto", MailboxName(Gatto.Core.Models.ServedModelName.Display(modelName)), MailboxName(roleName));
 
     //the one site that arms a watch, for /inbox, the launch and /new. a failed arm leaves the inbox that was open as it was, and the line says which happened
     private string ArmWatch(string folder, bool hold, RichState s, DispatchQueue queue)
@@ -468,6 +468,17 @@ public sealed partial class Repl
         _usageState.Clear();   //the old reading describes a conversation that no longer exists
         ctx?.RecordUsedTokens(null);   //clears the context figure too, there is none on the plain path
         return true;
+    }
+
+    //the skeleton /init makes before its turn, the project's gatto folder and its ignore file. any failure is swallowed, /init still reaches the model
+    private void EnsureInitFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(cwd, Gatto.Core.Home.GattoFolder.Name));
+            Gatto.Core.Home.GattoFolder.EnsureIgnore(Path.Combine(cwd, Gatto.Core.Home.GattoFolder.Name, ".gitignore"));
+        }
+        catch (Exception) { }
     }
 
     internal const string WildUsage =

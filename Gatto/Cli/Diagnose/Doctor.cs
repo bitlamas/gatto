@@ -448,7 +448,7 @@ public sealed class Doctor(
     {
         var sessions = Path.Combine(home, "sessions");
         var blobs = Path.Combine(home, "blobs");
-        var mailbox = Path.Combine(cwd, ".gatto", "mailbox");
+        var mailbox = Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(cwd, home), "mailbox");
         yield return Weigh("sessions", "transcript", sessions, StoreWeight.IsTranscript, recurse: false, Tilde(sessions));
         yield return Weigh("blobs", "image", blobs, _ => true, recurse: false, Tilde(blobs));
         yield return Weigh("mailbox", "letter", mailbox, StoreWeight.IsLetter, recurse: true, Short(mailbox, cwd));
@@ -748,16 +748,10 @@ public sealed class Doctor(
             ? $"{b} tokens (gatto.json)"
             : $"{GattoApp.DerivedMemoryBudget(null)} tokens (derived {g.Dot} no model armed; a model's context sets it, capped {GattoApp.MemoryBudgetFloor}{g.Range}{GattoApp.MemoryBudgetCeiling})";
         return new CheckResult(true,
-            $"memory: enabled {g.Dot} {facts} fact{(facts == 1 ? "" : "s")} in {Short(Path.Combine(cwd, ".gatto", "memory"), cwd)}, index budget {budget}");
+            $"memory: enabled {g.Dot} {facts} fact{(facts == 1 ? "" : "s")} in {Short(MemoryDir.DirFor(MemoryDir.FindProjectRoot(cwd)), cwd)}, index budget {budget}");
     }
 
-    //the shortest of the cwd-relative path and the ~-collapsed one, so a header row stays on one line
-    private static string Short(string path, string cwd)
-    {
-        var best = Tilde(path);
-        var rel = Path.GetRelativePath(cwd, path);
-        return rel.Length < best.Length ? rel : best;
-    }
+    private static string Short(string path, string cwd) => PathWords.Short(path, cwd);
 
     internal static string Tilde(string path)
     {

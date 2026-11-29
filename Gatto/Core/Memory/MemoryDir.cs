@@ -27,9 +27,9 @@ public static class MemoryDir
     public static string PathFor(string projectRoot, string slug) =>
         Path.Combine(DirFor(projectRoot), $"{ValidateTopic(slug)}.md");
 
-    //the memory directory for a project, public because the prompt names it absolutely (a bare .gatto would be resolved against the user's home)
+    //the memory directory of a launch, the project's or the home's profile when the launch folder's own is a home. public because the prompt names it absolutely
     public static string DirFor(string projectRoot) =>
-        Path.Combine(projectRoot, ".gatto", "memory");
+        Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(projectRoot), "memory");
 
     //write one fact file whole, normalized and size-capped, with no append mode (a whole rewrite is a revision the model can do reliably)
     public static int Write(string projectRoot, string slug, string content)
@@ -69,6 +69,7 @@ public static class MemoryDir
                 $"memory file {Path.GetFileName(path)} would exceed 64 KB — compress it or split the detail out");
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Gatto.Core.Home.GattoFolder.EnsureIgnore(path);   //the folder stays out of git from its first fact
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, finalText);
         File.Move(tmp, path, overwrite: true);

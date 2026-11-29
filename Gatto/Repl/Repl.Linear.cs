@@ -1039,7 +1039,11 @@ public sealed partial class Repl
             }
             input = CommandText.RememberPrompt(rememberArg);   //sent through the normal turn below, as if the user had typed it
         }
-        if (trimmed == "/init") input = InitPrompt.Text;   //sent through the normal turn below, as if the user had typed it
+        if (trimmed == "/init")
+        {
+            EnsureInitFolder();
+            input = InitPrompt.Text;   //sent through the normal turn below, as if the user had typed it
+        }
 
         //a typed message reaching the model resets the watch's count, and a pause stays until /inbox lifts it
         Watch? watch;

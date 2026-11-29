@@ -79,7 +79,7 @@ internal static class InboxCommand
             var model = told ?? ClaudeSeat.NewestModel(record.TranscriptPath) ?? record.Model;
             if (ClaudeSeat.FromModelId(model) is not { } seat)
                 return Row(io, "inbox not opened: this model has no claude seat", 2);
-            var inbox = ClaudeSeat.Inbox(record.ProjectFolder, seat);
+            var inbox = ClaudeSeat.Inbox(record.ProjectFolder, seat, io.Home);
             Watch.CreateFolder(inbox);
             var shown = ClaudeSeat.Shown(inbox, record.ProjectFolder);
             var watching = "; watching from the end of this turn";
@@ -134,7 +134,7 @@ internal static class InboxCommand
         string transcript, InboxState.Arm held)
     {
         if (ClaudeSeat.NewestModel(transcript) is not { } model || ClaudeSeat.FromModelId(model) is not { } seat) return null;
-        var inbox = ClaudeSeat.Inbox(record.ProjectFolder, seat);
+        var inbox = ClaudeSeat.Inbox(record.ProjectFolder, seat, io.Home);
         if (InboxState.SameInbox(inbox, held.Inbox)) return null;
         var shown = ClaudeSeat.Shown(inbox, record.ProjectFolder);
         if (state.ArmFor(inbox)?.Arm is { } other && other.SessionId != sessionId && io.Alive(other.Claude))

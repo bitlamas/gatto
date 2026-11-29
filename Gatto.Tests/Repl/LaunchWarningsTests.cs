@@ -54,7 +54,7 @@ public class LaunchWarningsTests : IDisposable
     [Fact]
     public async Task Plain_a_launch_warning_prints_after_the_memory_warning_and_before_the_first_prompt()
     {
-        var memory = Gatto.Cli.GattoApp.MemoryTruncationWarning(3);
+        var memory = Gatto.Cli.GattoApp.MemoryTruncationWarning(3, Path.Combine(Path.GetTempPath(), "gatto-warning-proj"));
 
         var output = await RunPlainRepl(memory, [Collision, "second warning"]);
 

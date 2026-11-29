@@ -459,7 +459,7 @@ internal sealed class LaunchState(
         var memory = LoadMemory(Model);
         //always call it, the zero case clears the latch so a later truncation is news again
         if (MemoryNag.ShouldWarn(MemoryBudget(Model), memory.TruncatedLines))
-            warn.Warn(GattoApp.MemoryTruncationWarning(memory.TruncatedLines));
+            warn.Warn(GattoApp.MemoryTruncationWarning(memory.TruncatedLines, cwd));
         var cut = CutSkills(skills, Model);
         var composed = RoleComposition.Compose(
             Role, Model, contextFiles,
@@ -514,7 +514,7 @@ internal sealed class LaunchState(
         WarnWriteDirShell();
         //the newly armed model may have a tighter memory.index_budget, so warn here rather than stay silent
         if (MemoryNag.ShouldWarn(MemoryBudget(Model), res.MemoryTruncatedLines))
-            warn.Warn(GattoApp.MemoryTruncationWarning(res.MemoryTruncatedLines));
+            warn.Warn(GattoApp.MemoryTruncationWarning(res.MemoryTruncatedLines, cwd));
         _loop.UpdateOverrides(ModelString, Comp.Sampling, Comp.ThinkingBody, Comp.ThinkingSuffix);
 
         //armed for the new role, the ledger has been recording upstream all along so a switch never starts blind
@@ -635,7 +635,7 @@ internal sealed class LaunchState(
 
         //read outcome.Model here, Model still names the outgoing model until the assignments below
         if (MemoryNag.ShouldWarn(MemoryBudget(outcome.Model), outcome.MemoryTruncatedLines))
-            warn.Warn(GattoApp.MemoryTruncationWarning(outcome.MemoryTruncatedLines));
+            warn.Warn(GattoApp.MemoryTruncationWarning(outcome.MemoryTruncatedLines, cwd));
         Model = outcome.Model;
         Commit(outcome.Composition, skills);   //updated, the degrade target must follow the newly armed model
         ModelString = outcome.Model.Id;

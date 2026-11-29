@@ -18,8 +18,8 @@ public static class SkillDiscovery
     {
         var places = new List<(string Dir, SkillPlace Place)> { (Path.Combine(home, "skills"), SkillPlace.Home) };
         var launch = Path.GetFullPath(cwd);
-        places.Add((Path.Combine(launch, ".gatto", "skills"), SkillPlace.Project));
-        if (parents) places.AddRange(Parents(launch).Select(p => (Path.Combine(p, ".gatto", "skills"), SkillPlace.Parent)));
+        places.Add((Path.Combine(launch, Gatto.Core.Home.GattoFolder.Name, "skills"), SkillPlace.Project));
+        if (parents) places.AddRange(Parents(launch).Select(p => (Path.Combine(p, Gatto.Core.Home.GattoFolder.Name, "skills"), SkillPlace.Parent)));
         if (compat)
         {
             places.Add((Path.Combine(profile, ".claude", "skills"), SkillPlace.ClaudeHome));

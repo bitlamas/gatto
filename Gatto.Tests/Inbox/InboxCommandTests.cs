@@ -798,11 +798,10 @@ public sealed class InboxCommandTests : IDisposable
         Seed(inbox: Inbox);
         State.WriteArm(new InboxState.Arm(Seat, Inbox, _sid, Claude));
         var hook = InboxCommand.RunAsync("hook", Io(Env(_sid, 4242, _proj), new StringReader(Stdin(_sid, transcript: Transcript))));
-        var ignore = Path.Combine(Inbox, ".gitignore");
         var until = DateTime.Now.AddSeconds(10);
-        while (!File.Exists(ignore) && DateTime.Now < until) await Task.Delay(20);
+        while (!Directory.Exists(Inbox) && DateTime.Now < until) await Task.Delay(20);
 
-        Assert.True(File.Exists(ignore), "the hook never made the folder");
+        Assert.True(Directory.Exists(Inbox), "the hook never made the folder");
         WriteLetter("a.md", "into the made folder");
         Assert.Equal(2, await hook.WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.Contains("into the made folder", _err.ToString(), StringComparison.Ordinal);
@@ -1032,6 +1031,29 @@ public sealed class InboxCommandTests : IDisposable
         Assert.Equal(2, await InboxCommand.RunAsync("hook", io).WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.Contains("ünicode → body", _err.ToString(), StringComparison.Ordinal);
         Assert.Equal("", _out.ToString());
+    }
+
+    //a session started in a folder whose .gatto is a home keeps its inbox in the home's profile, and the stop archives there too
+    [Fact]
+    public async Task A_PROFILE_INBOX_ARCHIVES_A_RECEIVED_LETTER_AT_THE_NEXT_STOP()
+    {
+        Directory.CreateDirectory(Path.Combine(_proj, ".gatto"));
+        File.WriteAllText(Path.Combine(_proj, ".gatto", "gatto.json"), "{}");
+        File.WriteAllText(Path.Combine(_home, "gatto.json"), "{}");
+        var inbox = ClaudeSeat.Inbox(_proj, Seat, _home);
+        Assert.Equal(Path.Combine(_home, "profile", "mailbox", "claude", Seat), inbox);
+        Directory.CreateDirectory(inbox);
+        var path = Path.Combine(inbox, "a.md");
+        File.WriteAllText(path, "a letter for the profile");
+        Seed(inbox: inbox, delivered: [new InboxState.DeliveredEntry("a.md", _sid, Claude, Transcript)]);
+        File.WriteAllText(Transcript, TranscriptLine("queue-operation", path) + "\n" + TranscriptLine("user", path) + "\n");
+
+        Assert.Equal(0, await InboxCommand.RunAsync("hook", Io(Env(_sid, 4242, _proj), new StringReader(Stdin(_sid, transcript: Transcript)))));
+
+        var kept = Path.Combine(_home, "profile", "mailbox", ".archive", "claude", Seat, "a.md");
+        Assert.True(File.Exists(kept + ".read"));
+        Assert.False(File.Exists(path));
+        Assert.Empty(State.ReadSession(_sid)!.Delivered);
     }
 
     //the end of the turn archives what the transcript proves was received

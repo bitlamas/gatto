@@ -44,7 +44,7 @@ public static class RoleComposition
     private static string MemoryLocation(string root) =>
         $"[stored in {Gatto.Core.Memory.MemoryDir.DirFor(root)} — one file per fact]";
 
-    //the index comes from the caller, so Compose never touches disk, and the block is omitted when null. a mid-session memory_write must never move the prefix
+    //the index comes from the caller, so Compose reads no file, and the block is omitted when null. a mid-session memory_write must never move the prefix
     public static Composition Compose(
         RoleFile role,
         Model? model,

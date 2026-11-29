@@ -70,7 +70,7 @@ internal sealed class Watch : IDisposable
         _keepWatching = keepWatching;
     }
 
-    //creates the folder and its .gitignore when absent and builds the watcher, a throw arms nothing. the enqueue sink drops a letter for a watch that is no longer the armed one
+    //creates the folder and builds the watcher, a throw arms nothing. a letter for a watch no longer armed is dropped
     public static Watch Arm(string folder, Func<Watch, string, bool> enqueue, Action<string> row, bool hold = false, bool pause = false,
         //hold takes the letters present before the first scan can, a given held set of full paths replaces that listing and hold is ignored. take, passEnded, tick and keepWatching serve a caller outside the repl
         IReadOnlyCollection<string>? held = null, Func<Watch, string, string, bool>? take = null,
@@ -93,12 +93,11 @@ internal sealed class Watch : IDisposable
         return w;
     }
 
-    //the folder and a .gitignore holding * in it, so a git add of the project never takes an inbox or an archive
+    //the folder, and the ignore file of the project's or the profile's folder it sits in, so a git add never takes an inbox or an archive
     internal static void CreateFolder(string full)
     {
         Directory.CreateDirectory(full);
-        var ignore = Path.Combine(full, ".gitignore");
-        if (!File.Exists(ignore)) File.WriteAllText(ignore, "*\n");
+        Gatto.Core.Home.GattoFolder.EnsureIgnore(full);
     }
 
     //starts the events and the first scan off the caller's thread, so arming never waits on a file

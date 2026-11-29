@@ -172,7 +172,7 @@ public sealed class RecallMemoryTool : ITool
     private static List<Hit> ScanMemoryFiles(string root, string[] terms)
     {
         var hits = new List<Hit>();
-        var dir = Path.Combine(root, ".gatto", "memory");
+        var dir = Gatto.Core.Memory.MemoryDir.DirFor(root);
         if (!Directory.Exists(dir)) return hits;
 
         foreach (var file in Directory.EnumerateFiles(dir, "*.md"))

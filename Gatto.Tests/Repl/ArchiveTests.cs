@@ -3,7 +3,7 @@ using Gatto.Repl;
 
 namespace Gatto.Tests.Repl;
 
-//the archive mirrors an inbox under the nearest .gatto\mailbox above it, reading the path's structure and never its words, and the move keeps the letter whole and never overwrites
+//the archive mirrors an inbox under the nearest mailbox above it, and the move never overwrites a letter
 public sealed class ArchiveTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("gatto-archive-").FullName;
@@ -46,6 +46,24 @@ public sealed class ArchiveTests : IDisposable
         Assert.Null(Archive.FolderFor(At(".gatto", "mailbox")));
     }
 
+    //a launch from the user's folder keeps its mail in the home's profile folder, which archives as a project's mailbox does
+    [Fact]
+    public void A_HOMES_PROFILE_MAILBOX_ARCHIVES_AND_THE_HOMES_OWN_MAILBOX_DOES_NOT()
+    {
+        Directory.CreateDirectory(At("user", ".gatto"));
+        File.WriteAllText(At("user", ".gatto", "gatto.json"), "{}");
+        Directory.CreateDirectory(At("plain"));
+
+        Assert.Equal(At("user", ".gatto", "profile", "mailbox", ".archive", "gatto", "m", "r"),
+            Archive.FolderFor(At("user", ".gatto", "profile", "mailbox", "gatto", "m", "r")));
+        Assert.Null(Archive.FolderFor(At("user", ".gatto", "mailbox", "gatto", "m", "r")));
+        Assert.Null(Archive.FolderFor(At("plain", "profile", "mailbox", "gatto", "m", "r")));
+
+        var letter = Letter(At("user", ".gatto", "profile", "mailbox", "gatto", "m", "r"), "a.md");
+        Assert.Equal((true, (string?)null), Archive.Move(letter, "gatto/m/r/0123abcd", "0123abcd-0000-0000-0000-000000000000", DateTimeOffset.Now));
+        Assert.True(File.Exists(At("user", ".gatto", "profile", "mailbox", ".archive", "gatto", "m", "r", "a.md.read")));
+    }
+
     private string Letter(string folder, string name, string body = "the letter")
     {
         Directory.CreateDirectory(folder);
@@ -65,7 +83,8 @@ public sealed class ArchiveTests : IDisposable
         var kept = At(".gatto", "mailbox", ".archive", "gatto", "m", "r", "a.md");
         Assert.False(File.Exists(letter));
         Assert.Equal("the letter", File.ReadAllText(kept));
-        Assert.Equal("*\n", File.ReadAllText(At(".gatto", "mailbox", ".archive", "gatto", "m", "r", ".gitignore")));
+        Assert.False(File.Exists(At(".gatto", "mailbox", ".archive", "gatto", "m", "r", ".gitignore")));
+        Assert.Equal("*\n!skills/\n!skills/**\n", File.ReadAllText(At(".gatto", ".gitignore")));
         var bytes = File.ReadAllBytes(kept + ".read");
         Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
         Assert.DoesNotContain((byte)'\r', bytes);

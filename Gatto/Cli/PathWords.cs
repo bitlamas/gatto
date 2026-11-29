@@ -12,4 +12,12 @@ internal static class PathWords
         if (path.Length == root.Length) return "~";
         return path[root.Length] is '\\' or '/' ? "~" + path[root.Length..] : path;
     }
+
+    //the shorter of the cwd-relative path and the ~ one, so a row naming a folder stays on one line
+    public static string Short(string path, string cwd)
+    {
+        var best = Home(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        var rel = Path.GetRelativePath(cwd, path);
+        return rel.Length < best.Length ? rel : best;
+    }
 }
