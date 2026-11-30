@@ -24,7 +24,7 @@ internal sealed class RecordingServeListener : IServeListener
     public void Loading(TimeSpan elapsed) => Add(nameof(Loading), elapsed);
     public void StillLoading(string model, int pid) => Add(nameof(StillLoading), model, pid);
     public void ServingForeground(string model, int pid) => Add(nameof(ServingForeground), model, pid);
-    public void Exited(string model) => Add(nameof(Exited), model);
+    public void Exited(string model, int? exitCode) => Add(nameof(Exited), model, exitCode);
     public void Stopping(string model, int pid) => Add(nameof(Stopping), model, pid);
     public void KillFailed(int pid, string message) => Add(nameof(KillFailed), pid, message);
 
@@ -33,6 +33,7 @@ internal sealed class RecordingServeListener : IServeListener
 
     public void NotServingOnStop() => Add(nameof(NotServingOnStop));
     public void Stopped(string model, int pid) => Add(nameof(Stopped), model, pid);
+    public void StoppedPortHeld(string model, int pid, int port) => Add(nameof(StoppedPortHeld), model, pid, port);
     public void NotOurs(int pid, string processName) => Add(nameof(NotOurs), pid, processName);
     public void StaleOnStop(int pid, string model) => Add(nameof(StaleOnStop), pid, model);
     public void NotServingOnStatus() => Add(nameof(NotServingOnStatus));
@@ -48,6 +49,8 @@ internal sealed class RecordingServeListener : IServeListener
 
     public void WrongDevice(string model, int pid, string wanted, string got, string index) =>
         Add(nameof(WrongDevice), model, pid, wanted, got, index);
+
+    public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed) => Add(nameof(CardNotListed), model, wanted, listed);
 
     public void DeviceUnread(string model, string wanted, bool foreground) => Add(nameof(DeviceUnread), model, wanted, foreground);
 }

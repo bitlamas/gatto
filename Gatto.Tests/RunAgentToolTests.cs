@@ -559,6 +559,42 @@ public sealed class RunAgentToolTests : IDisposable
         catch (InvalidOperationException ex) { return ex.Message; }
     }
 
+    //a guard or a snapshot extension has to see what a child does, or a subagent is a way around it
+    [Fact]
+    public async Task A_CHILD_RUNS_THE_SESSIONS_EXTENSION_HOOKS_AFTER_ITS_GATE_AND_NEVER_GATTOS_OWN()
+    {
+        var armed = new ArmedSources(["quiet"]);
+        var parent = new HookBus(armed);
+        var ran = new List<string>();
+        parent.On(HookEvent.ToolCall, _ => { ran.Add("gatto call"); return Task.CompletedTask; });
+        parent.On(HookEvent.ToolCall, _ => { ran.Add("undo call"); return Task.CompletedTask; }, "undo");
+        parent.On(HookEvent.ToolCall, _ => throw new InvalidOperationException("an off extension ran"), "quiet");
+        parent.On(HookEvent.ToolResult, _ => { ran.Add("undo result"); return Task.CompletedTask; }, "undo");
+        parent.OnToolResult(_ => { ran.Add("gatto result"); return Task.FromResult<ToolResult?>(null); });
+        var build = SubagentWiring.Build(FreshGate(null, autoYes: true), _dir, bound: () => new SeatBound(null, "research"), parent: parent);
+        var (_, hooks) = build(Role());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => hooks.EmitToolCallAsync(WriteTo("a.md")));
+        Assert.Empty(ran);
+
+        await hooks.EmitToolCallAsync(WriteTo(@"research\a.md"));
+        var result = await hooks.EmitToolResultAsync(WriteTo(@"research\a.md") with { Result = new ToolResult("ok") });
+
+        Assert.Equal(["undo call", "undo result"], ran);
+        Assert.Equal("ok", result.Text);
+    }
+
+    [Fact]
+    public async Task AN_EXTENSION_HOOK_THAT_THROWS_BLOCKS_A_CHILDS_CALL()
+    {
+        var parent = new HookBus();
+        parent.On(HookEvent.ToolCall, _ => throw new InvalidOperationException("guard says no"), "guard");
+        var (_, hooks) = SubagentWiring.Build(FreshGate(null, autoYes: true), _dir, parent: parent)(Role());
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => hooks.EmitToolCallAsync(WriteTo("a.md")));
+        Assert.Equal("guard says no", ex.Message);
+    }
+
     [Fact]
     public async Task A_CHILD_OF_A_ROLE_WITH_WRITE_DIR_IS_HELD_TO_THAT_FOLDER()
     {

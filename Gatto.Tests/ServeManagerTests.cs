@@ -430,6 +430,54 @@ public class ServeManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_foreground_death_reports_the_code_the_process_ended_on()
+    {
+        var proc = new FakeProc { Pid = 4322, HasExited = true, ExitCode = 3 };
+        var mgr = new ServeManager(_home, FakeLlama(), spawn: _ => proc,
+            lookup: pid => pid == proc.Pid ? proc : null, http: _http,
+            pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromSeconds(3));
+        var heard = new RecordingServeListener();
+        await mgr.StartAsync(ModelOn(1235), heard, CancellationToken.None, foreground: true);
+        Assert.Equal(3, heard.Facts("Exited")[1]);
+    }
+
+    //the process is gone and the port still has a listener, so the stop says so instead of a bare stopped
+    [Fact]
+    public void A_stop_whose_port_stays_held_reports_the_port()
+    {
+        var killed = new FakeProc { Pid = 6000 };
+        var asked = 0;
+        var mgr = new ServeManager(_home, FakeLlama(), spawn: NoSpawn, lookup: pid => pid == 6000 ? killed : null,
+            http: _http, pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromSeconds(1),
+            portHeld: port => { asked++; return port == 1235; }, portGrace: TimeSpan.FromMilliseconds(250));
+        WriteServeJson(pid: 6000, model: "p", port: 1235);
+        var heard = new RecordingServeListener();
+
+        Assert.Equal(new ServeManager.StopOutcome(ServeManager.StopResult.Stopped, "p", 6000, null, 1235), mgr.Stop(heard));
+        Assert.Equal(1235, heard.Facts("StoppedPortHeld")[2]);
+        Assert.False(heard.Heard("Stopped"));
+        Assert.True(asked > 1);
+        Assert.False(File.Exists(ServeJson));
+    }
+
+    //a port that lets go inside the wait is an ordinary stop
+    [Fact]
+    public void A_stop_whose_port_clears_during_the_wait_is_a_plain_stop()
+    {
+        var killed = new FakeProc { Pid = 6000 };
+        var asked = 0;
+        var mgr = new ServeManager(_home, FakeLlama(), spawn: NoSpawn, lookup: pid => pid == 6000 ? killed : null,
+            http: _http, pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromSeconds(1),
+            portHeld: _ => ++asked < 3, portGrace: TimeSpan.FromSeconds(30));
+        WriteServeJson(pid: 6000, model: "p", port: 1235);
+        var heard = new RecordingServeListener();
+
+        Assert.Equal(new ServeManager.StopOutcome(ServeManager.StopResult.Stopped, "p", 6000, null), mgr.Stop(heard));
+        Assert.True(heard.Heard("Stopped"));
+        Assert.False(heard.Heard("StoppedPortHeld"));
+    }
+
+    [Fact]
     public async Task Start_refused_when_pid_alive_and_ours()
     {
         WriteServeJson(pid: 5000, model: "old-model", port: 1235);

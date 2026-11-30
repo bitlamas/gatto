@@ -1438,6 +1438,83 @@ public class AgentLoopTests
         Assert.Equal(new string('a', 1000), client.Requests[2].Messages[13].Content);
     }
 
+    //the status line and the context screen read the same cut request, the one the server counted
+    [Fact]
+    public async Task AFTER_A_CUT_THE_STATUS_FIGURE_AND_THE_CONTEXT_TOTAL_READ_THE_SAME_REQUEST()
+    {
+        var convo = new Conversation("sys");
+        List<ChatMessage> old = [new("user", "old")];
+        for (var i = 0; i < 6; i++)
+        {
+            old.Add(new ChatMessage("assistant", null, [new ToolCall($"c{i}", "shell", "{}")]));
+            old.Add(new ChatMessage("tool", new string('a', 1000), ToolCallId: $"c{i}"));
+        }
+        old.Add(new ChatMessage("assistant", "ok"));
+        convo.Load(old);
+        var tools = new ToolRegistry();
+        tools.Register(new PromptingTool("plain", prompted: false));
+        var usage = new ContextUsageState();
+        var client = new FakeChatClient();
+        client.EnqueueTurn(new StreamEvent.TextDelta("done"), new StreamEvent.Finished("stop", new Usage(3_000, 10)));
+        client.EnqueueTurn(new StreamEvent.TextDelta("cut and counted"), new StreamEvent.Finished("stop", new Usage(2_100, 10)));
+        var loop = ReadingLoop(client, tools, usage, 3_600);
+
+        await loop.RunTurnAsync(convo, "go", new RecordingObserver(), CancellationToken.None);
+        await loop.RunTurnAsync(convo, new string('q', 1_200), new RecordingObserver(), CancellationToken.None);
+
+        Assert.True(usage.ElidedThrough > 0, "the request cut nothing, so the test proves nothing");
+        var status = ContextBudget.UsedTokens(convo.MessagesSnapshot(), usage);
+        var screen = await ContextCount.BuildAsync(new ContextInputs("m", "sys", [], [], [], loop.RequestShape, 3_600, null,
+            usage.Ratio, usage.LastPromptTokens, null), counter: null, CancellationToken.None);
+        Assert.Equal(2_100, screen.Total);
+        Assert.InRange(status!.Value, 2_100, 2_100 + 20);   //the reply since is the only thing the status adds
+        Assert.True(ContextBudget.Estimate(convo.Messages) * usage.Ratio > status.Value + 500, "the uncut conversation must read far above both");
+    }
+
+    //a message only changes by being cut, and a cut result does not come back whole
+    [Fact]
+    public async Task ACROSS_REQUESTS_A_MESSAGE_ONLY_EVER_CHANGES_BY_BEING_CUT()
+    {
+        var convo = new Conversation("sys");
+        List<ChatMessage> old = [new("user", "old")];
+        for (var i = 0; i < 6; i++)
+        {
+            old.Add(new ChatMessage("assistant", null, [new ToolCall($"c{i}", "shell", "{}")]));
+            old.Add(new ChatMessage("tool", new string((char)('a' + i), 1000), ToolCallId: $"c{i}"));
+        }
+        old.Add(new ChatMessage("assistant", "ok"));
+        convo.Load(old);
+        var tools = new ToolRegistry();
+        tools.Register(new PromptingTool("plain", prompted: false));
+        var usage = new ContextUsageState();
+        var client = new FakeChatClient();
+        client.EnqueueTurn(new StreamEvent.TextDelta("one"), new StreamEvent.Finished("stop", new Usage(3_000, 10)));
+        client.EnqueueTurn(new StreamEvent.TextDelta("two"), new StreamEvent.Finished("stop", new Usage(2_100, 10)));
+        client.EnqueueTurn(new StreamEvent.TextDelta("three"), new StreamEvent.Finished("stop", new Usage(2_300, 10)));
+        client.EnqueueTurn(new StreamEvent.TextDelta("four"), new StreamEvent.Finished("stop", new Usage(2_500, 10)));
+        var loop = ReadingLoop(client, tools, usage, 3_600);
+
+        await loop.RunTurnAsync(convo, "go", new RecordingObserver(), CancellationToken.None);
+        foreach (var size in new[] { 1_200, 600, 600 })
+            await loop.RunTurnAsync(convo, new string('q', size), new RecordingObserver(), CancellationToken.None);
+
+        var cuts = 0;
+        for (var r = 1; r < client.Requests.Count; r++)
+        {
+            var earlier = client.Requests[r - 1].Messages;
+            var later = client.Requests[r].Messages;
+            //an uncut request holds the live list, which has grown since, so only the messages both hold are compared
+            for (var i = 0; i < Math.Min(earlier.Count, later.Count); i++)
+            {
+                if (earlier[i] == later[i]) continue;
+                Assert.True(later[i].Content!.Contains("[elided:", StringComparison.Ordinal) && !earlier[i].Content!.Contains("[elided:", StringComparison.Ordinal),
+                    $"request {r}, message {i} moved without being cut: {earlier[i].Content} became {later[i].Content}");
+                cuts++;
+            }
+        }
+        Assert.True(cuts > 0, "no request cut a result, so the test proves nothing about a cut");
+    }
+
     //a server that reads every request at one fixed ratio of the estimate, so the count is exact and a cut lands under the lower line
     private sealed class RatioServer(double ratio, int rounds, string tool) : IChatClient
     {

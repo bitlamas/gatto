@@ -65,12 +65,13 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         public void Loading(TimeSpan elapsed) => inner.Loading(elapsed);
         public void StillLoading(string model, int pid) => inner.StillLoading(model, pid);
         public void ServingForeground(string model, int pid) => inner.ServingForeground(model, pid);
-        public void Exited(string model) => inner.Exited(model);
+        public void Exited(string model, int? exitCode) => inner.Exited(model, exitCode);
         public void Stopping(string model, int pid) => inner.Stopping(model, pid);
         public void KillFailed(int pid, string message) => inner.KillFailed(pid, message);
         public void DiedDuringLoad(IReadOnlyList<string> tail, bool logAbsent) => inner.DiedDuringLoad(tail, logAbsent);
         public void NotServingOnStop() => inner.NotServingOnStop();
         public void Stopped(string model, int pid) => inner.Stopped(model, pid);
+        public void StoppedPortHeld(string model, int pid, int port) => inner.StoppedPortHeld(model, pid, port);
         public void NotOurs(int pid, string processName) => inner.NotOurs(pid, processName);
         public void StaleOnStop(int pid, string model) => inner.StaleOnStop(pid, model);
         public void NotServingOnStatus() => inner.NotServingOnStatus();
@@ -80,6 +81,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         public void Status(string model, int port, int pid, bool healthy) => inner.Status(model, port, pid, healthy);
         public void PumpFault(Gatto.Roles.Serve.ServeLogFault fault) => inner.PumpFault(fault);
         public void WrongDevice(string model, int pid, string wanted, string got, string index) => inner.WrongDevice(model, pid, wanted, got, index);
+        public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed) => inner.CardNotListed(model, wanted, listed);
         public void DeviceUnread(string model, string wanted, bool foreground) => inner.DeviceUnread(model, wanted, foreground);
     }
 

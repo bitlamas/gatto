@@ -120,6 +120,7 @@ public sealed class BackgroundPanelTests : IDisposable
         await Shows(h, s => s.Contains("tasks \u00b7 1 shell") && s.Contains("\u23bf warming up"), "the delivery moved the open detail off its task");
 
         h.Keys.Key(X);
+        await Release(h);
         Assert.True(await h.UntilAsync(() => h.Tasks!.Running.Count == 0, Waits.Bound), "x in the detail did not kill its task");
         Assert.True(await h.UntilAsync(() => h.Saw("seen end 2"), Waits.Bound), "the second end's turn never ran");
         await Shows(h, s => s.Contains("no background tasks") && !s.Contains("Esc back"), "the emptied list never closed the panel with its line");

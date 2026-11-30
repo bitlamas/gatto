@@ -18,8 +18,8 @@ public interface IServeListener
     //a foreground start, where the child holds the terminal until it exits or the user stops it
     void ServingForeground(string model, int pid);
 
-    //the foreground child went down on its own
-    void Exited(string model);
+    //the foreground child went down on its own, with the code it ended on when the process gave one
+    void Exited(string model, int? exitCode);
 
     //the user stopped a foreground child, reported before the kill is attempted
     void Stopping(string model, int pid);
@@ -35,6 +35,9 @@ public interface IServeListener
 
     //the server this home owns is down and its record is gone, the same event as a foreground stop
     void Stopped(string model, int pid);
+
+    //the same stop where the port still has a listener after the process went, so the next start on it would fail
+    void StoppedPortHeld(string model, int pid, int port);
 
     //the pid is alive and belongs to something else now, so it is never killed and only the record goes
     void NotOurs(int pid, string processName);
@@ -61,6 +64,9 @@ public interface IServeListener
     //the engine's log named a card other than the profile's, and the server was stopped before its weights loaded
     void WrongDevice(string model, int pid, string wanted, string got, string index);
 
+    //the engine's listing answered and holds no card of the profile's name, so nothing was started. the names it does list go with it
+    void CardNotListed(string model, string wanted, IReadOnlyList<string> listed);
+
     //the profile names a card and no engine line said which was taken, so nothing was checked and nothing stopped
     void DeviceUnread(string model, string wanted, bool foreground);
 }
@@ -81,12 +87,13 @@ public sealed class NullServeListener : IServeListener
     public void Loading(TimeSpan elapsed) { }
     public void StillLoading(string model, int pid) { }
     public void ServingForeground(string model, int pid) { }
-    public void Exited(string model) { }
+    public void Exited(string model, int? exitCode) { }
     public void Stopping(string model, int pid) { }
     public void KillFailed(int pid, string message) { }
     public void DiedDuringLoad(IReadOnlyList<string> tail, bool logAbsent) { }
     public void NotServingOnStop() { }
     public void Stopped(string model, int pid) { }
+    public void StoppedPortHeld(string model, int pid, int port) { }
     public void NotOurs(int pid, string processName) { }
     public void StaleOnStop(int pid, string model) { }
     public void NotServingOnStatus() { }
@@ -94,5 +101,6 @@ public sealed class NullServeListener : IServeListener
     public void Status(string model, int port, int pid, bool healthy) { }
     public void PumpFault(ServeLogFault fault) { }
     public void WrongDevice(string model, int pid, string wanted, string got, string index) { }
+    public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed) { }
     public void DeviceUnread(string model, string wanted, bool foreground) { }
 }

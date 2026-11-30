@@ -1406,6 +1406,85 @@ public sealed class PermissionGateSkillTests : IDisposable
         await Refused(Gate(autoYes: true), script, PermissionGate.ShellNamesHome);
     }
 
+    //a session's record and its mail are read by a command unasked in wild mode, and whatever arms or configures gatto still asks
+    [Fact]
+    public async Task IN_WILD_A_COMMAND_NAMING_ONLY_AN_OPEN_PLACE_RUNS_UNASKED_AND_THE_REST_OF_THE_HOME_ASKS()
+    {
+        var open = new FakePrompter();
+        foreach (var command in new[]
+        {
+            $"Get-ChildItem '{Path.Combine(Home, "sessions")}' -Recurse | Select-String needle",
+            $"Get-Content '{Path.Combine(Home, "serve.log")}' -Tail 20",
+            $"Get-Content {Path.Combine(Home, "history.txt")}",
+            $"Get-ChildItem \"{Path.Combine(Home, "profile", "mailbox")}\"",
+            $"Get-Content '{Path.Combine(Home, "wire", "a.jsonl")}'; Get-Content '{Path.Combine(Home, "audition", "t.txt")}'",
+        })
+            await Check(Gate(open, wild: true), Shell(command));
+        Assert.Equal(0, open.CallCount);
+
+        string[] asked =
+        [
+            $"Get-ChildItem '{Home}'",
+            $"Get-Content '{Path.Combine(Home, "gatto.json")}'",
+            $"Get-ChildItem '{Path.Combine(Home, "sessions-old")}'",
+            $"Get-Content '{Path.Combine(Home, "sessions")}\\..\\secrets\\k.txt'",
+            $"Get-ChildItem '{Path.Combine(Home, "extensions")}'",
+            $"Get-ChildItem '{Path.Combine(Home, "profile")}'",
+            $"Get-Content '{Path.Combine(Home, "serve.log")}'; Remove-Item '{Path.Combine(Home, "roles", "a.json")}'",
+        ];
+        var closed = new FakePrompter([.. asked.Select(_ => PermissionAnswer.Once)]);
+        foreach (var command in asked) await Check(Gate(closed, wild: true), Shell(command));
+        Assert.Equal(asked.Length, closed.CallCount);
+        Assert.All(closed.Requests, r => Assert.Equal(HomeGuard.Command, r.Guard));
+
+        var read = Shell($"Get-ChildItem '{Path.Combine(Home, "sessions")}'");
+        var wildOff = new FakePrompter(PermissionAnswer.Once);
+        await Check(Gate(wildOff), read);
+        Assert.Equal(HomeGuard.Command, wildOff.Requests.Single().Guard);
+        await Refused(Gate(autoYes: true), read, PermissionGate.ShellNamesHome);
+    }
+
+    //a letter is the seat's own work, so a file tool writes it unasked in wild mode, and no other place of the home opens to a write
+    [Theory]
+    [MemberData(nameof(Writers))]
+    public async Task IN_WILD_A_LETTER_IS_WRITTEN_UNASKED_AND_EVERY_OTHER_WRITE_INTO_THE_HOME_IS_ASKED(string tool)
+    {
+        Directory.CreateDirectory(Path.Combine(Home, "mailbox"));
+        Directory.CreateDirectory(Path.Combine(Home, "extensions"));
+        Links.Junction(Path.Combine(Home, "mailbox", "out"), Path.Combine(Home, "extensions"));
+        var open = new FakePrompter();
+        await Check(Gate(open, wild: true), Call(tool, WriteArgs(tool, Path.Combine(Home, "mailbox", "seat", "a.md"))));
+        await Check(Gate(open, wild: true), Call(tool, WriteArgs(tool, Path.Combine(Home, "profile", "mailbox", "a.md"))));
+        Assert.Equal(0, open.CallCount);
+
+        string[] asked =
+        [
+            Path.Combine(Home, "sessions", "a.jsonl"),
+            Path.Combine(Home, "mailbox", "out", "x.csx"),
+            Path.Combine(Home, "mailbox-old", "a.md"),
+            Path.Combine(Home, "profile", "a.md"),
+            Path.Combine(Home, "gatto.json"),
+        ];
+        var closed = new FakePrompter([.. asked.Select(_ => PermissionAnswer.Once)]);
+        foreach (var path in asked)
+        {
+            //an edit is asked only of a file that holds its old text
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "body");
+            await Check(Gate(closed, wild: true), Call(tool, WriteArgs(tool, path)));
+        }
+        Assert.Equal(asked.Length, closed.CallCount);
+        Assert.All(closed.Requests, r => Assert.Equal(HomeGuard.Write, r.Guard));
+
+        Directory.CreateDirectory(Path.Combine(Home, "mailbox", "seat"));
+        File.WriteAllText(Path.Combine(Home, "mailbox", "seat", "a.md"), "body");
+        var letter = Call(tool, WriteArgs(tool, Path.Combine(Home, "mailbox", "seat", "a.md")));
+        var wildOff = new FakePrompter(PermissionAnswer.Once);
+        await Check(Gate(wildOff), letter);
+        Assert.Equal(HomeGuard.Write, wildOff.Requests.Single().Guard);
+        await Refused(Gate(autoYes: true), letter, PermissionGate.HomeWrite);
+    }
+
     //a parent's skill sits outside the working folder: under --yes its file is read as a home skill's is, and its script is refused
     [Fact]
     public async Task UNDER_YES_A_PARENTS_SKILL_IS_READ_AND_ITS_SCRIPT_REFUSED()

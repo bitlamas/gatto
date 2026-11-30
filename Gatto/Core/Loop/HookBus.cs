@@ -61,14 +61,27 @@ public sealed class HookBus(ArmedSources? armed = null)
         foreach (var (_, h) in Live(_toolCall)) await h(p);
     }
 
+    //the extensions' tool_call handlers alone, for a child's bus that holds its own gate. fail closed like the whole emit
+    public async Task EmitOwnedToolCallAsync(HookPayload p)
+    {
+        foreach (var (owner, h) in Live(_toolCall))
+            if (owner is not null) await h(p);
+    }
+
     //fail open, a throwing handler contributes nothing and OnHandlerError fires, and the rewritten result comes back
-    public async Task<ToolResult> EmitToolResultAsync(HookPayload p)
+    public Task<ToolResult> EmitToolResultAsync(HookPayload p) => EmitToolResultAsync(p, ownedOnly: false);
+
+    //the extensions' tool_result handlers alone, the same fail open, for a child's bus
+    public Task<ToolResult> EmitOwnedToolResultAsync(HookPayload p) => EmitToolResultAsync(p, ownedOnly: true);
+
+    private async Task<ToolResult> EmitToolResultAsync(HookPayload p, bool ownedOnly)
     {
         //throw on a null result here, no caller should ever do that and a null-forgiving ! would only hide it
         ArgumentNullException.ThrowIfNull(p.Result);
         var result = p.Result;
-        foreach (var (_, h) in Live(_toolResult))
+        foreach (var (owner, h) in Live(_toolResult))
         {
+            if (ownedOnly && owner is null) continue;
             try
             {
                 var replacement = await h(p with { Result = result });

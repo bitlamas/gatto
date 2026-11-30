@@ -104,6 +104,15 @@ public class UpdateCheckTests : IDisposable
         Assert.NotNull(UpdateCheck.Line(new UpdateState(Now, "v0.4.2", false), "0.4.1", installed: true));
     }
 
+    //a release candidate hears of its own release and every later one, and not of one it is ahead of, as gatto update decides
+    [Fact]
+    public void A_RELEASE_CANDIDATE_HEARS_OF_ITS_OWN_RELEASE()
+    {
+        Assert.NotNull(UpdateCheck.Line(new UpdateState(Now, "v0.4.2", false), "0.4.2-rc", installed: true));
+        Assert.NotNull(UpdateCheck.Line(new UpdateState(Now, "v0.4.3", false), "0.4.2-rc", installed: true));
+        Assert.Null(UpdateCheck.Line(new UpdateState(Now, "v0.4.1", false), "0.4.2-rc", installed: true));
+    }
+
     //an unreadable tag is silence, gatto update refuses to parse it too
     [Fact]
     public void AN_UNREADABLE_TAG_IS_SILENCE_BECAUSE_THE_COMMAND_CANNOT_ACT_ON_IT()

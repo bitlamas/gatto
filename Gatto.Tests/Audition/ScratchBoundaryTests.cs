@@ -34,6 +34,32 @@ public class ScratchBoundaryTests
         Assert.False(Boundary.Inside(Root + "x"));
     }
 
+    [Fact]
+    public void A_link_inside_the_folder_is_judged_by_WHERE_IT_LANDS()
+    {
+        var top = Path.Combine(Path.GetTempPath(), "gatto-scratch-link-" + Guid.NewGuid().ToString("N")[..8]);
+        var scratch = Path.Combine(top, "scratch");
+        var away = Path.Combine(top, "away");
+        Directory.CreateDirectory(Path.Combine(scratch, "real"));
+        Directory.CreateDirectory(away);
+        try
+        {
+            Links.Junction(Path.Combine(scratch, "out"), away);
+            Links.Junction(Path.Combine(scratch, "stay"), Path.Combine(scratch, "real"));
+            var boundary = new ScratchBoundary(scratch);
+            Assert.False(boundary.Inside("out\\notes.txt"));
+            Assert.False(boundary.Inside(Path.Combine(scratch, "out")));
+            Assert.True(boundary.Inside("stay\\notes.txt"));
+            Assert.True(new ScratchBoundary(Path.Combine(scratch, "stay")).Inside(Path.Combine(scratch, "real", "notes.txt")));
+        }
+        finally
+        {
+            Directory.Delete(Path.Combine(scratch, "out"));
+            Directory.Delete(Path.Combine(scratch, "stay"));
+            Directory.Delete(top, true);
+        }
+    }
+
     [Theory]
     [InlineData("echo AUDITION-MARKER-AUD-1A2B3C4D")]
     [InlineData("Get-ChildItem -Recurse -Filter config.txt")]

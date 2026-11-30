@@ -1,0 +1,2 @@
+serving qwen3.6-35b-a3b (pid 7777) · Ctrl+C to stop
+llama-server exited with code -1073741819 (0xC0000005) · qwen3.6-35b-a3b is no longer serving

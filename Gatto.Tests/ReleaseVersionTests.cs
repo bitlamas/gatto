@@ -38,6 +38,19 @@ public class ReleaseVersionTests
         Assert.True(mine.IsNewerThan(released));
     }
 
+    //a release replaces an older build, an equal one only when that build is its prerelease, and no newer one
+    [Theory]
+    [InlineData("0.5.7-rc", true)]
+    [InlineData("0.5.7", false)]
+    [InlineData("0.5.6", true)]
+    [InlineData("0.5.6-rc", true)]
+    [InlineData("0.5.8-rc", false)]
+    public void A_RELEASE_REPLACES_ITS_OWN_RELEASE_CANDIDATE(string build, bool replaces)
+    {
+        Assert.True(ReleaseVersion.TryParseRunning(build, out var have, out var prerelease));
+        Assert.Equal(replaces, new ReleaseVersion(0, 5, 7).Replaces(have, prerelease));
+    }
+
     //a remote tag stays a candidate gatto update could act on, so it never gets the running-only strip.
     [Fact]
     public void A_SUFFIXED_TAG_IS_NOT_SOMETHING_TRYPARSERUNNING_HELPS_WITH()

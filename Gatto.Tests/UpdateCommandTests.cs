@@ -137,8 +137,33 @@ public class UpdateCommandTests : IDisposable
         Assert.Equal(0, _asks);
     }
 
+    //an installed release candidate is a build a friend was handed, and the release of its number or any later one replaces it
     [Theory]
-    [InlineData("0.4.1-beta")]
+    [InlineData("0.4.2-rc")]
+    [InlineData("0.4.1-rc")]
+    public async Task AN_INSTALLED_RELEASE_CANDIDATE_IS_UPDATED_to_its_release_or_a_later_one(string installed)
+    {
+        var deeds = new Deeds();
+        Assert.Equal(0, await Run(Site(installed: installed), deeds));
+        Assert.Equal(1, _asks);
+        Assert.Equal(1, deeds.Downloads);
+        Assert.Equal(1, deeds.Applies);
+        Assert.Contains($"updated gatto v{installed}", Output, StringComparison.Ordinal);
+    }
+
+    //a candidate ahead of the latest release is never taken back down to it
+    [Fact]
+    public async Task A_RELEASE_CANDIDATE_AHEAD_OF_THE_RELEASE_IS_NOT_INSTALLED_BACKWARDS()
+    {
+        var deeds = new Deeds();
+        Assert.Equal(0, await Run(Site(installed: "0.4.3-rc"), deeds));
+        Assert.Equal(0, deeds.Downloads);
+        Assert.Equal(0, _asks);
+        Assert.Contains("older than this gatto (v0.4.3-rc)", Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("0.4")]
     [InlineData(null)]
     public async Task A_VERSION_GATTO_CANNOT_COMPARE_IS_A_REFUSAL(string? installed)
     {

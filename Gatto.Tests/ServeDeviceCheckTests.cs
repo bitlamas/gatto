@@ -47,10 +47,10 @@ public class ServeDeviceCheckTests : IDisposable
         null, null);
 
     //the listing is a delegate here, so no test runs the empty file that stands in for the engine. the default answers that it cannot say
-    private ServeManager Manager(FakeProc proc, HttpClient http, Func<string, string, string, string?>? deviceFor = null, List<string>? argv = null) => new(_home, FakeLlama(),
+    private ServeManager Manager(FakeProc proc, HttpClient http, Func<string, string, string, string?>? deviceFor = null, List<string>? argv = null, Func<string, IReadOnlyList<string>?>? cardsOf = null) => new(_home, FakeLlama(),
         spawn: psi => { argv?.AddRange(psi.ArgumentList); return proc; }, lookup: pid => pid == proc.Pid ? proc : null, http: http,
         pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromSeconds(3),
-        deviceFor: deviceFor ?? ((_, _, _) => null));
+        deviceFor: deviceFor ?? ((_, _, _) => null), cardsOf: cardsOf);
 
     //the value after each flag in the argv a start handed to the spawn
     private static string[] After(List<string> argv, string flag) =>
@@ -147,6 +147,44 @@ public class ServeDeviceCheckTests : IDisposable
         Assert.Equal(0, asked);
         Assert.Equal(new[] { "none" }, After(argv, "-dev"));
     }
+
+    //the card is gone or renamed and the index now belongs to another, so nothing is spawned on either face and both sides are named
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_LISTING_WITHOUT_THE_NAMED_CARD_STARTS_NOTHING(bool foreground)
+    {
+        File.WriteAllText(ServeLog, "");
+        var argv = new List<string>();
+        var heard = new RecordingServeListener();
+        string[] listed = ["Invented Card B", "Invented Card C"];
+
+        var exit = await Manager(new FakeProc { HasExited = foreground }, Healthy(), argv: argv, cardsOf: _ => listed)
+            .StartAsync(Naming("Invented Card A", "-dev", "Vulkan0"), heard, CancellationToken.None, foreground: foreground);
+
+        Assert.Equal(1, exit);
+        Assert.Empty(argv);
+        Assert.False(File.Exists(ServeJson));
+        Assert.Equal(["CardNotListed"], heard.Names);
+        Assert.Equal("Invented Card A", heard.Facts("CardNotListed")[1]);
+        Assert.Equal(listed, heard.Facts("CardNotListed")[2]);
+    }
+
+    //a listing that gave no answer is not the same fact, and a start goes on as it always did
+    [Fact]
+    public async Task A_LISTING_THAT_FAILED_STILL_STARTS_ON_THE_HELD_INDEX()
+    {
+        var argv = await ArgvOf(Naming("Invented Card A", "-dev", "Vulkan0"), (_, _, _) => null);
+
+        Assert.Equal(new[] { "Vulkan0" }, After(argv, "-dev"));
+    }
+
+    [Theory]
+    [InlineData("Available devices:\r\n  Vulkan0: Invented Card B (8000 MiB, 7000 MiB free)\r\n", 1)]
+    [InlineData("Available devices:\r\n", 0)]
+    [InlineData("error: unknown argument\r\n", null)]
+    public void THE_NAMES_OF_A_LISTING_ARE_READ_ONLY_FROM_A_LISTING(string text, int? count) =>
+        Assert.Equal(count, Gatto.Core.Acquire.LlamaServerProbe.NamesIn(text)?.Count);
 
     [Fact]
     public async Task A_CANCEL_DURING_THE_LISTING_ENDS_THE_START_BEFORE_ANY_SPAWN()

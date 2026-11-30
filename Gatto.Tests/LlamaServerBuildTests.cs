@@ -88,14 +88,14 @@ public class LlamaServerBuildTests
 
     //measured from the pinned engine's --list-devices on a machine with a 1234X and a Card 64, CRLF and the log line included
     private const string Listing = "0.00.000.717 I srv  llama_server: initializing ...\r\nAvailable devices:\r\n"
-        + "  Vulkan0: AMD Tester(TM) 1234X Graphics (126805 MiB, 120465 MiB free)\r\n"
+        + "  Vulkan0: Invented Tester(TM) 1234X Graphics (126805 MiB, 120465 MiB free)\r\n"
         + "  Vulkan1: Tester TX Card (8176 MiB, 7351 MiB free)\r\n";
 
     [Theory]
-    [InlineData("AMD Tester(TM) 1234X Graphics", "Vulkan0")]
+    [InlineData("Invented Tester(TM) 1234X Graphics", "Vulkan0")]
     [InlineData("Tester TX Card", "Vulkan1")]
-    [InlineData("AMD Tester(TM) 1234X", null)]
-    [InlineData("NVIDIA TestGPU TST 1111 Laptop GPU", null)]
+    [InlineData("Invented Tester(TM) 1234X", null)]
+    [InlineData("Other TestGPU TST 1111 Laptop GPU", null)]
     public void A_DEVICE_IS_FOUND_BY_ITS_EXACT_PRODUCT_NAME(string gpu, string? expected) =>
         Assert.Equal(expected, LlamaServerProbe.DeviceIn(Listing, gpu));
 

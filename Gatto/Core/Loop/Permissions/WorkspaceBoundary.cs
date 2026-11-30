@@ -23,6 +23,10 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     public bool InHome(string fullPath) =>
         _home is not null && (Under(fullPath, _home) || (_finalOf(fullPath) is { } final && Under(final, _homeFinal!)));
 
+    //under one of the named places of gatto's own folder where the path lands on disk, so a link inside one reaches no further than it
+    public bool InHomePlace(string fullPath, IReadOnlyList<string> places) =>
+        _homeFinal is not null && _finalOf(fullPath) is { } final && places.Any(p => Under(final, Terminate(Path.Combine(_homeFinal, p))));
+
     //the other harness's skills in the user's folder, which gatto reads under compat and a tool writes only on a yes
     private readonly string _claudeSkills = Terminate(Path.Combine(profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills"));
     private readonly string _claudeSkillsFinal = FinalOr(finalOf ?? FinalPath.OnDisk,
@@ -84,13 +88,14 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
         return Regex.IsMatch(text, full, RegexOptions.IgnoreCase) || _homeFromProfile?.IsMatch(text) == true || HomeVariable().IsMatch(text);
     }
 
-    //true when a command naming gatto's own folder reaches past its held skills: a two-dot segment, or a mention of the home outside a held folder
-    public bool NamesHomeOutside(string command, IReadOnlyList<string> skillFolders)
+    //true when a command naming gatto's own folder reaches past its held skills and open places, by a two-dot segment or a mention outside them
+    public bool NamesHomeOutside(string command, IReadOnlyList<string> skillFolders, IReadOnlyList<string>? openPlaces = null)
     {
         if (_home is null || !NamesHome(command)) return false;
         var text = command.Replace('/', '\\');
         if (DotDot().IsMatch(text)) return true;
-        var held = skillFolders.Select(f => Path.GetRelativePath(_home, Path.GetFullPath(f))).Where(r => !r.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(r)).ToList();
+        var held = skillFolders.Select(f => Path.GetRelativePath(_home, Path.GetFullPath(f))).Where(r => !r.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(r))
+            .Concat(openPlaces ?? []).ToList();
         //the full path and the profile spelling take the separator after the home inside their match, the variable leaves it
         var mentions = Regex.Matches(text, Regex.Escape(_home[..^1]) + @"(\\|$|[\s""';)|])", RegexOptions.IgnoreCase)
             .Concat(_homeFromProfile?.Matches(text) ?? Enumerable.Empty<Match>())

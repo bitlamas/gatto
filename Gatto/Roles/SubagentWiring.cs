@@ -24,7 +24,7 @@ public static class SubagentWiring
     //builds the wiring closure RunAgentTool takes, the catalog defaults to the six built-ins and a test can pass its own. bound is read at each call, so a child follows the last /role. cwd is the folder a write_dir is read under
     public static Func<RoleFile, (ToolRegistry Tools, HookBus Hooks)> Build(
         PermissionGate gate, string cwd, IReadOnlyDictionary<string, Func<ITool>>? catalog = null,
-        Action<string>? diag = null, Func<SeatBound>? bound = null)
+        Action<string>? diag = null, Func<SeatBound>? bound = null, HookBus? parent = null)
     {
         var builtins = catalog ?? Builtins();
         //route hook errors through the diag sink, a raw stderr write mid-turn corrupts the alt-screen frame
@@ -50,6 +50,12 @@ public static class SubagentWiring
                 try { await gate.CheckAsync(payload); }
                 finally { gate.AgentLabel = null; }
             });
+            //the session's extensions see a child's calls and results as they see the seat's, after the gate, and an extension turned off sees neither
+            if (parent is not null)
+            {
+                subHooks.On(HookEvent.ToolCall, parent.EmitOwnedToolCallAsync);
+                subHooks.OnToolResult(async payload => await parent.EmitOwnedToolResultAsync(payload));
+            }
             return (subTools, subHooks);
         };
     }

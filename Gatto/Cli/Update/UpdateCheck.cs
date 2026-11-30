@@ -36,10 +36,10 @@ internal static class UpdateCheck
     {
         if (state?.Latest is not { Length: > 0 } latest) return null;
 
-        //strictly newer, by the same comparison UpdateCommand makes, so the line and the command agree. an unreadable tag stays silent for the same reason
+        //by the same comparison UpdateCommand makes, so the line and the command agree. an unreadable tag stays silent for the same reason
         if (!ReleaseVersion.TryParse(latest, out var theirs)
-            || !ReleaseVersion.TryParseRunning(running, out var mine)
-            || !theirs.IsNewerThan(mine)) return null;
+            || !ReleaseVersion.TryParseRunning(running, out var mine, out var prerelease)
+            || !theirs.Replaces(mine, prerelease)) return null;
 
         //installed gatto gets the command and a folder copy gets the page, since gatto update refuses when it isn't installed
         var next = installed ? "run gatto update" : $"see what changed: {ReleasesPage}";

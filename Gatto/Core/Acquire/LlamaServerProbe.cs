@@ -86,6 +86,18 @@ internal static class LlamaServerProbe
             : null;
     }
 
+    //every product name the engine lists, in its order. null when no listing was printed, which its header proves
+    public static IReadOnlyList<string>? DeviceNames(string exePath, TimeSpan deadline)
+    {
+        var run = Capture(exePath, "--list-devices", deadline);
+        return run.StartError is null && !run.TimedOut && run.ExitCode == 0 ? NamesIn(run.Stdout + "\n" + run.Stderr) : null;
+    }
+
+    internal static IReadOnlyList<string>? NamesIn(string listing) =>
+        listing.Contains("Available devices", StringComparison.OrdinalIgnoreCase)
+            ? [.. DeviceLine.Matches(listing).Select(m => m.Groups["name"].Value.Trim())]
+            : null;
+
     //one listing line is two spaces, the backend name, a colon, the product name and its memory in brackets
     private static readonly Regex DeviceLine = new(@"^\s*(?<dev>[A-Za-z]+\d+):\s+(?<name>.+?)\s+\(\d+ MiB, (?<free>[0-9]+) MiB free\)\s*$",
         RegexOptions.Multiline | RegexOptions.CultureInvariant);

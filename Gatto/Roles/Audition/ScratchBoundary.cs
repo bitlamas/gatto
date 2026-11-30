@@ -12,6 +12,9 @@ internal sealed class ScratchBoundary(string scratch)
 
     private readonly string _root = Terminate(Path.GetFullPath(scratch));
 
+    //the folder where it lands on disk, its text standing in when the disk gives no answer
+    private readonly string _rootFinal = Terminate(FinalPath.OnDisk(scratch) ?? Path.GetFullPath(scratch));
+
     //the gate's own reading of a command's text, one copy of the patterns, with the folder as the only place inside and no grants
     private readonly WorkspaceBoundary _shell = new(scratch, _ => false, home: null);
 
@@ -44,13 +47,13 @@ internal sealed class ScratchBoundary(string scratch)
         return Task.CompletedTask;
     }
 
-    //resolved the way the file tools resolve it, then compared by whole segments (a sibling with a longer name is outside)
+    //followed to where it lands on disk, then compared by whole segments. a link reaches no further than the folder
     internal bool Inside(string path)
     {
         string full;
         try { full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(_root, path)); }
         catch (Exception) { return false; }
-        return Terminate(full).StartsWith(_root, StringComparison.OrdinalIgnoreCase);
+        return FinalPath.OnDisk(full) is { } final && Terminate(final).StartsWith(_rootFinal, StringComparison.OrdinalIgnoreCase);
     }
 
     //true when the command's text reaches for something outside the folder. a path built at run time from parts is not seen here

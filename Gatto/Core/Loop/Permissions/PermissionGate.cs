@@ -21,6 +21,15 @@ public sealed class PermissionGate(
     internal const string OutsideFolder = "that path is outside the working folder, and with --yes a tool works only inside it";
     internal const string CommandLeaves = "that command reaches outside the working folder, and with --yes a command works only inside it";
 
+    //the places of gatto's own folder a command may name unasked in wild mode. a command is read as text, so a delete there passes too
+    internal static readonly string[] WildOpenPlaces =
+    [
+        "sessions", "wire", "audition", "cache", "serve.log", "history.txt", "mailbox", Path.Combine("profile", "mailbox"),
+    ];
+
+    //the only places of gatto's own folder a file tool writes unasked in wild mode, since a letter is the seat's own work
+    internal static readonly string[] WildOpenWrites = ["mailbox", Path.Combine("profile", "mailbox")];
+
     //how the gate reads a file for an edit's view, a test counts the reads through it
     internal Func<string, string> ReadFile { get; init; } = File.ReadAllText;
 
@@ -165,7 +174,8 @@ public sealed class PermissionGate(
         {
             case "write_file" or "edit_file" when TryGetString(args, "path", out var path):
                 var full = ResolvePath(path);
-                if (_boundary.InHome(full)) return AskedOrRefused(HomeWrite, HomeGuard.Write);
+                if (_boundary.InHome(full))
+                    return wild?.On == true && !autoYes && _boundary.InHomePlace(full, WildOpenWrites) ? null : AskedOrRefused(HomeWrite, HomeGuard.Write);
                 if (_boundary.InClaudeSkills(full)) return AskedOrRefused(ClaudeSkillsWrite, HomeGuard.SkillWrite);
                 if (autoYes && !_boundary.Inside(full)) throw new InvalidOperationException(OutsideFolder);
                 return null;
@@ -184,9 +194,9 @@ public sealed class PermissionGate(
         return null;
     }
 
-    //in wild mode a command naming the home only inside a held home skill's folder runs unasked, since the user put that script there
+    //in wild mode a command naming the home only inside a held home skill's folder or an open place runs unasked
     private bool NamesHomeHere(string command) => wild?.On == true && !autoYes
-        ? _boundary.NamesHomeOutside(command, [.. (skills?.Invoke() ?? []).Where(s => s.Place == Gatto.Core.Skills.SkillPlace.Home && !s.FolderIsLink).Select(s => s.Folder)])
+        ? _boundary.NamesHomeOutside(command, [.. (skills?.Invoke() ?? []).Where(s => s.Place == Gatto.Core.Skills.SkillPlace.Home && !s.FolderIsLink).Select(s => s.Folder)], WildOpenPlaces)
         : _boundary.NamesHome(command);
 
     //a read under --yes passes inside the working folder, a grant, or the folder of a skill the session holds, so the list never names a file it is refused

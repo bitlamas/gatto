@@ -100,6 +100,14 @@ public class ServeNoticeTests
         Assert.False(line.WentWrong);
     }
 
+    [Fact]
+    public void A_stop_that_left_the_port_held_went_wrong_and_names_the_port()
+    {
+        var line = ServeLines.AtExit.AfterStop(new(Gatto.Roles.Serve.ServeManager.StopResult.Stopped, "p", 6000, null, 1238), sessionHadServer: true, GlyphSet.Unicode);
+        Assert.Equal("llama-server stopped and port 1238 is still held", line!.Text);
+        Assert.True(line.WentWrong);
+    }
+
     //a session that never had a server hears nothing when nothing stopped, a line on every exit stops being read
     [Theory]
     [InlineData("NotServing")]

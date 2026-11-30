@@ -1015,6 +1015,8 @@ public static class GattoApp
                 //ask for progress only from a local llama-server with a known base URL
                 returnProgress: state.EndpointName == "local" && state.LaunchBaseUrl is not null,
                 trace: trace);
+            //a role switch moves the state to another endpoint behind this address, and the client's headers, retry and login check follow it
+            client.Current = () => (state.EndpointName, state.Endpoint);
             //a dropped attached image must warn the user, the sink paints a ♯ row in the REPL and stderr for -p
             client.OnImageUnavailable = m => warn.Warn(m);
             //every request on this client feeds the footer's cost and quota, run_agent children included since they share it
@@ -1221,7 +1223,7 @@ public static class GattoApp
             roles: () => state.RoleFiles,
             refuseRole: state.RefuseRole,
             composeChild: state.ComposeChild,
-            subagentWiring: SubagentWiring.Build(gate, cwd, diag: warn.Warn, bound: () => new SeatBound(state.Role.Tools, state.Role.WriteDir)),   //a fresh registry per call over the shared gate, which tags each of its prompts with the role's name
+            subagentWiring: SubagentWiring.Build(gate, cwd, diag: warn.Warn, bound: () => new SeatBound(state.Role.Tools, state.Role.WriteDir), parent: hooks),   //a fresh registry per call over the shared gate, which tags each of its prompts with the role's name
             client: client,
             requestSettings: state.RequestSettings,
             parentCtx: toolCtx,

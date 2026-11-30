@@ -45,6 +45,30 @@ public class OpenAiCompatClientTests
         Assert.Equal("prior thinking", asst.GetProperty("reasoning_content").GetString());
     }
 
+    //a role can move the session to another endpoint behind the same address, and the next request must carry that endpoint's credential
+    [Fact]
+    public async Task The_endpoint_in_force_is_read_at_each_request()
+    {
+        await using var s = new FakeOpenAiServer();
+        var done = new FakeResponse(Frames: new[] { Chunk("{\"content\":\"ok\"}", finish: "stop"), "data: [DONE]\n\n" });
+        s.Enqueue(done);
+        s.Enqueue(done);
+        s.Enqueue(new FakeResponse(Status: 500, Body: "{\"error\":{\"message\":\"no\"}}"));
+        var inForce = ("one", new EndpointConfig(s.BaseUrl, ApiKey: "key-one"));
+        var client = Client(s, "one");
+        client.Current = () => inForce;
+
+        await Collect(client, Req());
+        Assert.Equal("Bearer key-one", s.LastAuthorization);
+
+        inForce = ("two", new EndpointConfig(s.BaseUrl, ApiKey: "key-two"));
+        await Collect(client, Req());
+        Assert.Equal("Bearer key-two", s.LastAuthorization);
+
+        var refused = await Assert.ThrowsAnyAsync<Exception>(() => Collect(client, Req()));
+        Assert.Contains("endpoint two returned 500", refused.Message);
+    }
+
     [Fact]
     public async Task Without_api_key_the_request_carries_no_authorization_header()
     {

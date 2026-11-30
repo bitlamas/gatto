@@ -10,8 +10,8 @@ namespace Gatto.Core.Client;
 public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCounter
 {
     private readonly HttpClient http;
-    private readonly string endpointName;
-    private readonly EndpointConfig endpoint;
+    private readonly string launchName;
+    private readonly EndpointConfig launchEndpoint;
     private readonly string baseUrl;
     private readonly IWireLog? wireLog;
     private readonly string? downHint;
@@ -29,21 +29,28 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
         if (endpoint.BaseUrl is null)
             throw new GattoConfigException($"endpoint '{endpointName}' has no base_url resolved");
         this.http = http;
-        this.endpointName = endpointName;
-        this.endpoint = endpoint;
+        launchName = endpointName;
+        launchEndpoint = endpoint;
         this.wireLog = wireLog;
         this.downHint = downHint;
         this.returnProgress = returnProgress;
         baseUrl = endpoint.BaseUrl;
     }
 
+    //the endpoint in force, asked at each use, since a role can move the session behind the same address
+    public Func<(string Name, EndpointConfig Config)>? Current { get; set; }
+
+    private string NowName => Current is { } current ? current().Name : launchName;
+
+    private EndpointConfig Now => Current is { } current ? current().Config : launchEndpoint;
+
     //the one sentence for nothing answering, so the two catch blocks can't drift apart on it
     private string DownMessage(string model) =>
         downHint
-        ?? (endpointName == "local"
+        ?? (NowName == "local"
             //say which terminal to run it in, this line is read inside a running gatto. the word is "another" rather than "new" for -p, which already runs in a terminal
             ? $"server down — in another terminal, run: gatto serve start {model}"
-            : $"endpoint {endpointName} unreachable — check network/base_url");
+            : $"endpoint {NowName} unreachable — check network/base_url");
 
     public IAsyncEnumerable<StreamEvent> StreamAsync(ChatRequest request, CancellationToken ct = default) =>
         StreamAsync(request, 0, ct);
@@ -99,7 +106,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
         {
             //parse the whole body before truncating, the trailing n_ctx field sits past the display limit
             errBody ??= await resp.Content.ReadAsStringAsync(ct);
-            var display = $"endpoint {endpointName} returned {(int)resp.StatusCode}: {Truncate(ServerSaid(errBody), 200)}";
+            var display = $"endpoint {NowName} returned {(int)resp.StatusCode}: {Truncate(ServerSaid(errBody), 200)}";
             if ((int)resp.StatusCode == 400 && TryParseContextOverflow(errBody, out var np, out var nc))
                 throw new GattoContextOverflowException(display, np, nc, (int)resp.StatusCode, errBody);
             //llama-server refuses every request with tools for a template it can't parse tool calls from, so the turn ends naming the model and not the parser
@@ -348,7 +355,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
     //the extension's word on a refused request, then on a 401 it did not fix the login in place, and true sends the request once more
     private async Task<bool> RetryAsync(int status, string errBody, RequestLogin login, CancellationToken ct)
     {
-        if (endpoint.Retry is { } retry)
+        if (Now.Retry is { } retry)
         {
             bool again;
             try
@@ -359,7 +366,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (TimeoutException)
             {
-                throw new GattoConnectionException($"endpoint {endpointName}: its extension did not answer the retry in time");
+                throw new GattoConnectionException($"endpoint {NowName}: its extension did not answer the retry in time");
             }
             catch (Exception ex) { throw new GattoConnectionException(ex.Message); }
             if (again) return true;
@@ -382,7 +389,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
     //an endpoint with a login is asked before its headers, so nothing leaves without a bearer, and a callback that dropped its login is asked once more after one
     private async Task AuthorizeLoggedInAsync(HttpRequestMessage msg, RequestLogin login, CancellationToken ct)
     {
-        if (endpoint.Login is null)
+        if (Now.Login is null)
         {
             await AuthorizeAsync(msg, ct);
             return;
@@ -403,7 +410,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
     //only false is logged out, a throw or a timeout fails the turn, since a store that will not read would ask for a login on every prompt
     private async Task<bool> LoggedInAsync(CancellationToken ct)
     {
-        if (endpoint.LoggedIn is not { } check) return true;
+        if (Now.LoggedIn is not { } check) return true;
         try
         {
             return await Task.Run(check, ct).WaitAsync(EndpointAuth.HeaderBound, ct);
@@ -411,7 +418,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (TimeoutException)
         {
-            throw new GattoConnectionException($"endpoint {endpointName}: its extension did not answer in time");
+            throw new GattoConnectionException($"endpoint {NowName}: its extension did not answer in time");
         }
         catch (Exception ex) { throw new GattoConnectionException(ex.Message); }
     }
@@ -420,18 +427,18 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
     private async Task LoginFirstAsync(RequestLogin login, CancellationToken ct)
     {
         if (LoginInPlace is not { } inPlace)
-            throw new GattoConnectionException($"endpoint {endpointName}: not logged in; run gatto -e {endpointName} and log in once");
+            throw new GattoConnectionException($"endpoint {NowName}: not logged in; run gatto -e {NowName} and log in once");
         login.Spent = true;
         login.BeforeSend = true;
         bool done;
         try { done = await inPlace(ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) { throw new GattoConnectionException(ex.Message); }
-        if (!done) throw new GattoConnectionException($"endpoint {endpointName}: not logged in");
+        if (!done) throw new GattoConnectionException($"endpoint {NowName}: not logged in");
     }
 
     //add the endpoint's credential to the request, its header callback first, then ApiKey, then KeyEnv, and no header at all when none is set
-    private Task AuthorizeAsync(HttpRequestMessage msg, CancellationToken ct) => EndpointAuth.ApplyAsync(msg, endpoint, endpointName, ct);
+    private Task AuthorizeAsync(HttpRequestMessage msg, CancellationToken ct) => EndpointAuth.ApplyAsync(msg, Now, NowName, ct);
 
     //the prompt this request renders to, counted by llama-server's template and tokenizer from the chat call's own body, null when the server answers no count
     public Task<int?> CountInputTokensAsync(ChatRequest request, CancellationToken ct) =>
@@ -467,7 +474,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
     public async Task<int?> TryGetContextLengthAsync(CancellationToken ct = default)
     {
         //a cloud endpoint is not a llama-server and has no /props, its window comes from its configuration
-        if (CloudEndpoint.Is(endpoint)) return null;
+        if (CloudEndpoint.Is(Now)) return null;
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);

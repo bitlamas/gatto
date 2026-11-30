@@ -36,6 +36,9 @@ public sealed class ServeManager
     //the backend name a card has right now, from the engine's path, the card's product name and the name the profile holds. null when the engine cannot say
     private readonly Func<string, string, string, string?> _deviceFor;
 
+    //the product names the engine lists, asked only when the named card was not found. null when the listing gave no answer
+    private readonly Func<string, IReadOnlyList<string>?> _cardsOf;
+
     //the listing is 1 short run of the engine, bounded so a hung binary cannot hold a start
     private static readonly TimeSpan DeviceListingDeadline = TimeSpan.FromSeconds(15);
 
@@ -61,8 +64,32 @@ public sealed class ServeManager
         Func<int, IServeProcess?>? lookup)
         : this(homePath, llamaServerPath, null, lookup,
                new HttpClient { Timeout = Timeout.InfiniteTimeSpan },
-               TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(60))
+               TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(60), portHeld: lookup is null ? ListenerOn : null)
     {
+    }
+
+    //true while anything on this machine listens on the port, read from the system's own table so the check opens no socket
+    private static bool ListenerOn(int port)
+    {
+        try { return System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == port); }
+        catch (Exception) { return false; }
+    }
+
+    //whether a port still has a listener, asked after a kill. a manager built for a test answers no unless the test scripts it
+    private readonly Func<int, bool> _portHeld;
+
+    //a killed server takes a moment to let its port go, so the answer waits that long before it says held
+    private readonly TimeSpan _portGrace;
+
+    private bool HeldAfterKill(int port)
+    {
+        var sw = Stopwatch.StartNew();
+        while (_portHeld(port))
+        {
+            if (sw.Elapsed >= _portGrace) return true;
+            Thread.Sleep(100);
+        }
+        return false;
     }
 
     internal ServeManager(
@@ -73,8 +100,17 @@ public sealed class ServeManager
         TimeSpan pollInterval,
         TimeSpan pollTimeout,
         TimeSpan? probeDeadline = null,
-        Func<string, string, string, string?>? deviceFor = null)
+        Func<string, string, string, string?>? deviceFor = null,
+        Func<int, bool>? portHeld = null,
+        TimeSpan? portGrace = null,
+        Func<string, IReadOnlyList<string>?>? cardsOf = null)
     {
+        //a scripted listing answers for the names too, and says the listing failed unless the test scripts them
+        _cardsOf = cardsOf ?? (deviceFor is null
+            ? exe => Gatto.Core.Acquire.LlamaServerProbe.DeviceNames(exe, DeviceListingDeadline)
+            : _ => null);
+        _portHeld = portHeld ?? (_ => false);
+        _portGrace = portGrace ?? TimeSpan.FromSeconds(10);
         _deviceFor = deviceFor ?? ((exe, name, held) =>
             Gatto.Core.Acquire.LlamaServerProbe.DeviceNamed(exe, name, DeviceListingDeadline, held));
         _homePath = homePath;
@@ -135,7 +171,14 @@ public sealed class ServeManager
             SecretFile.Write(apiKeyFile, apiKey + Environment.NewLine);
         }
 
-        foreach (var arg in await OnTheNamedCardAsync(model.Profile, serverPath, ServeArgs.Compose(model.Profile, apiKeyFile), ct).ConfigureAwait(false))
+        var (argv, notListed) = await OnTheNamedCardAsync(model.Profile, serverPath, ServeArgs.Compose(model.Profile, apiKeyFile), ct).ConfigureAwait(false);
+        if (notListed is not null)
+        {
+            //a card that is gone or renamed is never swapped for the one that took its index, in the foreground as in the background
+            listener.CardNotListed(model.Id, model.Profile.Device!, notListed);
+            return 1;
+        }
+        foreach (var arg in argv)
             psi.ArgumentList.Add(arg);
 
         var proc = _spawn(psi);
@@ -195,25 +238,31 @@ public sealed class ServeManager
     }
 
     //the engine's device order moves between starts, so the product name is the pin and its backend name is read again here. no name, no device flag or a list of cards goes as written
-    private async Task<IReadOnlyList<string>> OnTheNamedCardAsync(ModelProfile profile, string serverPath, IReadOnlyList<string> argv, CancellationToken ct)
+    private async Task<(IReadOnlyList<string> Argv, IReadOnlyList<string>? NotListed)> OnTheNamedCardAsync(ModelProfile profile, string serverPath, IReadOnlyList<string> argv, CancellationToken ct)
     {
-        if (profile.Device is not { } named) return argv;
+        if (profile.Device is not { } named) return (argv, null);
         var at = -1;
         for (var i = 0; i + 1 < argv.Count; i++)
             if (DeviceFlags.Contains(argv[i])) at = i + 1;   //the engine takes the last one
         //none is the engine's word for no offload, a choice the name must not undo
-        if (at < 0 || argv[at].Contains(',') || argv[at] == "none") return argv;
+        if (at < 0 || argv[at].Contains(',') || argv[at] == "none") return (argv, null);
         var held = argv[at];
         //off the caller's thread, so a loading row keeps its timer and a cancel is heard. an abandoned listing ends on its own deadline
         var now = await Task.Run(() => _deviceFor(serverPath, named, held), CancellationToken.None).WaitAsync(ct).ConfigureAwait(false);
-        if (now is null || now == held) return argv;
+        if (now is null)
+        {
+            //no backend name is 2 different facts, a listing that failed and a listing without the card, and only the second stops the start
+            var listed = await Task.Run(() => _cardsOf(serverPath), CancellationToken.None).WaitAsync(ct).ConfigureAwait(false);
+            return (argv, listed is not null && !listed.Contains(named.Trim(), StringComparer.Ordinal) ? listed : null);
+        }
+        if (now == held) return (argv, null);
 
         var moved = argv.ToList();
         moved[at] = now;
         //the draft model was pinned beside the main one, so it follows only when it sat on the same card
         for (var i = 0; i + 1 < moved.Count; i++)
             if (DraftDeviceFlags.Contains(moved[i]) && moved[i + 1] == held) moved[i + 1] = now;
-        return moved;
+        return (moved, null);
     }
 
     //the engine names the card it took in 1 log line before any weight moves, and a bracketed id follows the name, so a greedy name keeps its own parentheses
@@ -311,7 +360,7 @@ public sealed class ServeManager
                     ExitCode = proc.ExitCode,
                     ExitedAt = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
                 });
-            listener.Exited(model.Id);
+            listener.Exited(model.Id, proc.ExitCode);
             return 1;
         }
 
@@ -324,8 +373,10 @@ public sealed class ServeManager
             CleanupServeJson();
             return 1;
         }
+        var port = ReadState() is { } own && own.Pid == proc.Pid ? own.Port : (int?)null;
         CleanupServeJson();
-        listener.Stopped(model.Id, proc.Pid);
+        if (port is int held && HeldAfterKill(held)) listener.StoppedPortHeld(model.Id, proc.Pid, held);
+        else listener.Stopped(model.Id, proc.Pid);
         return 0;
     }
 
@@ -344,7 +395,7 @@ public sealed class ServeManager
     internal enum StopResult { Stopped, NotServing, Stale, NotOurs, KillFailed }
 
     //what a stop read and did
-    internal sealed record StopOutcome(StopResult Result, string? Model, int? Pid, string? Error);
+    internal sealed record StopOutcome(StopResult Result, string? Model, int? Pid, string? Error, int? HeldPort = null);
 
     internal StopOutcome Stop(IServeListener listener)
     {
@@ -372,6 +423,11 @@ public sealed class ServeManager
                     return new StopOutcome(StopResult.KillFailed, state.Model, state.Pid, ex.Message);
                 }
                 CleanupServeJson();
+                if (HeldAfterKill(state.Port))
+                {
+                    listener.StoppedPortHeld(state.Model, state.Pid, state.Port);
+                    return new StopOutcome(StopResult.Stopped, state.Model, state.Pid, null, state.Port);
+                }
                 listener.Stopped(state.Model, state.Pid);
                 return new StopOutcome(StopResult.Stopped, state.Model, state.Pid, null);
 

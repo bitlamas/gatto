@@ -80,17 +80,17 @@ internal static class UpdateCommand
             return 1;
         }
 
-        //forward only, and an unparseable version on either side refuses rather than being guessed
+        //forward only, an unparseable version refuses, and an installed release candidate is replaced by the release of its number
         var running = where.InstalledVersion;
         if (!ReleaseVersion.TryParse(release.State.Latest, out var latest)
-            || !ReleaseVersion.TryParse(running, out var have))
+            || !ReleaseVersion.TryParseRunning(running, out var have, out var prerelease))
         {
             cli.Say($"couldn't compare versions ({ReleaseVersion.WithV(release.State.Latest ?? "?")} vs {ReleaseVersion.WithV(running ?? "?")}). "
                 + "Nothing was changed.");
             return 0;   //nothing was asked of this phase and nothing failed, and the engine phase does not depend on the comparison
         }
 
-        if (!latest.IsNewerThan(have))
+        if (!latest.Replaces(have, prerelease))
         {
             //equal and older both download nothing and neither is a failure, so the engine phase follows either
             if (have.IsNewerThan(latest))

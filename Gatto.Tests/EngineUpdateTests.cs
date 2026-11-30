@@ -355,13 +355,13 @@ public sealed class EngineUpdateTests : IDisposable
         Assert.Equal(Landed, ConfiguredServer());
     }
 
-    //an installed release candidate fails the strict version parse, and the engine phase runs without that comparison
+    //an installed version gatto cannot parse refuses the comparison, and the engine phase runs without it
     [Fact]
-    public async Task THE_ENGINE_PHASE_FOLLOWS_AN_INSTALLED_RELEASE_CANDIDATE()
+    public async Task THE_ENGINE_PHASE_FOLLOWS_A_VERSION_GATTO_CANNOT_COMPARE()
     {
         var f = new Fakes(this);
 
-        Assert.Equal(0, await Command("v0.5.2", f, installed: "0.5.3-rc"));
+        Assert.Equal(0, await Command("v0.5.2", f, installed: "0.5"));
 
         Assert.Contains("couldn't compare versions", Output);
         Assert.Equal(1, _asks);

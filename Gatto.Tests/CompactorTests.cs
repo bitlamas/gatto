@@ -596,8 +596,10 @@ public class CompactorTests
         var client = new ScriptedClient((_, _) => new StreamEvent[] { new StreamEvent.TextDelta(Summary), new StreamEvent.Finished("stop", null) });
         await new Compactor(client, "m").SummarizeAsync(convo, new NullObserver(), CancellationToken.None, midTurn: true);
         Assert.Contains("In-flight task", client.Requests[0].Messages[^1].Content);
+        Assert.DoesNotContain(MemoryPiggyback.Heading, client.Requests[0].Messages[^1].Content);
         await new Compactor(client, "m").SummarizeAsync(convo, new NullObserver(), CancellationToken.None, midTurn: false);
         Assert.DoesNotContain("In-flight task", client.Requests[1].Messages[^1].Content);
+        Assert.Contains(MemoryPiggyback.Heading, client.Requests[1].Messages[^1].Content);
     }
 
     [Fact]

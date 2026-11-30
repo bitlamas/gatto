@@ -60,8 +60,9 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
         Row(Happened("serving "), Model(model), Machinery($" (pid {pid})"), Sep,
             Happened("Ctrl+C to stop"));
 
-    public void Exited(string model) =>
-        Row(Happened("llama-server exited"), Sep, Model(model), Happened(" is no longer serving"));
+    public void Exited(string model, int? exitCode) =>
+        Row(Happened("llama-server exited" + (exitCode is int code ? $" with code {CodeWords(code)}" : "")), Sep,
+            Model(model), Happened(" is no longer serving"));
 
     public void Stopping(string model, int pid) =>
         Row(Happened("stopping "), Model(model), Machinery($" (pid {pid}){glyphs.Ellipsis}"));
@@ -97,6 +98,15 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
             CliSurface.Command("llama-server --list-devices"), Happened("."));
     }
 
+    //the card is gone or was renamed and the listing cannot say which, so the rows state both sides and start nothing
+    public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed)
+    {
+        Row(Happened("not started "), Model(model), Sep, Happened("the engine lists no card named "), Model(TermText.Sanitize(wanted)));
+        Row(listed.Count == 0
+            ? [Happened("it lists no card")]
+            : [Happened("it lists "), Machinery(string.Join(", ", listed.Select(TermText.Sanitize)))]);
+    }
+
     //nothing was checked and nothing stopped, so one row says so and names the card the profile means
     public void DeviceUnread(string model, string wanted, bool foreground) =>
         Row(Happened(foreground ? "device not checked, a foreground start writes no log" : "device not read from serve.log"), Sep,
@@ -107,6 +117,11 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
 
     public void Stopped(string model, int pid) =>
         Row(Happened("stopped "), Model(model), Machinery($" (pid {pid})"));
+
+    //the process is gone and something still listens, so the row says both and claims nothing about why
+    public void StoppedPortHeld(string model, int pid, int port) =>
+        Row(Happened("stopped "), Model(model), Machinery($" (pid {pid})"), Sep,
+            Happened($"port {port} is still held"));
 
     //it explains what gatto did not do, so it is a sentence. the pid is left alone, it belongs to another program now
     public void NotOurs(int pid, string processName) =>
@@ -191,6 +206,8 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
         internal static Line? AfterStop(ServeManager.StopOutcome outcome, bool sessionHadServer, GlyphSet glyphs) =>
             outcome.Result switch
             {
+                ServeManager.StopResult.Stopped when outcome.HeldPort is int port =>
+                    new(InkedLine.Of(($"llama-server stopped and port {port} is still held", CliInk.Plain)), true),
                 ServeManager.StopResult.Stopped => new(Stopped(outcome.Model, glyphs), false),
                 ServeManager.StopResult.KillFailed => new(InkedLine.Of((Failed(outcome.Pid, outcome.Error), CliInk.Plain)), true),
                 //a session that never had a server hears nothing, a line on every exit stops being read

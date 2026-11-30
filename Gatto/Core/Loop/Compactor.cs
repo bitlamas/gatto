@@ -122,8 +122,9 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
             span.Set("reason", reason);
             span.Set("before_tokens", ContextBudget.Estimate(convo.Messages));
         }
+        //a mid-turn summary banks nothing, so it is never asked for facts either
         var summary = await SummarizeCoreAsync(convo, observer, ct, windowTokens, ratio, midTurn,
-            memorySection ? TemplatePrompt : TemplateWithoutMemory, doNotRepeat, usage);
+            memorySection && !midTurn ? TemplatePrompt : TemplateWithoutMemory, doNotRepeat, usage);
         //the size after is the next request's prompt_tokens, so the span keeps the summary's own estimate
         if (_trace.Enabled)
         {

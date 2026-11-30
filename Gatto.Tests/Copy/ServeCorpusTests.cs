@@ -42,6 +42,7 @@ public class ServeCorpusTests : IDisposable
         public bool HasExited { get; set; }
         public string ProcessName { get; init; } = "llama-server";
         public Exception? KillThrows { get; init; }
+        public int? ExitCode { get; init; }
         public void Kill() { if (KillThrows is not null) throw KillThrows; }
     }
 
@@ -325,6 +326,34 @@ public class ServeCorpusTests : IDisposable
                 .StartAsync(ModelFor(bin), listener, CancellationToken.None, foreground: true)
                 .GetAwaiter().GetResult());
     }
+
+    //the same event when the process gave a code, a crash code here so the hex form is pinned
+    [Theory]
+    [InlineData(CorpusMode.Dark)]
+    [InlineData(CorpusMode.Plain)]
+    public void FOREGROUND_WHEN_THE_SERVER_GOES_DOWN_WITH_A_CODE(CorpusMode mode)
+    {
+        var proc = new FakeProc { Pid = 7777, HasExited = true, ExitCode = -1073741819 };
+        var bin = FakeLlama();
+        Check("serve-start-foreground-exited-code", mode, listener =>
+            Manager(pid => pid == proc.Pid ? proc : null, spawn: _ => proc, http: Unreachable())
+                .StartAsync(ModelFor(bin), listener, CancellationToken.None, foreground: true)
+                .GetAwaiter().GetResult());
+    }
+
+    //driven on the listener, since the manager reaches these rows only through a real engine's listing
+    [Theory]
+    [InlineData(CorpusMode.Dark)]
+    [InlineData(CorpusMode.Plain)]
+    public void START_WHOSE_CARD_THE_ENGINE_DOES_NOT_LIST(CorpusMode mode) =>
+        Check("serve-start-card-not-listed", mode, w => w.CardNotListed(CorpusFacts.ModelId, "Invented Card A", ["Invented Card B", "Invented Card C"]));
+
+    //the row is driven on the listener, since the manager reaches it only with a real listener on the port
+    [Theory]
+    [InlineData(CorpusMode.Dark)]
+    [InlineData(CorpusMode.Plain)]
+    public void STOP_THAT_LEAVES_THE_PORT_HELD(CorpusMode mode) =>
+        Check("serve-stop-port-held", mode, w => w.StoppedPortHeld(CorpusFacts.ModelId, CorpusFacts.Pid, CorpusFacts.Port));
 
     //the detached start through a pipe, where each rung commits once. no golden covers the painted face, since its frames depend on how long the poll takes
     [Theory]
