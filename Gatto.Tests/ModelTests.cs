@@ -52,6 +52,7 @@ public class ModelTests : IDisposable
         var model = Model.Load(_modelsDir, "qwen3.6-35b");
 
         Assert.Equal("qwen3.6-35b", model.Id);
+        Assert.Equal(Path.Combine(_modelsDir, "qwen3.6-35b", "profile.json"), model.ProfilePath);
         Assert.Equal("C:\\models\\qwen3.6-35b.gguf", model.Profile.ActivePath);
         Assert.Equal(1235, model.Profile.Port);
         Assert.Equal(32768, model.Profile.Context);

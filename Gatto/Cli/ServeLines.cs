@@ -99,12 +99,13 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
     }
 
     //the card is gone or was renamed and the listing cannot say which, so the rows state both sides and start nothing
-    public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed)
+    public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed, string? profile)
     {
         Row(Happened("not started "), Model(model), Sep, Happened("the engine lists no card named "), Model(TermText.Sanitize(wanted)));
         Row(listed.Count == 0
             ? [Happened("it lists no card")]
             : [Happened("it lists "), Machinery(string.Join(", ", listed.Select(TermText.Sanitize)))]);
+        if (profile is not null) Row(Happened("the name is \"device\" in "), Machinery(TermText.Sanitize(profile)));
     }
 
     //nothing was checked and nothing stopped, so one row says so and names the card the profile means

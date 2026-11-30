@@ -81,7 +81,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         public void Status(string model, int port, int pid, bool healthy) => inner.Status(model, port, pid, healthy);
         public void PumpFault(Gatto.Roles.Serve.ServeLogFault fault) => inner.PumpFault(fault);
         public void WrongDevice(string model, int pid, string wanted, string got, string index) => inner.WrongDevice(model, pid, wanted, got, index);
-        public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed) => inner.CardNotListed(model, wanted, listed);
+        public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed, string? profile) => inner.CardNotListed(model, wanted, listed, profile);
         public void DeviceUnread(string model, string wanted, bool foreground) => inner.DeviceUnread(model, wanted, foreground);
     }
 

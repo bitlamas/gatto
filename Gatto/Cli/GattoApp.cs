@@ -258,7 +258,7 @@ public static class GattoApp
         {
             Console.Error.WriteLine(
                 Environment.GetEnvironmentVariable("GATTO_DEBUG") == "1" ? ex.ToString() : ex.Message);
-            return 1;
+            return ex is GattoConfigException ? 2 : 1;   //a config error nothing nearer caught still leaves as one
         }
     }
 

@@ -336,6 +336,7 @@ public class DoctorTests : IDisposable
         Assert.Contains("'test-model'", line);
         Assert.Contains("model file not found", line);
         Assert.Contains("fix the listed model(s)", line);
+        Assert.Contains($"or their files under {Path.Combine(_home, "models")}, or gatto.json's local.base_url", line);
     }
 
     [Fact]

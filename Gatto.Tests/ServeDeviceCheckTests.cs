@@ -160,7 +160,7 @@ public class ServeDeviceCheckTests : IDisposable
         string[] listed = ["Invented Card B", "Invented Card C"];
 
         var exit = await Manager(new FakeProc { HasExited = foreground }, Healthy(), argv: argv, cardsOf: _ => listed)
-            .StartAsync(Naming("Invented Card A", "-dev", "Vulkan0"), heard, CancellationToken.None, foreground: foreground);
+            .StartAsync(Naming("Invented Card A", "-dev", "Vulkan0") with { ProfilePath = "where the profile is" }, heard, CancellationToken.None, foreground: foreground);
 
         Assert.Equal(1, exit);
         Assert.Empty(argv);
@@ -168,6 +168,7 @@ public class ServeDeviceCheckTests : IDisposable
         Assert.Equal(["CardNotListed"], heard.Names);
         Assert.Equal("Invented Card A", heard.Facts("CardNotListed")[1]);
         Assert.Equal(listed, heard.Facts("CardNotListed")[2]);
+        Assert.Equal("where the profile is", heard.Facts("CardNotListed")[3]);
     }
 
     //a listing that gave no answer is not the same fact, and a start goes on as it always did

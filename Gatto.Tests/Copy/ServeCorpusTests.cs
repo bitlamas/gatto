@@ -346,7 +346,7 @@ public class ServeCorpusTests : IDisposable
     [InlineData(CorpusMode.Dark)]
     [InlineData(CorpusMode.Plain)]
     public void START_WHOSE_CARD_THE_ENGINE_DOES_NOT_LIST(CorpusMode mode) =>
-        Check("serve-start-card-not-listed", mode, w => w.CardNotListed(CorpusFacts.ModelId, "Invented Card A", ["Invented Card B", "Invented Card C"]));
+        Check("serve-start-card-not-listed", mode, w => w.CardNotListed(CorpusFacts.ModelId, "Invented Card A", ["Invented Card B", "Invented Card C"], $@"C:\home\.gatto\models\{CorpusFacts.ModelId}\profile.json"));
 
     //the row is driven on the listener, since the manager reaches it only with a real listener on the port
     [Theory]

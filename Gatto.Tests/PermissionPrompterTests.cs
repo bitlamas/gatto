@@ -550,7 +550,7 @@ public class RichPermissionPrompterTests
         prompter.AskWithReason(ShellRequest with { GrantOffer = null, Guard = HomeGuard.Command });
 
         var rows = Plain(live);
-        var question = Array.IndexOf(rows, "  All commands executed inside gatto's home require approval. Do you want to proceed?");
+        var question = Array.IndexOf(rows, "  This command names gatto's home and requires approval. Do you want to proceed?");
         Assert.True(question >= 0, string.Join("\n", rows));
         Assert.Contains(Ansi.Fg(Theme.Warn, true) + PromptTitles.HomeCommands, live![question], StringComparison.Ordinal);
         Assert.Equal(new[] { "  shell command", "", "  git status --short", "" }, rows[..question]);
@@ -569,7 +569,7 @@ public class RichPermissionPrompterTests
         prompter.AskWithReason(WriteRequest with { GrantOffer = null, Guard = HomeGuard.Write });
 
         var rows = Plain(live);
-        var question = Array.IndexOf(rows, "  All writes inside gatto's home require approval. Do you want to write new file a.txt?");
+        var question = Array.IndexOf(rows, "  This write goes into gatto's home and requires approval. Do you want to write new file a.txt?");
         Assert.True(question >= 3, string.Join("\n", rows));
         Assert.Matches("^-+$", rows[question - 1]);
         Assert.Equal("2  two", rows[question - 2].Trim());

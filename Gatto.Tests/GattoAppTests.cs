@@ -66,6 +66,21 @@ public class GattoAppTests : IDisposable
     }
 
     [Fact]
+    public async Task A_PROJECT_FILE_THAT_FAILS_AT_LAUNCH_EXITS_AS_A_CONFIG_ERROR()
+    {
+        UseHome();
+        WriteConfig("""{ "endpoints": { "local": { "base_url": "http://127.0.0.1:1235" } }, "default_endpoint": "local" }""");
+        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"default_model":"x"}""");
+        var stderr = new StringWriter();
+        Console.SetError(stderr);
+
+        var exit = await GattoApp.RunAsync(new[] { "-p", "hi" });
+
+        Assert.Equal(2, exit);
+        Assert.StartsWith($"unknown key in {Path.Combine(_cwd, ".gatto.json")}: default_model", stderr.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Backstop_WithoutGattoDebug_PrintsMessageOnly()
     {
         var output = await CaptureBackstopStderr();

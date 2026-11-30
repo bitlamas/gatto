@@ -353,7 +353,7 @@ public sealed class Doctor(
             ? new CheckResult(true,
                 $"models: {modelIds.Count} model(s) under {modelsDir}, weights root {weightsRoot}, all consistent")
             : new CheckResult(false,
-                $"models: {string.Join("; ", problems)} " + g.Dot + " fix the listed model(s) or their files under {modelsDir}, or gatto.json's local.base_url");
+                $"models: {string.Join("; ", problems)} " + g.Dot + $" fix the listed model(s) or their files under {modelsDir}, or gatto.json's local.base_url");
     }
 
     //4. roles parse and validate

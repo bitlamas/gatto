@@ -64,8 +64,8 @@ public interface IServeListener
     //the engine's log named a card other than the profile's, and the server was stopped before its weights loaded
     void WrongDevice(string model, int pid, string wanted, string got, string index);
 
-    //the engine's listing answered and holds no card of the profile's name, so nothing was started. the names it does list go with it
-    void CardNotListed(string model, string wanted, IReadOnlyList<string> listed);
+    //the engine's listing answered and holds no card of the profile's name, so nothing was started. the names it does list and the profile's file go with it
+    void CardNotListed(string model, string wanted, IReadOnlyList<string> listed, string? profile);
 
     //the profile names a card and no engine line said which was taken, so nothing was checked and nothing stopped
     void DeviceUnread(string model, string wanted, bool foreground);
@@ -101,6 +101,6 @@ public sealed class NullServeListener : IServeListener
     public void Status(string model, int port, int pid, bool healthy) { }
     public void PumpFault(ServeLogFault fault) { }
     public void WrongDevice(string model, int pid, string wanted, string got, string index) { }
-    public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed) { }
+    public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed, string? profile) { }
     public void DeviceUnread(string model, string wanted, bool foreground) { }
 }

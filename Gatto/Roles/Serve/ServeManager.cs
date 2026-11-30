@@ -175,7 +175,7 @@ public sealed class ServeManager
         if (notListed is not null)
         {
             //a card that is gone or renamed is never swapped for the one that took its index, in the foreground as in the background
-            listener.CardNotListed(model.Id, model.Profile.Device!, notListed);
+            listener.CardNotListed(model.Id, model.Profile.Device!, notListed, model.ProfilePath);
             return 1;
         }
         foreach (var arg in argv)

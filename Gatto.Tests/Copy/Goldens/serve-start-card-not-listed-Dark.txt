@@ -1,2 +1,3 @@
 ESC[38;2;232;232;232mnot started ESC[0mESC[38;2;220;154;91mqwen3.6-35b-a3bESC[0mESC[38;2;153;153;153m · ESC[0mESC[38;2;232;232;232mthe engine lists no card named ESC[0mESC[38;2;220;154;91mInvented Card AESC[0m
 ESC[38;2;232;232;232mit lists ESC[0mESC[38;2;153;153;153mInvented Card B, Invented Card CESC[0m
+ESC[38;2;232;232;232mthe name is "device" in ESC[0mESC[38;2;153;153;153mC:\home\.gatto\models\qwen3.6-35b-a3b\profile.jsonESC[0m

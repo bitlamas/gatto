@@ -80,6 +80,9 @@ public sealed record Model(string Id, ModelProfile Profile, string? SystemAppend
     //gatto's own path to the weights, the one name for it, so it can't be confused with the loaded path the server reports
     public string ActivePath => Profile.ActivePath;
 
+    //the file this model was read from, null for one built in memory, so a row can say where a setting lives
+    public string? ProfilePath { get; init; }
+
     private static readonly string[] ProfileKeys =
     {
         //model_path is retired with no shim, so an old profile that still has it is refused by the unknown-key path
@@ -127,7 +130,7 @@ public sealed record Model(string Id, ModelProfile Profile, string? SystemAppend
         }
 
         //scorecard.json is deliberately not read here, its presence means nothing to the loader
-        return new Model(id, profile, systemAppend, repair);
+        return new Model(id, profile, systemAppend, repair) { ProfilePath = profilePath };
     }
 
     private static ModelProfile LoadProfile(string path, string id)

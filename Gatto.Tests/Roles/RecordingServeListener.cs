@@ -50,7 +50,7 @@ internal sealed class RecordingServeListener : IServeListener
     public void WrongDevice(string model, int pid, string wanted, string got, string index) =>
         Add(nameof(WrongDevice), model, pid, wanted, got, index);
 
-    public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed) => Add(nameof(CardNotListed), model, wanted, listed);
+    public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed, string? profile) => Add(nameof(CardNotListed), model, wanted, listed, profile!);
 
     public void DeviceUnread(string model, string wanted, bool foreground) => Add(nameof(DeviceUnread), model, wanted, foreground);
 }

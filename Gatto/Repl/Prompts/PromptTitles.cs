@@ -26,8 +26,8 @@ internal static class PromptTitles
         new(@" \(\+?\d+ (?:lines?|bytes?)\)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     //what a prompt a guard asked says ahead of its question, and the plain prompter prints the same words
-    internal const string HomeCommands = "All commands executed inside gatto's home require approval.";
-    internal const string HomeWrites = "All writes inside gatto's home require approval.";
+    internal const string HomeCommands = "This command names gatto's home and requires approval.";
+    internal const string HomeWrites = "This write goes into gatto's home and requires approval.";
     internal const string SkillWrites = "All writes inside another program's skills folder require approval.";
 
     internal static string? HomeSentence(HomeGuard? guard) => guard switch

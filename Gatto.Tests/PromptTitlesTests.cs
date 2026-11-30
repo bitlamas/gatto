@@ -206,7 +206,7 @@ public class PromptTitlesTests
         var request = new PermissionRequest("shell", @"Get-Content C:\home\.gatto\gatto.json", null, Guard: HomeGuard.Command);
         var (_, question, detail) = PromptTitles.For(request, null, Cwd);
 
-        Assert.Equal("All commands executed inside gatto's home require approval. Do you want to proceed?", question.Text + question.Code + question.After);
+        Assert.Equal("This command names gatto's home and requires approval. Do you want to proceed?", question.Text + question.Code + question.After);
         Assert.True(question.Warn);
         Assert.Equal(new[] { @"Get-Content C:\home\.gatto\gatto.json" }, detail.Select(d => d.Text));
     }
@@ -218,7 +218,7 @@ public class PromptTitlesTests
             PreviewLines: new[] { "one", "two" }, PreviewTotalLines: 2, Guard: HomeGuard.Write);
         var (_, question, detail) = For(request);
 
-        Assert.Equal("All writes inside gatto's home require approval. Do you want to write new file notes.txt?", question);
+        Assert.Equal("This write goes into gatto's home and requires approval. Do you want to write new file notes.txt?", question);
         Assert.True(PromptTitles.For(request, null, Cwd).Question.Warn);
         Assert.Equal(new[] { "1  one", "2  two" }, detail);
     }
