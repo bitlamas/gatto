@@ -146,6 +146,40 @@ public class ResponsesWireTests
         Assert.Equal("length", (await Run(ResponsesStreams.Incomplete())).OfType<StreamEvent.Finished>().Single().FinishReason);
 
     [Fact]
+    public async Task Incomplete_mid_call_hands_on_no_call()
+    {
+        var events = await Run(ResponsesStreams.IncompleteMidCall());
+        Assert.DoesNotContain(events, e => e is StreamEvent.ToolCallReady);
+        var f = events.OfType<StreamEvent.Finished>().Single();
+        Assert.Equal("length", f.FinishReason);
+        Assert.DoesNotContain(Items(f), i => i.GetProperty("type").GetString() == "function_call");
+    }
+
+    [Fact]
+    public async Task A_call_closed_incomplete_is_not_handed_on()
+    {
+        var events = await Run(ResponsesStreams.IncompleteCallClosed());
+        Assert.DoesNotContain(events, e => e is StreamEvent.ToolCallReady);
+        var f = events.OfType<StreamEvent.Finished>().Single();
+        Assert.Equal("length", f.FinishReason);
+        Assert.Null(f.Items);
+    }
+
+    [Fact]
+    public async Task An_empty_message_sets_nothing_apart() =>
+        Assert.Equal("pong", Text(await Run(ResponsesStreams.EmptyMessageThenMessage())));
+
+    [Fact]
+    public async Task Failed_without_an_error_event_throws_its_sentence()
+    {
+        var nested = await Assert.ThrowsAsync<GattoHttpStatusException>(() =>
+            Run(ResponsesStreams.FailedAlone("{\"message\":\"the provider is busy\",\"code\":\"server_is_overloaded\"}")));
+        Assert.Equal("endpoint t: the provider is busy", nested.Message);
+        var flat = await Assert.ThrowsAsync<GattoHttpStatusException>(() => Run(ResponsesStreams.FailedAlone("\"quota spent\"")));
+        Assert.Equal("endpoint t: quota spent", flat.Message);
+    }
+
+    [Fact]
     public async Task Cut_stream_is_truncated_without_calls_or_items()
     {
         var events = await Run(ResponsesStreams.Cut());

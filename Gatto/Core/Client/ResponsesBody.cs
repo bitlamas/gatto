@@ -14,7 +14,6 @@ internal static class ResponsesBody
         SpecialTokenEscape? escape, string? cacheKey)
     {
         var messages = request.Messages;
-        var outputs = Outputs(messages);
         var consumed = new HashSet<int>();
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
@@ -41,7 +40,7 @@ internal static class ResponsesBody
                         WriteUser(w, m, images, onImageUnavailable, escape);
                         break;
                     case "assistant":
-                        WriteAssistant(w, m, i, outputs, consumed, messages, escape);
+                        WriteAssistant(w, m, i, consumed, messages, escape);
                         break;
                     case "tool":
                         if (!consumed.Contains(i)) WriteOutput(w, m, escape);
@@ -74,15 +73,6 @@ internal static class ResponsesBody
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(ms.ToArray());
-    }
-
-    //each tool result by the call it answers, the first one only, so a call is followed by its own output
-    private static Dictionary<string, int> Outputs(IReadOnlyList<ChatMessage> messages)
-    {
-        var byCall = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < messages.Count; i++)
-            if (messages[i].Role == "tool" && messages[i].ToolCallId is { } id) byCall.TryAdd(id, i);
-        return byCall;
     }
 
     private static void WriteMessage(Utf8JsonWriter w, string role, string text, SpecialTokenEscape? escape)
@@ -134,7 +124,7 @@ internal static class ResponsesBody
     }
 
     //the stored items in order with gatto's text and calls filled in, or the text then the calls when the round kept none
-    private static void WriteAssistant(Utf8JsonWriter w, ChatMessage m, int at, Dictionary<string, int> outputs, HashSet<int> consumed,
+    private static void WriteAssistant(Utf8JsonWriter w, ChatMessage m, int at, HashSet<int> consumed,
         IReadOnlyList<ChatMessage> messages, SpecialTokenEscape? escape)
     {
         var text = m.Content is { Length: > 0 } c ? c : null;
@@ -163,7 +153,7 @@ internal static class ResponsesBody
                             if (!hasMessageStub && textPending) { WriteReply(w, text!, null, escape); textPending = false; }
                             if (item.TryGetProperty("call_id", out var id) && id.ValueKind == JsonValueKind.String
                                 && calls.FirstOrDefault(tc => tc.Id == id.GetString()) is { } call && sent.Add(call.Id))
-                                WriteCall(w, call, at, outputs, consumed, messages, escape);
+                                WriteCall(w, call, at, consumed, messages, escape);
                             break;
                     }
                 }
@@ -171,7 +161,7 @@ internal static class ResponsesBody
         }
         if (textPending) WriteReply(w, text!, null, escape);
         foreach (var call in calls)
-            if (sent.Add(call.Id)) WriteCall(w, call, at, outputs, consumed, messages, escape);
+            if (sent.Add(call.Id)) WriteCall(w, call, at, consumed, messages, escape);
     }
 
     private static JsonDocument? Parse(string items)
@@ -205,7 +195,7 @@ internal static class ResponsesBody
     }
 
     //a call and then its own result when one was recorded after it, the order the provider answers
-    private static void WriteCall(Utf8JsonWriter w, ToolCall call, int at, Dictionary<string, int> outputs, HashSet<int> consumed,
+    private static void WriteCall(Utf8JsonWriter w, ToolCall call, int at, HashSet<int> consumed,
         IReadOnlyList<ChatMessage> messages, SpecialTokenEscape? escape)
     {
         w.WriteStartObject();
@@ -214,7 +204,13 @@ internal static class ResponsesBody
         w.WriteString("name", call.Name);
         w.WriteString("arguments", escape is null ? call.ArgumentsJson : escape.EscapeJson(call.ArgumentsJson));
         w.WriteEndObject();
-        if (outputs.TryGetValue(call.Id, out var index) && index > at && consumed.Add(index)) WriteOutput(w, messages[index], escape);
+        //its own result is in the run of tool records right after its round, so an id a later round reuses never takes this one's
+        for (var j = at + 1; j < messages.Count && messages[j].Role == "tool"; j++)
+            if (messages[j].ToolCallId == call.Id && consumed.Add(j))
+            {
+                WriteOutput(w, messages[j], escape);
+                break;
+            }
     }
 
     private static void WriteOutput(Utf8JsonWriter w, ChatMessage m, SpecialTokenEscape? escape)

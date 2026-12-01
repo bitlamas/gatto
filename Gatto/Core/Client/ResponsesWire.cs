@@ -19,7 +19,9 @@ internal sealed class ResponsesWire : IWire
     {
         private readonly SortedDictionary<int, (string Id, string Name, StringBuilder Args)> calls = new();
         private readonly SortedDictionary<int, string> items = new();
+        private readonly HashSet<int> finished = new();
         private int messages;
+        private bool texted;
         private int summaryParts;
 
         public bool Ended { get; private set; }
@@ -31,8 +33,9 @@ internal sealed class ResponsesWire : IWire
         public JsonElement? UsageRaw { get; private set; }
         public string? Timings => null;
 
+        //only the calls the provider closed, so a stream that ends mid-call hands none of it on
         public IReadOnlyList<ToolCall> Calls =>
-            [.. calls.Values.Select(c => new ToolCall(c.Id, c.Name, escape is null ? c.Args.ToString() : escape.MendJson(c.Args.ToString())))];
+            [.. calls.Where(p => finished.Contains(p.Key)).Select(p => p.Value).Select(c => new ToolCall(c.Id, c.Name, escape is null ? c.Args.ToString() : escape.MendJson(c.Args.ToString())))];
 
         public string? Items => items.Count == 0 ? null : "[" + string.Join(",", items.Values) + "]";
 
@@ -51,7 +54,11 @@ internal sealed class ResponsesWire : IWire
                             ModelSeen = Text(created, "model");
                         break;
                     case "response.output_text.delta":
-                        if (Text(root, "delta") is { Length: > 0 } text) events.Add(new StreamEvent.TextDelta(text));
+                        if (Text(root, "delta") is { Length: > 0 } text)
+                        {
+                            events.Add(new StreamEvent.TextDelta(text));
+                            texted = true;
+                        }
                         break;
                     case "response.reasoning_summary_part.added":
                         //two summaries, in one item or in two, would otherwise run together
@@ -85,9 +92,10 @@ internal sealed class ResponsesWire : IWire
                         break;
                     case "response.failed":
                         Failed = true;
+                        //the error object when there is one, else the response, whose error as plain text the sentence reader also takes
                         FailedPayload = root.TryGetProperty("response", out var failed) && failed.ValueKind == JsonValueKind.Object
-                            && failed.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object
-                            ? error.GetRawText() : root.GetRawText();
+                            ? failed.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object ? error.GetRawText() : failed.GetRawText()
+                            : root.GetRawText();
                         break;
                 }
             }
@@ -111,7 +119,7 @@ internal sealed class ResponsesWire : IWire
                     events.Add(new StreamEvent.ToolCallDelta(name.Length > 0 ? name : null, null, at));
                     break;
                 case "message":
-                    if (messages++ > 0) events.Add(new StreamEvent.TextDelta("\n\n"));
+                    if (messages++ > 0 && texted) events.Add(new StreamEvent.TextDelta("\n\n"));
                     break;
             }
         }
@@ -124,6 +132,12 @@ internal sealed class ResponsesWire : IWire
             switch (Text(item, "type"))
             {
                 case "function_call":
+                    //a call the provider closed unfinished is never handed on, and nothing of it is kept
+                    if (Text(item, "status") == "incomplete")
+                    {
+                        calls.Remove(at);
+                        break;
+                    }
                     var callId = Text(item, "call_id");
                     if (calls.TryGetValue(at, out var open))
                     {
@@ -132,6 +146,7 @@ internal sealed class ResponsesWire : IWire
                     }
                     else calls[at] = (callId ?? "", Text(item, "name") ?? "", new StringBuilder(Text(item, "arguments") ?? ""));
                     items[at] = "{\"type\":\"function_call\",\"call_id\":" + JsonSerializer.Serialize(calls[at].Id) + "}";
+                    finished.Add(at);
                     break;
                 case "message":
                     items[at] = Text(item, "phase") is { } phase
@@ -160,7 +175,7 @@ internal sealed class ResponsesWire : IWire
                             && d.TryGetProperty("cached_tokens", out var cached) && cached.ValueKind == JsonValueKind.Number ? cached.GetInt32() : null);
                 }
             }
-            FinishReason = incomplete ? "length" : calls.Count > 0 ? "tool_calls" : "stop";
+            FinishReason = incomplete ? "length" : finished.Count > 0 ? "tool_calls" : "stop";
         }
 
         //each property as the provider wrote it, so the stored item is the provider's own bytes less its status

@@ -167,6 +167,33 @@ public class ResponsesBodyTests : IDisposable
     }
 
     [Fact]
+    public void A_reused_call_id_takes_its_own_rounds_output()
+    {
+        var input = Input(Body(Req(
+            new ChatMessage("user", "go"),
+            new ChatMessage("assistant", null, new[] { C1 }),
+            new ChatMessage("tool", "r1", ToolCallId: "c1"),
+            new ChatMessage("assistant", null, new[] { C1, C2 }),
+            new ChatMessage("tool", "r2a", ToolCallId: "c1"),
+            new ChatMessage("tool", "r2b", ToolCallId: "c2"))));
+        Assert.Equal(new[] { "message", "function_call", "function_call_output", "function_call", "function_call_output", "function_call", "function_call_output" },
+            input.Select(TypeOf));
+        Assert.Equal(new[] { "r1", "r2a", "r2b" }, input.Where(e => TypeOf(e) == "function_call_output").Select(e => e.GetProperty("output").GetString()));
+    }
+
+    [Fact]
+    public void An_unanswered_call_never_takes_a_later_rounds_output()
+    {
+        var input = Input(Body(Req(
+            new ChatMessage("user", "go"),
+            new ChatMessage("assistant", null, new[] { C1 }),
+            new ChatMessage("user", "again"),
+            new ChatMessage("assistant", null, new[] { C1 }),
+            new ChatMessage("tool", "late", ToolCallId: "c1"))));
+        Assert.Equal(new[] { "message", "function_call", "message", "function_call", "function_call_output" }, input.Select(TypeOf));
+    }
+
+    [Fact]
     public void Call_without_tool_record_has_no_output()
     {
         var input = Input(Body(Req(new ChatMessage("assistant", null, new[] { C1 }))));

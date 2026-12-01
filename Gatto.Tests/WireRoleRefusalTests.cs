@@ -83,4 +83,22 @@ public class WireRoleRefusalTests : IDisposable
             .Single(m => m.GetProperty("role").GetString() == "tool");
         Assert.Contains("role 'other' wants endpoint 'b', this session is on 'a'", tool.GetProperty("content").GetString());
     }
+
+    [Fact]
+    public async Task Launch_on_the_responses_wire_sends_the_session_id_as_cache_key()
+    {
+        await using var server = new FakeOpenAiServer();
+        TwoWires(server);
+        server.Enqueue(ResponsesStreams.Pong());
+
+        Assert.Equal(0, await GattoApp.RunAsync(new[] { "-p", "hi", "-e", "b", "--yes" }));
+
+        var transcript = Directory.EnumerateFiles(_home, "*.jsonl", SearchOption.AllDirectories)
+            .Single(f => !f.EndsWith(".ledger.jsonl", StringComparison.Ordinal) && File.ReadAllText(f).Contains("\"session_id\""));
+        var system = File.ReadLines(transcript).Select(l => JsonDocument.Parse(l).RootElement)
+            .First(r => r.TryGetProperty("role", out var role) && role.GetString() == "system");
+        var id = system.GetProperty("session_id").GetString();
+        Assert.False(string.IsNullOrEmpty(id));
+        Assert.Equal(id, server.LastRequestBody!.Value.GetProperty("prompt_cache_key").GetString());
+    }
 }

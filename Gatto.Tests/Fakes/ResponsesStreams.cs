@@ -114,6 +114,29 @@ internal static class ResponsesStreams
     public static FakeResponse Incomplete() =>
         Frames(Head(), Message(0, "msg-1", "final_answer", "half"), Tail("", "response.incomplete", "incomplete", ",\"incomplete_details\":{\"reason\":\"max_output_tokens\"}"));
 
+    //a call opened and given half its arguments when the provider's output budget ran out
+    public static FakeResponse IncompleteMidCall() =>
+        Frames(Head(), Message(0, "msg-1", "commentary", "writing"),
+            Ev("response.output_item.added", "\"output_index\":1,\"item\":" + CallItem("fc-1", "call-1", "write_file", "", false)),
+            Ev("response.function_call_arguments.delta", "\"item_id\":\"fc-1\",\"output_index\":1,\"delta\":" + Q("{\"path\":\"a.txt\",\"content\":\"half") + ",\"obfuscation\":\"q7\""),
+            Tail("", "response.incomplete", "incomplete", ",\"incomplete_details\":{\"reason\":\"max_output_tokens\"}"));
+
+    //the same call closed by the provider with its status incomplete
+    public static FakeResponse IncompleteCallClosed() =>
+        Frames(Head(),
+            Ev("response.output_item.added", "\"output_index\":0,\"item\":" + CallItem("fc-1", "call-1", "write_file", "", false)),
+            Ev("response.function_call_arguments.delta", "\"item_id\":\"fc-1\",\"output_index\":0,\"delta\":" + Q("{\"path\":\"a.txt\"") + ",\"obfuscation\":\"q7\""),
+            Ev("response.output_item.done", "\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-1\",\"call_id\":\"call-1\",\"name\":\"write_file\",\"arguments\":"
+                + Q("{\"path\":\"a.txt\"") + ",\"status\":\"incomplete\"}"),
+            Tail("", "response.incomplete", "incomplete", ",\"incomplete_details\":{\"reason\":\"max_output_tokens\"}"));
+
+    public static FakeResponse EmptyMessageThenMessage() =>
+        Frames(Head(), Message(0, "msg-0", "commentary"), Message(1, "msg-1", "final_answer", "pong"), Tail(""));
+
+    //a failure event with no error event before it, its error as the provider wrote it
+    public static FakeResponse FailedAlone(string error) =>
+        Frames(Head(), Ev("response.failed", "\"response\":{\"id\":\"resp-1\",\"status\":\"failed\",\"output\":[],\"error\":" + error + "}"));
+
     public static FakeResponse UnknownEvent() =>
         Frames(Head(), Ev("response.something_new", "\"value\":1"), Message(0, "msg-1", "final_answer", "pong"), Tail(""));
 
