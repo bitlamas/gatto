@@ -63,12 +63,10 @@ public class RichReplHarnessSmokeTests
 
         await h.RunAsync();
 
-        //assert the position of the rows, a row that is not replayed still flushes later below its slot
+        //the rotation repaints the banner and says nothing of its own
         var screen = h.ScreenText();
-        var iBanner = screen.IndexOf("/quit exits", StringComparison.Ordinal);
-        var iNew = screen.IndexOf("new conversation", StringComparison.Ordinal);
-        Assert.True(iBanner >= 0, $"the banner never reached the frame:\n{screen}");
-        Assert.True(iNew > iBanner, $"the rotation's line must follow the banner:\n{screen}");
+        Assert.True(screen.IndexOf("gatto · ", StringComparison.Ordinal) >= 0, $"the banner never reached the frame:\n{screen}");
+        Assert.DoesNotContain("new conversation", screen, StringComparison.Ordinal);
     }
 
     //a turn the test holds and never releases still ends with the run, so a stalled script fails at its bound and never hangs the suite

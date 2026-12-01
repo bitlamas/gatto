@@ -16,6 +16,7 @@ public class ReplSessionRotationTests
     //literal stand-ins for the handler's outcome rows, since only the replay order is under test
     private const string CarriedOutcome = "carried outcome line";
     private const string CarriedFailure = "carried failure line";
+    private const string ConfirmationLine = "confirmation line";
 
     private static readonly Theme T = new(new TermCaps(true, true));
 
@@ -66,7 +67,7 @@ public class ReplSessionRotationTests
             model: m,
             renderer: r,
             lead: new CommandEchoItem(new[] { "banner" }, null) { Transient = true },
-            line: Gatto.Repl.Repl.NewConversationLine,
+            line: ConfirmationLine,
             carry: Array.Empty<string>());
 
         Assert.NotNull(adopted);
@@ -91,13 +92,13 @@ public class ReplSessionRotationTests
             model: m,
             renderer: r,
             lead: new CommandEchoItem(new[] { "banner" }, null) { Transient = true },
-            line: Gatto.Repl.Repl.NewConversationLine,
+            line: ConfirmationLine,
             carry: Array.Empty<string>());
 
         var items = m.Items.ToList();
         var banner = items.FindIndex(i => i is CommandEchoItem);
         var warning = items.FindIndex(i => i is SystemLineItem s && s.Text.Contains("memory index truncated"));
-        var confirmation = items.FindIndex(i => i is SystemLineItem s && s.Text == Gatto.Repl.Repl.NewConversationLine);
+        var confirmation = items.FindIndex(i => i is SystemLineItem s && s.Text == ConfirmationLine);
 
         Assert.True(banner >= 0 && warning > banner, $"banner {banner}, warning {warning}");
         //the recompose speaks first, so the warning sits above the confirmation line
@@ -119,11 +120,11 @@ public class ReplSessionRotationTests
             model: m,
             renderer: r,
             lead: new CommandEchoItem(new[] { "banner" }, null) { Transient = true },
-            line: Gatto.Repl.Repl.NewConversationLine,
+            line: ConfirmationLine,
             carry: Array.Empty<string>());
 
         Assert.DoesNotContain(m.Items, i => i is UserEchoItem);
-        Assert.Equal(new[] { Gatto.Repl.Repl.NewConversationLine }, SystemLines(m));   //a silent recompose adds no rows of its own
+        Assert.Equal(new[] { ConfirmationLine }, SystemLines(m));   //a silent recompose adds no rows of its own
     }
 
     [Fact]
@@ -140,11 +141,31 @@ public class ReplSessionRotationTests
             model: m,
             renderer: r,
             lead: new CommandEchoItem(new[] { "banner" }, null) { Transient = true },
-            line: Gatto.Repl.Repl.NewConversationLine,
+            line: ConfirmationLine,
             carry: Array.Empty<string>());
 
         Assert.DoesNotContain(m.Items, i => i is UserEchoItem);
-        Assert.Equal(new[] { Gatto.Repl.Repl.NewConversationLine }, SystemLines(m));
+        Assert.Equal(new[] { ConfirmationLine }, SystemLines(m));
+    }
+
+    //new passes no line, so the screen under the banner holds only what the rotation carried
+    [Fact]
+    public void RotateForNew_WithNoLine_AddsNoRowOfItsOwn()
+    {
+        var (r, m) = Rich();
+        m.Append(new UserEchoItem(new[] { "old turn" }));
+
+        Gatto.Repl.Repl.RotateForNew(
+            recomposeSystem: () => Composed.Text("fresh"),
+            held: null,
+            adopt: _ => { },
+            model: m,
+            renderer: r,
+            lead: new CommandEchoItem(new[] { "banner" }, null) { Transient = true },
+            line: null,
+            carry: new[] { CarriedOutcome });
+
+        Assert.Equal(new[] { CarriedOutcome }, SystemLines(m));
     }
 
     [Fact]
@@ -165,7 +186,7 @@ public class ReplSessionRotationTests
             model: m,
             renderer: r,
             lead: new CommandEchoItem(new[] { "banner" }, null) { Transient = true },
-            line: Gatto.Repl.Repl.NewConversationLine,
+            line: ConfirmationLine,
             carry: new[] { CarriedOutcome });
 
         Assert.Equal(
@@ -173,7 +194,7 @@ public class ReplSessionRotationTests
             {
                 CarriedOutcome,
                 "hook error (session_summary): access to the path 'log.md' is denied",
-                Gatto.Repl.Repl.NewConversationLine,
+                ConfirmationLine,
             },
             SystemLines(m));
     }
@@ -195,7 +216,7 @@ public class ReplSessionRotationTests
             model: m,
             renderer: r,
             lead: new CommandEchoItem(new[] { "banner" }, null) { Transient = true },
-            line: Gatto.Repl.Repl.NewConversationLine,
+            line: ConfirmationLine,
             carry: new[] { "memory not updated — would exceed 64 KB", CarriedFailure });
 
         Assert.DoesNotContain(m.Items, i => i is UserEchoItem);          //no echo item survives, so the reset ran
@@ -207,7 +228,7 @@ public class ReplSessionRotationTests
                 "memory not updated — would exceed 64 KB",
                 CarriedFailure,
                 "context files not re-read — unknown key \"com\"",
-                Gatto.Repl.Repl.NewConversationLine,
+                ConfirmationLine,
             },
             lines);
     }

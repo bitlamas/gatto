@@ -582,6 +582,7 @@ public sealed partial class Repl
         if (entry.End is { } end) return await DispatchBackgroundAsync(entry, end, s, queue, appCt);
         //a letter takes its own arm too, the user did not type it either
         if (entry.Kind == EntryKind.Watch) return await DispatchWatchAsync(entry, s, queue, appCt);
+        _helpHintLive = false;
         var input = entry.Text;
         //refuses an unknown command above the bracket, and clears the composer instead of handing the text back since a restore races the composer's own paint
         var submitted = input;   //what was typed, the bracket classifies this rather than the stripped text
@@ -828,7 +829,7 @@ public sealed partial class Repl
                     s.Refresh();                           //a fresh conversation, so the ctx estimate resets too
                 },
                 s.Painter.Model, s.Renderer, BannerItem(s.Theme, DisplayRole(), roleAvatar, modelName, versionLine, s.Glyphs),
-                NewConversationLine, carry);
+                null, carry);
             //said after the rotation, which would erase it, and never saved, since the tasks were this process's
             if (_endedAtNew > 0) s.Renderer.CommitSystem($"ended {Gatto.Core.Plural.Of(_endedAtNew, "background task")}", transient: true);
             _endedAtNew = 0;

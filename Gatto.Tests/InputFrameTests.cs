@@ -135,6 +135,16 @@ public class InputFrameTests
         Assert.EndsWith(tail, InputFrame.BuildTopRuleVisible(role, 60, T, wild: wild), StringComparison.Ordinal);
     }
 
+    //safe is said only when the home's gatto.json turned wild on and this session turned it off, and wild wins when both are set
+    [Fact]
+    public void SAFE_TAKES_WILDS_PLACE_IN_THE_GOOD_TINT()
+    {
+        Assert.EndsWith(" gatto · coder · safe ──", InputFrame.BuildTopRuleVisible("coder", 60, T, safe: true), StringComparison.Ordinal);
+        Assert.EndsWith(" gatto · wild ──", InputFrame.BuildTopRuleVisible(null, 60, T, wild: true, safe: true), StringComparison.Ordinal);
+        var told = new Theme(new TermCaps(true, true));
+        Assert.Contains(told.Paint("safe", Theme.Ok), InputFrame.BuildTopRule(null, 60, told, safe: true), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_NULL_ROLE_PAINTS_NO_ROLE_TINT()
     {

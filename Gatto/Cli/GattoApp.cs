@@ -1605,9 +1605,9 @@ public static class GattoApp
         : ProjectFileConfig.EffectiveSandbox(cwd, out var by) ? by
         : null;
 
-    //the launch line about wild mode: on and which source turned it on, or off because a project's .gatto.json forbids what the home says. null when wild is plainly off
+    //the launch line about wild mode: on from a project grant, or off because a project's .gatto.json forbids what the home says. null when wild is plainly off, and when gatto.json turned it on, since the user chose it for every launch
     internal static string? WildNotice(PermissionStore permissions, WildState wild, bool wildFromHome) =>
-        wild.On && !permissions.Wild && wildFromHome ? "wild mode: ON, gatto.json sets \"wild\": true"
+        wild.On && wildFromHome ? null
         : wild.On ? "wild mode: ON for this project, stored in your gatto home"
         : (permissions.Wild || wildFromHome) && wild.ForbiddenBy is { } by ? $"wild mode: off, {TermText.Sanitize(by)} sets \"wild\": false for this project"
         : null;

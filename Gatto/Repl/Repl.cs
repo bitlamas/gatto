@@ -282,6 +282,9 @@ public sealed partial class Repl(
     //when a transient paste hint stops showing, and null means the hint has no expiry
     private DateTime? _pasteHintUntil;
 
+    //true from launch until the user sends a line, a letter or a background end does not clear it
+    private bool _helpHintLive = true;
+
     //arms a one-shot repaint so a transient hint disappears on its own, the paste handler is wired before the loop's hint timer exists
     private Action<int>? _armHintExpiry;
 
@@ -578,28 +581,25 @@ public sealed partial class Repl(
             + (roleName is null ? "" : theme.Paint(roleName, theme.RoleTint(roleName)) + theme.Paint(sep, Theme.Dim))
             + Gatto.Core.Models.ServedModelName.Display(modelName)
             + theme.Paint(sep, Theme.Dim) + theme.Paint(ver, Theme.Dim));
-        //the up arrow is not in the glyph table yet, so it comes from g.UpKey. the hint names the key a keyboard has rather than a caret
-        rows.Add(theme.Paint($"/quit exits{sep}/new resets{sep}Ctrl+C twice exits{sep}{g.UpKey} history",
-            Theme.Dim));
         return new CommandEchoItem(rows, null) { Transient = true };
     }
 
-    //replay carry then the held warnings after the reset, before the confirmation line (the reset discards rows raised before it)
+    //replay carry then the held warnings after the reset, before the confirmation line when there is one (the reset discards rows raised before it)
     internal static void RotateDisplay(
-        TranscriptModel model, StreamRenderer renderer, TranscriptItem? lead, string line,
+        TranscriptModel model, StreamRenderer renderer, TranscriptItem? lead, string? line,
         Gatto.Core.WarningSink.HeldWarnings? held, IReadOnlyList<string> carry)
     {
         model.Reset();
         if (lead is not null) model.Append(lead);
         foreach (var row in carry) renderer.CommitSystem(row);
         held?.Release();
-        renderer.CommitSystem(line);
+        if (line is not null) renderer.CommitSystem(line);
     }
 
     //the recompose runs inside this call, so the caller opens the hold before it and keeps ownership, one opened here would be too late
     internal static void RotateForNew(
         Func<ComposedSystem> recomposeSystem, Gatto.Core.WarningSink.HeldWarnings? held, Action<Conversation> adopt,
-        TranscriptModel model, StreamRenderer renderer, TranscriptItem? lead, string line,
+        TranscriptModel model, StreamRenderer renderer, TranscriptItem? lead, string? line,
         IReadOnlyList<string> carry)
     {
         var composed = recomposeSystem();
@@ -635,6 +635,9 @@ public sealed partial class Repl(
     internal const string PasteHintLong = "Alt+V to paste the image on your clipboard";
     internal const string PasteHintShort = "Alt+V pastes the image";
 
+    //the launch hint, shown until the first line the user sends
+    internal const string HelpHint = "/help for all commands";
+
     //the focus key hint when an item is focused, otherwise the teaser while a reasoning block is collapsed and the teaser has not latched
     internal static StatusHint? ComputeFocusHint(bool focused, bool anyReasoningCollapsed, bool taught,
         Gatto.Terminal.GlyphSet? glyphs)
@@ -647,7 +650,7 @@ public sealed partial class Repl(
     //the hint list and the chosen place in the composed list, this list then what the frame appends. the chosen kind survives a refresh that lists it, and the teaser latches on the first focus of a block
     internal static (IReadOnlyList<StatusHint> Hints, int Index, bool Taught) PickHints(bool pasteImage, bool focused,
         bool anyReasoningCollapsed, bool taught, IReadOnlyList<HintKind> lastKinds, int wanted,
-        IReadOnlyList<HintKind> appended, Gatto.Terminal.GlyphSet? glyphs)
+        IReadOnlyList<HintKind> appended, Gatto.Terminal.GlyphSet? glyphs, bool help = false)
     {
         HintKind? chosen = wanted >= 0 && wanted < lastKinds.Count ? lastKinds[wanted] : null;
         //a focus shows the key the teaser taught, so the teaser has done its work and the triangle never takes it away
@@ -655,6 +658,7 @@ public sealed partial class Repl(
         var hints = new List<StatusHint>();
         if (pasteImage) hints.Add(new StatusHint(HintKind.Paste, [PasteHintLong, PasteHintShort]));
         if (ComputeFocusHint(focused, anyReasoningCollapsed, taught, glyphs) is { } focus) hints.Add(focus);
+        if (help) hints.Add(new StatusHint(HintKind.Help, [HelpHint]));
         List<HintKind> kinds = [.. hints.Select(h => h.Kind), .. appended];
         var index = chosen is { } c && kinds.IndexOf(c) is >= 0 and var i ? i : 0;
         return (hints, index, taught);

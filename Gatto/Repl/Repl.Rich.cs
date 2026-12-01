@@ -124,13 +124,13 @@ public sealed partial class Repl
             lock (gate) { lastKinds = painter.LastHintKinds; cellOn = BackgroundFactsNow(editor).CellOn; }
             var picked = PickHints(pasteImage, painter.Focus.Focused is not null,
                 painter.Model.Items.OfType<ReasoningItem>().Any(r => r.Collapsed), focusTaught,
-                lastKinds, status.HintIndex, cellOn ? [HintKind.Background] : [], _glyphs);
+                lastKinds, status.HintIndex, cellOn ? [HintKind.Background] : [], _glyphs, help: _helpHintLive);
             focusTaught = picked.Taught;
             var usage = readUsage?.Invoke();
             status = status with
             {
                 Model = ShownModel, Role = roleName, Branch = GitBranch.Read(cwd), SessionName = sessionName,
-                TokensUp = tokensUp, TokensDown = tokensDown, Wild = wild?.On == true, Thinking = thinkingName,
+                TokensUp = tokensUp, TokensDown = tokensDown, Wild = wild?.On == true && !wildFromHome, Safe = wildFromHome && wild?.On == false, Thinking = thinkingName,
                 ThinkingToggle = thinkingToggle, Hints = picked.Hints, HintIndex = picked.Index,
                 //an expired arm yields null at repaint so the chord hint vanishes on its own, the image paste hint wins, then the text paste's, then the chord's
                 ChordHint = LivePasteHint() ?? editor.PasteAgainHint ?? chords.Hint,

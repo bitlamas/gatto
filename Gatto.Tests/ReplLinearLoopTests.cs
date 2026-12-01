@@ -417,7 +417,6 @@ public class ReplLinearLoopTests
     {
         foreach (var line in new[]
                  {
-                     Gatto.Repl.Repl.NewConversationLine,
                      Gatto.Repl.Repl.WildUsage, Gatto.Repl.Commands.CommandText.RoleLine("coder"),
                      Gatto.Repl.Commands.CommandText.WildLine(true, glyphs: GlyphSet.Unicode), Gatto.Repl.Commands.CommandText.WildLine(false, glyphs: GlyphSet.Unicode),
                  })
@@ -425,7 +424,6 @@ public class ReplLinearLoopTests
             Assert.False(line.StartsWith('('), $"parenthesized system message: {line}");
         }
 
-        Assert.Equal("new conversation", Gatto.Repl.Repl.NewConversationLine);
         Assert.Equal("role: coder", Gatto.Repl.Commands.CommandText.RoleLine("coder"));
     }
 
@@ -434,11 +432,11 @@ public class ReplLinearLoopTests
     {
         var (surface, _, _, renderer, _) = Wire();
 
-        renderer.CommitSystem(Gatto.Repl.Repl.NewConversationLine);
+        renderer.CommitSystem(Gatto.Repl.Commands.CommandText.RoleLine("writer"));
         renderer.CommitSystem(Gatto.Repl.Commands.CommandText.RoleLine("coder"));
 
         var visible = Visible(surface.Text);
-        Assert.Contains("♯ new conversation", visible, StringComparison.Ordinal);
+        Assert.Contains("♯ role: writer", visible, StringComparison.Ordinal);
         Assert.Contains("♯ role: coder", visible, StringComparison.Ordinal);
     }
 

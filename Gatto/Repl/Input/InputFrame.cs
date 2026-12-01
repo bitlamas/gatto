@@ -17,10 +17,11 @@ public sealed record StatusInfo(
     bool Cloud = false,         //the endpoint is in the cloud, and the mark stands before the model
     Gatto.Core.Client.Allowance? Allowance = null,   //the provider's footer reading, never shed
     decimal? Cost = null,       //the session sum of what the provider reported as cost, null when it reported none
-    string? SessionName = null);   //the name /name gave the session, which takes the word gatto's place on the top rule
+    string? SessionName = null,    //the name /name gave the session, which takes the word gatto's place on the top rule
+    bool Safe = false);            //wild is off in a home whose gatto.json sets it on, the only case the top rule says safe
 
 //which hint a status slot holds, what a refresh matches on, since a hint's words can change while it stays the same hint
-public enum HintKind { Paste, Focus, Teaser, Background }
+public enum HintKind { Paste, Focus, Teaser, Help, Background }
 
 //one status hint and its forms, longest first, each naming the key and what it does
 public sealed record StatusHint(HintKind Kind, IReadOnlyList<string> Forms);
@@ -89,7 +90,7 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
 
         if (framed)
         {
-            var (topR, topV) = TopRuleCore(role, status.Wild, width, theme, status.ChordHint, _glyphs, status.SessionName);
+            var (topR, topV) = TopRuleCore(role, status.Wild, width, theme, status.ChordHint, _glyphs, status.SessionName, status.Safe);
             rendered.Add(topR);
             visibleRows.Add(topV);
             screenRows.Add(UnicodeWidth.Rows(topV, width));
@@ -244,13 +245,13 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
     }
 
     public static string BuildTopRule(string? role, int width, Theme theme, bool wild = false, string? hint = null,
-        GlyphSet? glyphs = null, string? name = null) =>
-        TopRuleCore(role, wild, width, theme, hint, glyphs, name).rendered;
+        GlyphSet? glyphs = null, string? name = null, bool safe = false) =>
+        TopRuleCore(role, wild, width, theme, hint, glyphs, name, safe).rendered;
 
     //the ANSI-free half of TopRuleCore, so a test can measure the top rule's width
     public static string BuildTopRuleVisible(string? role, int width, Theme theme, bool wild = false, string? hint = null,
-        GlyphSet? glyphs = null, string? name = null) =>
-        TopRuleCore(role, wild, width, theme, hint, glyphs, name).visible;
+        GlyphSet? glyphs = null, string? name = null, bool safe = false) =>
+        TopRuleCore(role, wild, width, theme, hint, glyphs, name, safe).visible;
 
     public static string BuildStatusLine(StatusInfo s, int width, Theme theme, GlyphSet? glyphs, BackgroundFacts facts = default) =>
         StatusCore(s, facts, width, theme, glyphs).Rendered;
@@ -270,14 +271,15 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
 
     //one place builds the top rule. the live hint borrows the label slot so the chrome block keeps its height, and a wide label truncates rather than wrapping
     private static (string rendered, string visible) TopRuleCore(string? role, bool wild, int width, Theme theme,
-        string? hint = null, GlyphSet? glyphs = null, string? name = null)
+        string? hint = null, GlyphSet? glyphs = null, string? name = null, bool safe = false)
     {
         var g = glyphs ?? GlyphSet.Unicode;
         var sep = SepOf(g);
         //a named session leads with the tab's glyph and the name, the glyph only where the glyph set draws beyond ASCII
         var mark = name is null || g == GlyphSet.Ascii ? "" : TerminalTitle.Glyph + " ";
         var lead = name ?? "gatto";
-        var labelVisible = hint ?? (mark + lead + (role is null ? "" : sep + role) + (wild ? sep + "wild" : ""));
+        var mode = wild ? "wild" : safe ? "safe" : null;
+        var labelVisible = hint ?? (mark + lead + (role is null ? "" : sep + role) + (mode is null ? "" : sep + mode));
         //the 4 cells of overhead: two spaces around the label and the 2-cell closing rule
         var dashes = width - UnicodeWidth.Of(labelVisible) - 4;
         if (dashes < 0) dashes = 0;
@@ -286,7 +288,7 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
             ? theme.Paint(hint, Theme.Accent)
             : mark + theme.Paint(lead, Theme.Accent, bold: true)
                 + (role is null ? "" : theme.Paint(sep, Theme.Dim) + theme.Paint(role, theme.RoleTint(role)))
-                + (wild ? theme.Paint(sep, Theme.Dim) + theme.Paint("wild", Theme.Err) : "");
+                + (mode is null ? "" : theme.Paint(sep, Theme.Dim) + theme.Paint(mode, wild ? Theme.Err : Theme.Ok));
         var rendered = theme.Paint(dashStr, Theme.Rule) + " " + labelRendered + " " + theme.Paint(RuleOf(g, 2), Theme.Rule);
         var visible = dashStr + " " + labelVisible + " " + RuleOf(g, 2);
         if (width > 0 && UnicodeWidth.Of(visible) > width)

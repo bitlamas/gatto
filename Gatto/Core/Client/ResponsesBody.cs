@@ -14,7 +14,6 @@ internal static class ResponsesBody
         SpecialTokenEscape? escape, string? cacheKey)
     {
         var messages = request.Messages;
-        var consumed = new HashSet<int>();
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
         {
@@ -40,10 +39,11 @@ internal static class ResponsesBody
                         WriteUser(w, m, images, onImageUnavailable, escape);
                         break;
                     case "assistant":
-                        WriteAssistant(w, m, i, consumed, messages, escape);
+                        WriteAssistant(w, m, escape);
                         break;
+                    //a round's results follow all of its calls, the order a model reads as calls made at once
                     case "tool":
-                        if (!consumed.Contains(i)) WriteOutput(w, m, escape);
+                        WriteOutput(w, m, escape);
                         break;
                 }
             }
@@ -124,8 +124,7 @@ internal static class ResponsesBody
     }
 
     //the stored items in order with gatto's text and calls filled in, or the text then the calls when the round kept none
-    private static void WriteAssistant(Utf8JsonWriter w, ChatMessage m, int at, HashSet<int> consumed,
-        IReadOnlyList<ChatMessage> messages, SpecialTokenEscape? escape)
+    private static void WriteAssistant(Utf8JsonWriter w, ChatMessage m, SpecialTokenEscape? escape)
     {
         var text = m.Content is { Length: > 0 } c ? c : null;
         var calls = m.ToolCalls ?? [];
@@ -153,7 +152,7 @@ internal static class ResponsesBody
                             if (!hasMessageStub && textPending) { WriteReply(w, text!, null, escape); textPending = false; }
                             if (item.TryGetProperty("call_id", out var id) && id.ValueKind == JsonValueKind.String
                                 && calls.FirstOrDefault(tc => tc.Id == id.GetString()) is { } call && sent.Add(call.Id))
-                                WriteCall(w, call, at, consumed, messages, escape);
+                                WriteCall(w, call, escape);
                             break;
                     }
                 }
@@ -161,7 +160,7 @@ internal static class ResponsesBody
         }
         if (textPending) WriteReply(w, text!, null, escape);
         foreach (var call in calls)
-            if (sent.Add(call.Id)) WriteCall(w, call, at, consumed, messages, escape);
+            if (sent.Add(call.Id)) WriteCall(w, call, escape);
     }
 
     private static JsonDocument? Parse(string items)
@@ -194,9 +193,7 @@ internal static class ResponsesBody
         w.WriteEndObject();
     }
 
-    //a call and then its own result when one was recorded after it, the order the provider answers
-    private static void WriteCall(Utf8JsonWriter w, ToolCall call, int at, HashSet<int> consumed,
-        IReadOnlyList<ChatMessage> messages, SpecialTokenEscape? escape)
+    private static void WriteCall(Utf8JsonWriter w, ToolCall call, SpecialTokenEscape? escape)
     {
         w.WriteStartObject();
         w.WriteString("type", "function_call");
@@ -204,13 +201,6 @@ internal static class ResponsesBody
         w.WriteString("name", call.Name);
         w.WriteString("arguments", escape is null ? call.ArgumentsJson : escape.EscapeJson(call.ArgumentsJson));
         w.WriteEndObject();
-        //its own result is in the run of tool records right after its round, so an id a later round reuses never takes this one's
-        for (var j = at + 1; j < messages.Count && messages[j].Role == "tool"; j++)
-            if (messages[j].ToolCallId == call.Id && consumed.Add(j))
-            {
-                WriteOutput(w, messages[j], escape);
-                break;
-            }
     }
 
     private static void WriteOutput(Utf8JsonWriter w, ChatMessage m, SpecialTokenEscape? escape)

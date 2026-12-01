@@ -151,7 +151,7 @@ public class ResponsesBodyTests : IDisposable
     }
 
     [Fact]
-    public void Each_output_follows_its_call()
+    public void A_rounds_outputs_follow_all_its_calls()
     {
         foreach (var items in new[] { null, "[{\"type\":\"function_call\",\"call_id\":\"c1\"},{\"type\":\"function_call\",\"call_id\":\"c2\"}]" })
         {
@@ -160,8 +160,8 @@ public class ResponsesBodyTests : IDisposable
                 new ChatMessage("assistant", null, new[] { C1, C2 }, OutputItems: items),
                 new ChatMessage("tool", "A", ToolCallId: "c1"),
                 new ChatMessage("tool", "B", ToolCallId: "c2"))));
-            Assert.Equal(new[] { "message", "function_call", "function_call_output", "function_call", "function_call_output" }, input.Select(TypeOf));
-            Assert.Equal("c1", input[2].GetProperty("call_id").GetString());
+            Assert.Equal(new[] { "message", "function_call", "function_call", "function_call_output", "function_call_output" }, input.Select(TypeOf));
+            Assert.Equal(new[] { "c1", "c2", "c1", "c2" }, input.Skip(1).Select(e => e.GetProperty("call_id").GetString()));
             Assert.Equal("B", input[4].GetProperty("output").GetString());
         }
     }
@@ -176,7 +176,7 @@ public class ResponsesBodyTests : IDisposable
             new ChatMessage("assistant", null, new[] { C1, C2 }),
             new ChatMessage("tool", "r2a", ToolCallId: "c1"),
             new ChatMessage("tool", "r2b", ToolCallId: "c2"))));
-        Assert.Equal(new[] { "message", "function_call", "function_call_output", "function_call", "function_call_output", "function_call", "function_call_output" },
+        Assert.Equal(new[] { "message", "function_call", "function_call_output", "function_call", "function_call", "function_call_output", "function_call_output" },
             input.Select(TypeOf));
         Assert.Equal(new[] { "r1", "r2a", "r2b" }, input.Where(e => TypeOf(e) == "function_call_output").Select(e => e.GetProperty("output").GetString()));
     }

@@ -67,10 +67,10 @@ public class FirstMessageTests
         h.Keys.Line("/new").Line("hi").Line("/quit");
         await h.RunAsync();
 
-        //the rotation clears the screen, so the block under the new-conversation line was painted after it
+        //the rotation clears the screen and says nothing, so the opening on screen was painted after it
         var screen = h.ScreenText();
-        var line = screen.IndexOf(Gatto.Repl.Repl.NewConversationLine, StringComparison.Ordinal);
-        Assert.True(line >= 0 && screen.IndexOf(Hello, line, StringComparison.Ordinal) > line, screen);
+        Assert.Contains(Hello, screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("new conversation", screen, StringComparison.Ordinal);
         var messages = h.Client.Requests[0].Messages;
         Assert.Equal("assistant", messages[1].Role);
         Assert.Equal(Hello, messages[1].Content);
@@ -111,7 +111,7 @@ public class FirstMessageTests
         h.Keys.Line("/new").Line("hi").Line("/quit");
         await h.RunAsync();
 
-        Assert.True(h.Saw(Gatto.Repl.Repl.NewConversationLine));
+        Assert.False(h.Saw("new conversation"), h.ScreenText());
         Assert.Equal(["system", "user"], h.Client.Requests[0].Messages.Take(2).Select(m => m.Role));
     }
 

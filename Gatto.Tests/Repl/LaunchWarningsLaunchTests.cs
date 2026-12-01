@@ -72,13 +72,14 @@ public class LaunchWarningsLaunchTests : IDisposable
     }
 
     [Fact]
-    public async Task A_HOME_WIDE_WILD_LAUNCHES_WILD_AND_NEVER_SAYS_THE_NEXT_LAUNCH_IS_WILD_AGAIN()
+    public async Task A_HOME_WIDE_WILD_LAUNCHES_QUIET_AND_NEVER_SAYS_THE_NEXT_LAUNCH_IS_WILD_AGAIN()
     {
         await using var server = new FakeOpenAiServer();
 
         var (stdout, _) = await LaunchPlain(server, "/wild never\n/quit\n", ",\"wild\":true");
 
-        Assert.Matches(@"(?m)^\S wild mode: ON, gatto.json sets ""wild"": true \S /safe to turn off\r?$", stdout);
+        //the user set it in gatto.json for every launch, so the launch says nothing of it
+        Assert.DoesNotContain("wild mode: ON", stdout, StringComparison.Ordinal);
         Assert.Contains("wild mode off for this session, gatto.json sets \"wild\": true, so it is on again next launch", stdout, StringComparison.Ordinal);
     }
 

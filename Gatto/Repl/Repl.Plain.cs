@@ -104,7 +104,6 @@ public sealed partial class Repl
                 loop.ResetAutoCompact();               //a fresh session may auto-compact again
                 newSession?.Invoke();                  //and a gate keeps nothing of the session that ended
                 _skillPathsSaid.Clear();               //a skill outside the home is named again
-                Console.WriteLine(NewConversationLine);
                 if (SeedFirstMessage(convo, firstMessage))
                     ReplayTranscript(convo.Messages, renderer, u => Console.WriteLine("\n> " + u), PlainBackgroundEcho, echoImages: m => Console.WriteLine(PlainRenderer.ImageLine(m, _glyphs)));
                 continue;

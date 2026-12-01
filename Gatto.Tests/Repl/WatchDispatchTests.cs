@@ -737,21 +737,23 @@ public sealed class WatchDispatchTests : IDisposable
     {
         var h = new RichReplHarness(_cwd, width: 400, inbox: true, firstMessage: "an opening line");
         var renewed = false;
+        var mark = 0;   //how much was written when /new went in, since new says nothing of its own
         await h.RunUntilAsync(() =>
         {
             if (!renewed && h.Saw("inbox open: "))
             {
                 renewed = true;
+                mark = h.Written().Length;
                 h.Keys.Line("/new");
             }
             var text = h.Written();
-            return renewed && Last(text, "new conversation") >= 0 && Last(text, "inbox open: ") > Last(text, "new conversation");
+            var opening = renewed ? text.IndexOf("an opening line", mark, StringComparison.Ordinal) : -1;
+            return opening >= 0 && Last(text, "inbox open: ") > opening;
         });
 
         var written = h.Written();
         Assert.True(written.IndexOf("an opening line", StringComparison.Ordinal) < written.IndexOf("inbox open: ", StringComparison.Ordinal), written);
-        Assert.True(Last(written, "new conversation") < Last(written, "an opening line"), written);
-        Assert.True(Last(written, "an opening line") < Last(written, "inbox open: "), written);
+        Assert.True(written.IndexOf("an opening line", mark, StringComparison.Ordinal) < Last(written, "inbox open: "), written);
     }
 
     [Fact]

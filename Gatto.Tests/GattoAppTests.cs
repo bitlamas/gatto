@@ -496,15 +496,14 @@ public class GattoAppTests : IDisposable
         return stdout.ToString();
     }
 
-    //the plain /new seeds, stamps and paints, so the opening is on screen below the line and every assistant record names the role
+    //the plain /new seeds, stamps and paints without a line of its own, so the opening is on screen again and every assistant record names the role
     [Fact]
     public async Task THE_PLAIN_LOOP_OPENS_AGAIN_AFTER_NEW_AND_AFTER_A_ROLE_SWITCH()
     {
         var output = await PlainLoopWithOpening("""{"model":"test-model","first_message":"Hello."}""", "/new\nhi\n/quit\n", withServer: true);
 
-        var line = output.IndexOf(Gatto.Repl.Repl.NewConversationLine, StringComparison.Ordinal);
-        Assert.True(line >= 0, output);
-        Assert.Contains("Hello.", output[line..], StringComparison.Ordinal);
+        Assert.True(output.Split("Hello.").Length - 1 >= 2, output);   //once at launch and once after the new conversation
+        Assert.DoesNotContain("new conversation", output, StringComparison.Ordinal);
 
         var assistants = Directory.GetFiles(Path.Combine(_home, "sessions"), "*.jsonl")
             .Where(f => !f.EndsWith(".ledger.jsonl", StringComparison.Ordinal))
@@ -562,9 +561,9 @@ public class GattoAppTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, true, true, false, "wild mode: ON, gatto.json sets \"wild\": true")]
+    [InlineData(false, true, true, false, null)]   //the user set it in gatto.json for every launch, so the launch says nothing
     [InlineData(true, false, true, false, "wild mode: ON for this project, stored in your gatto home")]
-    [InlineData(true, true, true, false, "wild mode: ON for this project, stored in your gatto home")]
+    [InlineData(true, true, true, false, null)]
     [InlineData(false, true, false, true, "wild mode: off, F sets \"wild\": false for this project")]
     [InlineData(false, false, false, false, null)]
     public void THE_WILD_NOTICE_NAMES_THE_SOURCE_THAT_TURNED_IT_ON(bool grant, bool fromHome, bool on, bool forbidden, string? expected)

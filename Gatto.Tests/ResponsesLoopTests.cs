@@ -92,7 +92,7 @@ public class ResponsesLoopTests
         Assert.Equal("echo: a", input[3].GetProperty("output").GetString());
     }
 
-    //the backend answered each output after its own call, and refused the calls then the outputs
+    //each output after its own call reads to a model as calls made one after another, so asked for two at once it called them again
     [Fact]
     public async Task Replay_after_two_calls()
     {
@@ -104,8 +104,8 @@ public class ResponsesLoopTests
         await loop.RunTurnAsync(convo, "go", obs, default);
 
         var input = SecondInput(s);
-        Assert.Equal(new[] { "message", "reasoning", "function_call", "function_call_output", "function_call", "function_call_output" }, input.Select(TypeOf));
-        Assert.Equal(new[] { "call-1", "call-1", "call-2", "call-2" }, input.Skip(2).Select(e => e.GetProperty("call_id").GetString()));
+        Assert.Equal(new[] { "message", "reasoning", "function_call", "function_call", "function_call_output", "function_call_output" }, input.Select(TypeOf));
+        Assert.Equal(new[] { "call-1", "call-2", "call-1", "call-2" }, input.Skip(2).Select(e => e.GetProperty("call_id").GetString()));
     }
 
     [Fact]

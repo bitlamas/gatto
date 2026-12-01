@@ -699,8 +699,6 @@ public sealed partial class Repl
         }
     }
 
-    internal const string NewConversationLine = "new conversation";
-
     internal const string RoleSwitchFailed = "role switch failed";
     internal const string EffortUnavailable = "effort switching is unavailable in this session";
 

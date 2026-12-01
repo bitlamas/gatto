@@ -25,7 +25,7 @@ public class RichReplMouseOptOutTests
         await h.RunAsync();
 
         //assert the frame content too, an exit code of 0 would also pass a run that idled to timeout
-        Assert.Contains("new conversation", h.ScreenText());
+        Assert.Contains("gatto · ", h.ScreenText());
 
         Assert.Equal(0, mode.Sets);
         Assert.Equal(0, mode.Gets);

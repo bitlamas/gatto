@@ -23,17 +23,17 @@ public class MemoryRichSurfaceTests
 
         var screen = h.ScreenText();
         Assert.Contains("7 facts not shown", screen);          //the payload survived intact.
-        //assert the order, an unreplayed hold still flushes when its using scope disposes and shows below the confirmation
+        //assert the order, the rotation resets the screen, so a warning replayed after it sits under the new banner
         var iWarn = screen.IndexOf("memory index over budget", StringComparison.Ordinal);
-        var iNew = screen.IndexOf("new conversation", StringComparison.Ordinal);
+        var iBanner = screen.IndexOf("gatto · ", StringComparison.Ordinal);
         Assert.True(iWarn >= 0, $"the warning never reached the frame:\n{screen}");
-        Assert.True(iNew > iWarn, $"the warning must precede the rotation's confirmation:\n{screen}");
+        Assert.True(iBanner >= 0 && iWarn > iBanner, $"the warning must sit under the rotation's banner:\n{screen}");
     }
 
     [Fact]
-    public async Task TheWarningLandsBesideTheConfirmation_NotInsteadOfIt()
+    public async Task TheWarningLandsUnderTheBanner_NotLost()
     {
-        //assert both rows and their order, the recompose warning precedes the rotation's own line
+        //assert the row and its order, the recompose warning is replayed under the banner the rotation paints
         var h = new RichReplHarness(Path.GetTempPath());
         var warned = false;
         h.Recompose = () =>
@@ -47,9 +47,9 @@ public class MemoryRichSurfaceTests
 
         var screen = h.ScreenText();
         var iWarn = screen.IndexOf("context files not re-read", StringComparison.Ordinal);
-        var iNew = screen.IndexOf("new conversation", StringComparison.Ordinal);
+        var iBanner = screen.IndexOf("gatto · ", StringComparison.Ordinal);
         Assert.True(iWarn >= 0, $"the degrade warning never reached the frame:\n{screen}");
-        Assert.True(iNew > iWarn, $"the confirmation should follow the warning:\n{screen}");
+        Assert.True(iBanner >= 0 && iWarn > iBanner, $"the warning should sit under the banner:\n{screen}");
     }
 
     //the harness Warnings list stays empty by design, the rich loop routes the sink to the renderer for the whole session

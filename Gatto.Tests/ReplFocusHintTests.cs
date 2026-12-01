@@ -34,6 +34,16 @@ public class ReplFocusHintTests
         Assert.Equal("Alt+V pastes the image", Gatto.Repl.Repl.PasteHintShort);
     }
 
+    //the launch hint names /help until the first line the user sends, after the paste and focus hints
+    [Fact]
+    public void The_help_hint_follows_paste_and_focus_while_it_is_live()
+    {
+        var picked = Gatto.Repl.Repl.PickHints(true, true, false, false, [], 0, [], U, help: true);
+        Assert.Equal([HintKind.Paste, HintKind.Focus, HintKind.Help], picked.Hints.Select(h => h.Kind));
+        Assert.Equal(["/help for all commands"], picked.Hints[^1].Forms);
+        Assert.DoesNotContain(Pick(paste: true).Hints, h => h.Kind == HintKind.Help);
+    }
+
     //the paste hint first, then the focus hint, with the teaser only while nothing is focused
     [Fact]
     public void The_list_is_in_the_ruled_order()
