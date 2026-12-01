@@ -100,9 +100,10 @@ public static class ContextBudget
         ChatMessage[]? working = null;
         for (var i = 0; i < messages.Count; i++)
         {
-            if (messages[i].ReasoningContent is not { Length: > 0 }) continue;
+            //a record can hold reasoning items with no summary text, so the items are visited on their own
+            if (messages[i].ReasoningContent is not { Length: > 0 } && messages[i].OutputItems is null) continue;
             working ??= messages.ToArray();
-            working[i] = working[i] with { ReasoningContent = null };
+            working[i] = working[i] with { ReasoningContent = null, OutputItems = OutputItems.WithoutReasoning(working[i].OutputItems) };
         }
         return working ?? messages;
     }

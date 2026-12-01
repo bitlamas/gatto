@@ -42,7 +42,7 @@ public sealed class StagedRegistrations
 public sealed class GattoApi
 {
     //bump on any additive change to this surface, the extension cache hash includes the version so a host upgrade recompiles every .csx
-    public const string HostApiVersion = "9";
+    public const string HostApiVersion = "10";
 
     private static readonly Regex NameRx = new(@"\A[a-z0-9_]+\z", RegexOptions.Compiled);   //a dollar anchor also matches before a final newline
     private static readonly string[] ValidEvents = { "tool_call", "tool_result", "message_end", "session_summary" };
@@ -159,15 +159,22 @@ public sealed class GattoApi
         Func<int, string, CancellationToken, Task<bool>>? retry = null,
         Func<CancellationToken, Task<ModelCatalogue>>? catalogue = null,
         Func<CancellationToken, Task<IReadOnlyList<Allowance>>>? usage = null,
-        Func<JsonElement, decimal?>? cost = null)
+        Func<JsonElement, decimal?>? cost = null,
+        string wire = "chat")
     {
         if (name is null || !NameRx.IsMatch(name))
             throw new InvalidOperationException($"endpoint name '{name}' must match [a-z0-9_]+");
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
             throw new InvalidOperationException($"endpoint '{name}' baseUrl must be an absolute https URL, or http on loopback");
-        //the client appends /v1 itself, so a base that already ends in it would post to /v1/v1
-        if (uri.AbsolutePath.TrimEnd('/').EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+        var spoken = wire switch
+        {
+            "chat" => Wire.Chat,
+            "responses" => Wire.Responses,
+            _ => throw new InvalidOperationException($"endpoint '{name}' wire must be chat or responses"),
+        };
+        //the chat client appends /v1 itself, so a base that already ends in it would post to /v1/v1
+        if (spoken == Wire.Chat && uri.AbsolutePath.TrimEnd('/').EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"endpoint '{name}' baseUrl must not end in /v1, gatto adds it");
         if (context is <= 0)
             throw new InvalidOperationException($"endpoint '{name}' context must be a positive token count");
@@ -180,7 +187,7 @@ public sealed class GattoApi
             throw new InvalidOperationException($"endpoint '{name}' models must be a list of distinct names, the first one the default");
         _endpoints.Add((name, new EndpointConfig(baseUrl, Context: context, Thinking: ParseThinkingMap(name, thinking), Headers: headers, Quota: quota,
             Models: models?.ToList(), Login: login, LoggedIn: loggedIn, Logout: logout, Retry: retry, Catalogue: catalogue,
-            Usage: usage, Cost: cost)));
+            Usage: usage, Cost: cost, Wire: spoken)));
     }
 
     //stage a slash command. the name rule is checked now so a bad name fails at load, the collision check waits for commit where the other files are known

@@ -39,6 +39,9 @@ public sealed class LoginScreen(Action<string> say, Action<string> open)
     public void Open(string url) => open(url);
 }
 
+//chat posts chat completions and responses posts the responses api, a provider that serves only the second needs it
+public enum Wire { Chat, Responses }
+
 //an endpoint's configuration, BaseUrl is null only for local and OpenAiCompatClient demands one, ApiKey and whatever Headers returns are its secrets
 public sealed record EndpointConfig(
     string? BaseUrl,
@@ -56,7 +59,8 @@ public sealed record EndpointConfig(
     Func<int, string, CancellationToken, Task<bool>>? Retry = null,   //status and body of a refused request, true sends it once more
     Func<CancellationToken, Task<ModelCatalogue>>? Catalogue = null,
     Func<CancellationToken, Task<IReadOnlyList<Allowance>>>? Usage = null,
-    Func<JsonElement, decimal?>? Cost = null)
+    Func<JsonElement, decimal?>? Cost = null,
+    Wire Wire = Wire.Chat)   //the request shape the endpoint speaks, fixed for a session with its base url
 {
     //redacted on purpose, the record's own ToString would print ApiKey into any log line or error message
     public override string ToString() =>
@@ -65,7 +69,7 @@ public sealed record EndpointConfig(
         $"Headers = {Set(Headers)}, Quota = {Set(Quota)}, " +
         $"Models = {(Models is null ? "null" : string.Join(",", Models))}, Owner = {Owner ?? "null"}, " +
         $"Login = {Set(Login)}, LoggedIn = {Set(LoggedIn)}, Logout = {Set(Logout)}, Retry = {Set(Retry)}, " +
-        $"Catalogue = {Set(Catalogue)}, Usage = {Set(Usage)}, Cost = {Set(Cost)} }}";
+        $"Catalogue = {Set(Catalogue)}, Usage = {Set(Usage)}, Cost = {Set(Cost)}, Wire = {Wire} }}";
 
     private static string Set(Delegate? d) => d is null ? "null" : "set";
 }

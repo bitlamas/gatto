@@ -39,7 +39,17 @@ public static class RequestJson
     }
 
     //the server reads a special token's text as the token wherever it stands in a message, so each one goes out broken when the model's vocabulary is known
-    private static string Text(string text, SpecialTokenEscape? escape) => escape is null ? text : escape.Escape(text);
+    internal static string Text(string text, SpecialTokenEscape? escape) => escape is null ? text : escape.Escape(text);
+
+    //the label sits immediately before its picture, and repeats the token the user's own message uses
+    internal static string ImageLabel(int i, int n, string name) => $"image {i + 1} of {n}: {name}";
+
+    //the stub names its picture, and a tool-read one points back to the tool
+    internal static string UnavailableText(string label, bool toolRead) =>
+        $"{label} — unavailable, not shown. It was {(toolRead ? "read" : "attached")} earlier and has since been "
+        + "moved, deleted or changed. You cannot see it: do not describe it and do not "
+        + "confuse it with any other image here; "
+        + (toolRead ? "read_file reads it again." : "ask the user to attach it again.");
 
     //content as an OpenAI parts array, text first then one image_url per image, and a missing file becomes a text stub inside the array
     private static void WriteContentParts(Utf8JsonWriter w, string? text,
@@ -54,19 +64,13 @@ public static class RequestJson
         {
             var img = imgs[i];
             var uri = cache.DataUri(img, onUnavailable);
-            //the label sits immediately before its picture, and repeats the token the user's own message uses
-            var label = $"image {i + 1} of {imgs.Count}: {img.Name}";
+            var label = ImageLabel(i, imgs.Count, img.Name);
             w.WriteStartObject();
             if (uri is null)
             {
                 //an unavailable image keeps its slot, dropping it would claim N images while the model counts N-1
                 w.WriteString("type", "text");
-                //the stub names its picture, and a tool-read one points back to the tool
-                w.WriteString("text", Text(
-                    $"{label} — unavailable, not shown. It was {(toolRead ? "read" : "attached")} earlier and has since been "
-                    + "moved, deleted or changed. You cannot see it: do not describe it and do not "
-                    + "confuse it with any other image here; "
-                    + (toolRead ? "read_file reads it again." : "ask the user to attach it again."), escape));
+                w.WriteString("text", Text(UnavailableText(label, toolRead), escape));
                 w.WriteEndObject();
             }
             else

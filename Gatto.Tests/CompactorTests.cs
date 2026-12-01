@@ -579,6 +579,36 @@ public class CompactorTests
             throw new GattoConnectionException("connection refused")));
     }
 
+    //the provider said why the stream ended, so that is the failure and a shorter copy would meet the same answer
+    [Fact]
+    public async Task Truncated_said_is_the_failure_and_is_not_retried()
+    {
+        var convo = new Conversation("s");
+        convo.AddUser("go");
+        var client = new ScriptedClient((_, _) => new StreamEvent[] { new StreamEvent.TextDelta("half"), new StreamEvent.Truncated("endpoint x: busy") });
+        var compactor = new Compactor(client, "m");
+
+        Assert.Null(await compactor.SummarizeAsync(convo, new NullObserver(), CancellationToken.None, windowTokens: 65_536));
+        Assert.Equal("the server dropped the request: endpoint x: busy", compactor.LastFailure);
+        Assert.Single(client.Requests);
+    }
+
+    //a stream that ended with no finish reason was not cut by an output limit, and a shorter copy fixes nothing
+    [Fact]
+    public async Task Dead_stream_is_not_called_an_output_limit()
+    {
+        var convo = new Conversation("s");
+        convo.AddUser("go");
+        var sent = convo.Messages.ToArray();
+        var shape = new RequestShape(Array.Empty<ToolSpec>(), null, null, ReasoningHistory.All, sent, sent);
+        var client = new ScriptedClient((_, _) => new StreamEvent[] { new StreamEvent.TextDelta("half"), new StreamEvent.Truncated() });
+        var compactor = new Compactor(client, "m", shape);
+
+        Assert.Null(await compactor.SummarizeAsync(convo, new NullObserver(), CancellationToken.None, windowTokens: 65_536));
+        Assert.Equal("the stream ended before the summary finished", compactor.LastFailure);
+        Assert.Single(client.Requests);
+    }
+
     [Fact]
     public async Task Summarize_TwoOverflows_ReturnsNull_SessionUntouchedContract()
     {

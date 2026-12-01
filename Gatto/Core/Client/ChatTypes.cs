@@ -31,7 +31,9 @@ public sealed record ChatMessage(string Role, string? Content,
     //the name the provider answered under when it differs from the one requested, drawn and recorded and never sent back
     string? ServedModel = null,
     //the skill the user invoked by name, so the screen draws the typed row and a compaction keeps where the skill is, never its body
-    SkillMark? Skill = null);
+    SkillMark? Skill = null,
+    //the round's output items in order on the responses wire, reasoning whole and messages and calls as stubs, never stripped and never sent on the chat wire
+    string? OutputItems = null);
 
 //what a user record that invoked a skill names: the skill, its SKILL.md and the argument typed, null when none was
 public sealed record SkillMark(string Name, string Path, string? Argument);
@@ -51,6 +53,7 @@ public abstract record StreamEvent
     public sealed record ToolCallDelta(string? Name = null, string? PartialArguments = null, int Index = 0) : StreamEvent;
     public sealed record ToolCallReady(ToolCall Call) : StreamEvent;
     //the Timings argument defaults to null so existing 2-arg call sites stay source-compatible
-    public sealed record Finished(string? FinishReason, Usage? Usage, string? Timings = null, string? ServedModel = null) : StreamEvent;
-    public sealed record Truncated() : StreamEvent;
+    public sealed record Finished(string? FinishReason, Usage? Usage, string? Timings = null, string? ServedModel = null, string? Items = null) : StreamEvent;
+    //said is the provider's own sentence when it ended the stream with a failure, null when the stream just stopped
+    public sealed record Truncated(string? Said = null) : StreamEvent;
 }

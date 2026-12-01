@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace Gatto.Core.Client;
 
@@ -15,7 +14,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
     private readonly string baseUrl;
     private readonly IWireLog? wireLog;
     private readonly string? downHint;
-    private readonly bool returnProgress;
+    private readonly IWire wire;
     private readonly Trace trace;
 
     //the deadline of each /props and counting probe, 2 s unless a test gives its fake server the room the suite's load takes
@@ -33,8 +32,8 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
         launchEndpoint = endpoint;
         this.wireLog = wireLog;
         this.downHint = downHint;
-        this.returnProgress = returnProgress;
         baseUrl = endpoint.BaseUrl;
+        wire = endpoint.Wire == Wire.Responses ? new ResponsesWire() : new ChatWire(returnProgress);
     }
 
     //the endpoint in force, asked at each use, since a role can move the session behind the same address
@@ -65,7 +64,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
         long bytesIn = 0;
         var firstToken = false;
         var escape = Specials?.Invoke();
-        var body = BuildBody(request, imageCache, OnImageUnavailable, returnProgress, escape);
+        var body = wire.Body(request, imageCache, OnImageUnavailable, escape, CacheKey?.Invoke());
         if (traced)
         {
             span.Set("bytes_out", Encoding.UTF8.GetByteCount(body));
@@ -107,24 +106,15 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
             //parse the whole body before truncating, the trailing n_ctx field sits past the display limit
             errBody ??= await resp.Content.ReadAsStringAsync(ct);
             var display = $"endpoint {NowName} returned {(int)resp.StatusCode}: {Truncate(ServerSaid(errBody), 200)}";
-            if ((int)resp.StatusCode == 400 && TryParseContextOverflow(errBody, out var np, out var nc))
-                throw new GattoContextOverflowException(display, np, nc, (int)resp.StatusCode, errBody);
-            //llama-server refuses every request with tools for a template it can't parse tool calls from, so the turn ends naming the model and not the parser
-            if ((int)resp.StatusCode == 400 && request.Tools is { Count: > 0 } && errBody.Contains(NoToolParser, StringComparison.Ordinal))
-                throw new GattoHttpStatusException(
-                    $"model {request.Model} has a chat template that cannot carry tools: llama-server could not build a tool-call parser for it, so gatto cannot use this model",
-                    (int)resp.StatusCode, errBody);
             //the server answered, so the status travels typed, no caller re-reads it out of the display string
-            throw new GattoHttpStatusException(display, (int)resp.StatusCode, errBody);
+            throw wire.Refused(request, (int)resp.StatusCode, errBody, display)
+                ?? new GattoHttpStatusException(display, (int)resp.StatusCode, errBody);
         }
 
-        var pending = new SortedDictionary<int, (string Id, string Name, StringBuilder Args)>();
-        string? finishReason = null;
-        Usage? usage = null;
-        JsonElement? usageRaw = null;
-        string? timings = null;
+        var reader = wire.Reader(request, escape);
         string? served = null;
         var servedSeen = false;
+        var yieldedDelta = false;
         var stream = await resp.Content.ReadAsStreamAsync(ct);
 
         //an IO failure ends the turn as Truncated, a cancelled token propagates
@@ -167,103 +157,18 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
                 yield break;
             }
             using var _doc = doc!;
-            var root = doc!.RootElement;
 
-            //a prefill chunk has prompt_progress and no delta, so read it here before the choices check skips it
-            if (root.ValueKind == JsonValueKind.Object
-                && root.TryGetProperty("prompt_progress", out var pp) && pp.ValueKind == JsonValueKind.Object
-                && pp.TryGetProperty("total", out var ppTotal) && ppTotal.ValueKind == JsonValueKind.Number
-                && pp.TryGetProperty("processed", out var ppDone) && ppDone.ValueKind == JsonValueKind.Number
-                && ppTotal.TryGetInt64(out var promptTotal) && ppDone.TryGetInt64(out var promptDone))
-                yield return new StreamEvent.PromptProgress(promptTotal, promptDone);
-
-            //buffer the chunk's events, yield return is illegal inside a try/catch, so a shape oddity skips the chunk
+            //the wire buffers the payload's events, and a shape oddity hands on none of them
             var chunkEvents = new List<StreamEvent>();
-            try
+            reader.Read(doc!.RootElement, chunkEvents);
+
+            //the first name the provider answers under, raised once per request so an answer under the asked name takes a rename back, and recorded only when it differs
+            if (ReadsServedName && !servedSeen && reader.ModelSeen is { Length: > 0 } servedName && !servedName.Any(char.IsControl))
             {
-                //the first name the provider answers under, raised once per request so an answer under the asked name takes a rename back, and recorded only when it differs
-                if (ReadsServedName && !servedSeen && root.TryGetProperty("model", out var sm) && sm.ValueKind == JsonValueKind.String
-                    && sm.GetString() is { Length: > 0 } servedName && !servedName.Any(char.IsControl))
-                {
-                    servedSeen = true;
-                    if (!string.Equals(servedName, request.Model, StringComparison.Ordinal)) served = servedName;
-                    try { OnServed?.Invoke(request.Model, servedName); }
-                    catch (Exception) { }   //a screen's handler never fails the stream
-                }
-                if (root.TryGetProperty("usage", out var u) && u.ValueKind == JsonValueKind.Object)
-                {
-                    //the whole object is kept for OnUsage, a provider's limits and cost sit beside the two counts the loop reads
-                    usageRaw = u.Clone();
-                    usage = new Usage(
-                        u.TryGetProperty("prompt_tokens", out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : 0,
-                        u.TryGetProperty("completion_tokens", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 0,
-                        u.TryGetProperty("prompt_tokens_details", out var d) && d.ValueKind == JsonValueKind.Object
-                            && d.TryGetProperty("cached_tokens", out var cachedN) && cachedN.ValueKind == JsonValueKind.Number ? cachedN.GetInt32() : null);
-                }
-
-                //the server's timings arrive in the same final chunk and stay raw JSON, gatto has no opinion on their shape
-                if (root.TryGetProperty("timings", out var tm) && tm.ValueKind == JsonValueKind.Object)
-                    timings = tm.GetRawText();
-
-                if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
-                    continue;
-                var choice = choices[0];
-                if (choice.ValueKind != JsonValueKind.Object) continue;
-
-                if (choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
-                {
-                    //a local server streams thinking as reasoning_content and a gateway as reasoning, and only the first non-empty one becomes an event
-                    if ((NonEmptyText(delta, "reasoning_content") ?? NonEmptyText(delta, "reasoning")) is { } rs)
-                        chunkEvents.Add(new StreamEvent.ReasoningDelta(rs));
-                    if (delta.TryGetProperty("content", out var t) &&
-                        t.ValueKind == JsonValueKind.String && t.GetString() is { Length: > 0 } ts)
-                        chunkEvents.Add(new StreamEvent.TextDelta(ts));
-                    if (delta.TryGetProperty("tool_calls", out var calls) && calls.ValueKind == JsonValueKind.Array)
-                    {
-                        var sawFragment = false;
-                        var touched = new List<int>();
-                        foreach (var call in calls.EnumerateArray())
-                        {
-                            sawFragment = true;
-                            if (call.ValueKind != JsonValueKind.Object) continue;
-                            if (!call.TryGetProperty("index", out var indexProp) || indexProp.ValueKind != JsonValueKind.Number)
-                                continue;
-                            var idx = indexProp.GetInt32();
-                            if (!touched.Contains(idx)) touched.Add(idx);
-                            if (!pending.TryGetValue(idx, out var acc)) acc = ("", "", new StringBuilder());
-                            if (call.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
-                                acc.Id = id.GetString()!;
-                            if (call.TryGetProperty("function", out var fn) && fn.ValueKind == JsonValueKind.Object)
-                            {
-                                if (fn.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String)
-                                    acc.Name += n.GetString();
-                                if (fn.TryGetProperty("arguments", out var a) && a.ValueKind == JsonValueKind.String)
-                                    acc.Args.Append(a.GetString());
-                            }
-                            pending[idx] = acc;
-                        }
-
-                        //one event per call the chunk touched, so a row takes its own call's fragments in whatever order they arrive
-                        foreach (var idx in touched)
-                        {
-                            var acc = pending[idx];
-                            chunkEvents.Add(new StreamEvent.ToolCallDelta(
-                                acc.Name.Length > 0 ? acc.Name : null,
-                                acc.Args.Length > 0 ? acc.Args.ToString() : null, idx));
-                        }
-                        if (sawFragment && touched.Count == 0)
-                        {
-                            chunkEvents.Add(new StreamEvent.ToolCallDelta());
-                        }
-                    }
-                }
-
-                if (choice.TryGetProperty("finish_reason", out var f) && f.ValueKind == JsonValueKind.String)
-                    finishReason = f.GetString();
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or FormatException)
-            {
-                continue;
+                servedSeen = true;
+                if (!string.Equals(servedName, request.Model, StringComparison.Ordinal)) served = servedName;
+                try { OnServed?.Invoke(request.Model, servedName); }
+                catch (Exception) { }   //a screen's handler never fails the stream
             }
 
             //the first token is the first thing the model wrote, a tool call included, since an agent round often opens with one
@@ -272,39 +177,55 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
                 firstToken = true;
                 span.Set("ttft_us", Micros(sentAt));
             }
+
+            if (reader.Failed)
+            {
+                var sentence = $"endpoint {NowName}: {Truncate(ServerSaid(reader.FailedPayload ?? payload), 200)}";
+                //nothing the model said reached a screen, so the request failed as a refused one does
+                if (!yieldedDelta && !chunkEvents.Exists(IsDelta))
+                    throw new GattoHttpStatusException(sentence, (int)resp.StatusCode, reader.FailedPayload ?? payload);
+                foreach (var e in chunkEvents) yield return e;
+                yield return new StreamEvent.Truncated(sentence);
+                yield break;
+            }
+
             foreach (var e in chunkEvents)
+            {
+                if (IsDelta(e)) yieldedDelta = true;
                 yield return e;
+            }
         }
 
         if (traced)
         {
             span.Set("chunks", chunks);
             span.Set("bytes_in", bytesIn);
-            if (usage is not null)
+            if (reader.Usage is { } counted)
             {
-                span.Set("prompt_tokens", usage.PromptTokens);
-                span.Set("completion_tokens", usage.CompletionTokens);
+                span.Set("prompt_tokens", counted.PromptTokens);
+                span.Set("completion_tokens", counted.CompletionTokens);
             }
-            if (timings is not null) SetTimings(span, timings);
+            if (reader.Timings is { } timings) SetTimings(span, timings);
         }
 
-        if (finishReason is null)
+        if (!reader.Ended)
         {
-            //no finish_reason means the stream was cut short, discard the partial tool calls
+            //a stream that never reached its own end was cut short, discard the partial tool calls
             yield return new StreamEvent.Truncated();
             yield break;
         }
 
-        foreach (var (_, acc) in pending)
-            yield return new StreamEvent.ToolCallReady(new ToolCall(acc.Id, acc.Name,
-                escape is null ? acc.Args.ToString() : escape.MendJson(acc.Args.ToString())));
-        if (usageRaw is { } reported && OnUsage is { } onUsage)
+        foreach (var call in reader.Calls)
+            yield return new StreamEvent.ToolCallReady(call);
+        if (reader.UsageRaw is { } reported && OnUsage is { } onUsage)
         {
             try { onUsage(reported); }
             catch (Exception) { }   //fail-open, the footer's feed must never end a turn
         }
-        yield return new StreamEvent.Finished(finishReason, usage, timings, served);
+        yield return new StreamEvent.Finished(reader.FinishReason, reader.Usage, reader.Timings, served, reader.Items);
     }
+
+    private static bool IsDelta(StreamEvent e) => e is StreamEvent.TextDelta or StreamEvent.ReasoningDelta or StreamEvent.ToolCallDelta;
 
     private static long Micros(long since) => (Stopwatch.GetTimestamp() - since) * 1_000_000 / Stopwatch.Frequency;
 
@@ -325,7 +246,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
     //one send of the body, its headers asked of the endpoint each time, so a resend carries what a refresh just stored
     private async Task<HttpResponseMessage> SendOnceAsync(string body, string model, RequestLogin login, CancellationToken ct)
     {
-        var msg = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/v1/chat/completions")
+        var msg = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}{wire.Path}")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
@@ -442,14 +363,18 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
 
     //the prompt this request renders to, counted by llama-server's template and tokenizer from the chat call's own body, null when the server answers no count
     public Task<int?> CountInputTokensAsync(ChatRequest request, CancellationToken ct) =>
-        CountAsync("/v1/chat/completions/input_tokens", BuildBody(request, imageCache, null, returnProgress, Specials?.Invoke()),
-            root => root.TryGetProperty("input_tokens", out var n) && n.TryGetInt32(out var v) ? v : null, ct);
+        wire is not ChatWire
+            ? Task.FromResult<int?>(null)
+            : CountAsync("/v1/chat/completions/input_tokens", wire.Body(request, imageCache, null, Specials?.Invoke(), null),
+                root => root.TryGetProperty("input_tokens", out var n) && n.TryGetInt32(out var v) ? v : null, ct);
 
     //one part's text counted by the server's tokenizer, with no special tokens added and none parsed, null when the server answers no count
     public Task<int?> TokenizeCountAsync(string text, CancellationToken ct) =>
-        CountAsync("/tokenize",
-            JsonSerializer.Serialize(new { content = text, add_special = false, parse_special = false }),
-            root => root.TryGetProperty("tokens", out var t) && t.ValueKind == JsonValueKind.Array ? t.GetArrayLength() : null, ct);
+        wire is not ChatWire
+            ? Task.FromResult<int?>(null)
+            : CountAsync("/tokenize",
+                JsonSerializer.Serialize(new { content = text, add_special = false, parse_special = false }),
+                root => root.TryGetProperty("tokens", out var t) && t.ValueKind == JsonValueKind.Array ? t.GetArrayLength() : null, ct);
 
     //one counting call under the probe deadline, so a /context can never hang on a server that does not answer
     private async Task<int?> CountAsync(string path, string body, Func<JsonElement, int?> read, CancellationToken ct)
@@ -500,7 +425,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
         try
         {
             using var doc = JsonDocument.Parse(body);
-            //providers differ in case and nesting, so error.message, a bare error and a top-level message are all looked for, any case
+            //providers differ in case and nesting, so error.message, a bare error, a top-level message and a detail are all looked for, any case
             if (doc.RootElement.ValueKind is JsonValueKind.Object)
             {
                 if (Prop(doc.RootElement, "error") is { } err)
@@ -513,6 +438,8 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
                 }
                 if (Prop(doc.RootElement, "message") is { ValueKind: JsonValueKind.String } top
                     && top.GetString() is { Length: > 0 } said) return said;
+                if (Prop(doc.RootElement, "detail") is { ValueKind: JsonValueKind.String } detail
+                    && detail.GetString() is { Length: > 0 } detailed) return detailed;
             }
         }
         catch (JsonException) { } //not JSON, the body itself is the only evidence there is
@@ -530,45 +457,6 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
 
     //a cut ends in three dots, so the reader knows the server's sentence went on. plain ASCII, since this text is not drawn through the glyph table
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "...";
-
-    //llama-server's words when its jinja tool-call parser can't be built for the model's template
-    private const string NoToolParser = "Unable to generate parser for this template";
-
-    private static string? NonEmptyText(JsonElement o, string key) =>
-        o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
-
-    //true only for llama.cpp's exceed_context_size_error, counts come from the fields or the first two integers of the message, false for anything unparseable
-    private static bool TryParseContextOverflow(string body, out int? promptTokens, out int? contextSize)
-    {
-        promptTokens = null; contextSize = null;
-        if (body.Length > 4096) return false;   //bounded parse, real llama.cpp bodies are about 250 chars
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if (!doc.RootElement.TryGetProperty("error", out var err) || err.ValueKind != JsonValueKind.Object)
-                return false;
-            if (!err.TryGetProperty("type", out var t) || t.ValueKind != JsonValueKind.String
-                || t.GetString() != "exceed_context_size_error")
-                return false;
-            if (err.TryGetProperty("n_prompt_tokens", out var p) && p.ValueKind == JsonValueKind.Number)
-                promptTokens = p.GetInt32();
-            if (err.TryGetProperty("n_ctx", out var c) && c.ValueKind == JsonValueKind.Number)
-                contextSize = c.GetInt32();
-            if ((promptTokens is null || contextSize is null)
-                && err.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String
-                && m.GetString() is { } msg)
-            {
-                var nums = Regex.Matches(msg, "[0-9]+");
-                if (nums.Count >= 2)
-                {
-                    promptTokens ??= int.TryParse(nums[0].Value, out var a) ? a : null;
-                    contextSize ??= int.TryParse(nums[1].Value, out var b) ? b : null;
-                }
-            }
-            return true;
-        }
-        catch (JsonException) { return false; }
-    }
 
     //per-client image cache, a client lives as long as the session and that is the scope prefix stability needs
     private readonly ImageCache imageCache = new();
@@ -591,68 +479,6 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
     //the special tokens of the model this client talks to, asked at each request so a model switch is seen. null sends every text as it is, the case of a server whose vocabulary gatto cannot read
     public Func<SpecialTokenEscape?>? Specials { get; set; }
 
-    private static string BuildBody(ChatRequest request, ImageCache images, Action<string>? onImageUnavailable,
-        bool returnProgress, SpecialTokenEscape? escape)
-    {
-        using var ms = new MemoryStream();
-        using (var w = new Utf8JsonWriter(ms))
-        {
-            w.WriteStartObject();
-            w.WriteString("model", request.Model);
-            w.WriteBoolean("stream", true);
-            w.WriteStartObject("stream_options");
-            w.WriteBoolean("include_usage", true);
-            w.WriteEndObject();
-            //when asked, llama-server streams prompt_progress during prefill
-            if (returnProgress) w.WriteBoolean("return_progress", true);
-            w.WriteStartArray("messages");
-            foreach (var m in request.Messages)
-            {
-                //skip an assistant message with no content and no tool calls, llama.cpp 400s it on replay and the session stays wedged
-                if (m.Role == "assistant" && m.Content is null && m.ToolCalls is not { Count: > 0 })
-                    continue;
-                //skip an empty system message, a raw role with no source keeps the record and no model was measured on an empty system turn
-                if (m.Role == "system" && string.IsNullOrEmpty(m.Content))
-                    continue;
-                //one message, one writer
-                RequestJson.WriteMessage(w, m, images, onImageUnavailable, escape);
-            }
-            w.WriteEndArray();
-            if (request.Tools is { Count: > 0 })
-            {
-                w.WriteStartArray("tools");
-                foreach (var t in request.Tools) RequestJson.WriteTool(w, t, escape);
-                w.WriteEndArray();
-                if (request.ToolChoice is { } choice) w.WriteString("tool_choice", choice);
-            }
-
-            //shallow merge with body winning, harness keys (model, messages, stream, tools) never yield to an override
-            var overrides = new Dictionary<string, JsonElement>();
-            MergeOverrideProps(overrides, request.SamplingOverrides, nameof(request.SamplingOverrides));
-            MergeOverrideProps(overrides, request.BodyOverrides, nameof(request.BodyOverrides));
-            foreach (var (key, value) in overrides)
-            {
-                //an override of return_progress, or of a tool_choice the request set, would write the key twice
-                if (ReservedBodyKeys.Contains(key) || (returnProgress && key == "return_progress")
-                    || (request.ToolChoice is not null && request.Tools is { Count: > 0 } && key == "tool_choice")) continue;
-                w.WritePropertyName(key);
-                value.WriteTo(w);
-            }
-
-            w.WriteEndObject();
-        }
-        return Encoding.UTF8.GetString(ms.ToArray());
-    }
-
-    private static readonly HashSet<string> ReservedBodyKeys =
-        new(StringComparer.Ordinal) { "model", "messages", "stream", "stream_options", "tools" };
-
-    private static void MergeOverrideProps(Dictionary<string, JsonElement> merged, JsonElement? overrideElement, string paramName)
-    {
-        if (overrideElement is not { } el) return;
-        if (el.ValueKind != JsonValueKind.Object)
-            throw new ArgumentException($"ChatRequest.{paramName} must be a JSON object, got {el.ValueKind}", paramName);
-        foreach (var prop in el.EnumerateObject())
-            merged[prop.Name] = prop.Value;
-    }
+    //a key the provider may cache the prompt under, constant for the session and outside the prompt, null sends none
+    public Func<string?>? CacheKey { get; set; }
 }

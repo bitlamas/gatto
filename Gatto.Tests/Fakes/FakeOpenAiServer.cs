@@ -32,6 +32,9 @@ public sealed class FakeOpenAiServer : IAsyncDisposable
     //the Authorization header of the last accepted request, null when the client sends none (a model with no api_key sends no header)
     public string? LastAuthorization { get; private set; }
 
+    //the path of the last accepted request, so a test tells which wire a client posted to
+    public string? LastRequestPath { get; private set; }
+
     private int _requestCount;
     //accepted requests only, so a test can assert zero extra model calls (a GET /props probe is routed separately and never counted here)
     public int RequestCount => Volatile.Read(ref _requestCount);
@@ -130,6 +133,7 @@ public sealed class FakeOpenAiServer : IAsyncDisposable
 
             Interlocked.Increment(ref _requestCount);
             LastAuthorization = ctx.Request.Headers["Authorization"];
+            LastRequestPath = ctx.Request.Url?.AbsolutePath;
 
             try
             {

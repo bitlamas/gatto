@@ -244,6 +244,8 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
         var reasoning = new StringBuilder();               //kept only to name what the screen's strip removed, never recorded
         var thought = new ControlTokens.StreamFilter();
         var truncated = false;
+        var dropped = false;          //the stream ended with no finish reason, which no shorter copy fixes
+        string? said = null;          //the provider's sentence when it ended the stream on a failure
         try
         {
             //only the request beside the whole conversation lists the tools, with tool_choice none, so its prefix matches the cached one
@@ -257,7 +259,7 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
                     //only the content is kept as the summary, thinking goes to the reasoning channel so the REPL dims it
                     case StreamEvent.TextDelta t: text.Append(t.Text); Show(observer, shown.Push(t.Text)); break;
                     case StreamEvent.ReasoningDelta r: reasoning.Append(r.Text); Show(observer, thought.Push(r.Text)); break;
-                    case StreamEvent.Truncated: truncated = true; break;
+                    case StreamEvent.Truncated cut: dropped = true; said = cut.Said; break;
                     case StreamEvent.Finished f:
                         if (f.FinishReason == "length") truncated = true;
                         if (f.Usage is not null) _summaryPromptTokens = f.Usage.PromptTokens;
@@ -276,6 +278,11 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
         Show(observer, thought.Flush());
         Show(observer, shown.Flush());
 
+        if (dropped)
+        {
+            LastFailure = said is null ? "the stream ended before the summary finished" : $"the server dropped the request: {said}";
+            return (null, false, false, false);
+        }
         if (truncated) { LastFailure = "the summary was cut at the output limit"; return (null, false, true, false); }
         //strip control tokens here, this text becomes the system prefix, replayed in full on every later request
         var (cleaned, stripped) = ControlTokens.Strip(text.ToString());

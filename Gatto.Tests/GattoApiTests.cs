@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Gatto.Core.Client;
 using Gatto.Core.Loop;
 using Gatto.Core.Tools;
 using Gatto.Core.Web;
@@ -40,7 +41,37 @@ public class GattoApiTests
 
     //the host api version is asserted in one test only, a second assertion could drift from it
     [Fact]
-    public void HostApiVersion_IsNine() => Assert.Equal("9", GattoApi.HostApiVersion);
+    public void HostApiVersion_IsTen() => Assert.Equal("10", GattoApi.HostApiVersion);
+
+    private static EndpointConfig StagedEndpoint(Action<GattoApi> stage)
+    {
+        var api = MakeApi();
+        stage(api);
+        return api.TakeStaged().Endpoints.Single().Config;
+    }
+
+    [Fact]
+    public void Endpoint_wire_defaults_to_chat() =>
+        Assert.Equal(Wire.Chat, StagedEndpoint(api => api.Endpoint("x", "https://h.example")).Wire);
+
+    [Fact]
+    public void Endpoint_wire_responses_is_staged() =>
+        Assert.Equal(Wire.Responses, StagedEndpoint(api => api.Endpoint("x", "https://h.example", wire: "responses")).Wire);
+
+    [Fact]
+    public void Endpoint_wire_other_value_is_refused()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => MakeApi().Endpoint("x", "https://h.example", wire: "grpc"));
+        Assert.Equal("endpoint 'x' wire must be chat or responses", ex.Message);
+    }
+
+    //the chat client appends /v1 itself and the responses client does not, so the base rule follows the wire
+    [Fact]
+    public void Endpoint_v1_base_is_refused_on_chat_only()
+    {
+        Assert.Throws<InvalidOperationException>(() => MakeApi().Endpoint("x", "https://h.example/v1"));
+        Assert.Equal(Wire.Responses, StagedEndpoint(api => api.Endpoint("x", "https://h.example/v1", wire: "responses")).Wire);
+    }
 
     //a script reads the same answer for the whole session, and an api built with no word on it says nobody can answer
     [Fact]

@@ -144,7 +144,7 @@ public sealed class RunAgentTool : ITool
         if (result.Truncation == TruncationKind.Length)
             text = $"[run_agent: turn limit ({role.Turns}) reached — partial result]\n" + text;
         else if (result.Outcome == TurnOutcome.Truncated)
-            text = "[run_agent: response truncated — partial result]\n" + text;
+            text = "[run_agent: response truncated — partial result]\n" + (subLoop.LastStreamSaid is { } said ? said + "\n" : "") + text;   //the parent never sees the child's warning rows
         else if (result.Outcome == TurnOutcome.Completed && observer.Closing)
             text = $"[run_agent: turn limit ({role.Turns}) reached]\n" + text;   //a whole answer, but the caller still learns the child was stopped
 

@@ -1025,6 +1025,8 @@ public static class GattoApp
             //the REPL fills the sink when it exists, so an answer before it was built names nothing on a screen
             client.OnServed = (requested, served) => servedSink[0]?.Invoke(requested, served);
             client.ReadsServedName = !state.ServedHere();
+            //the session id the system text already names, so a bare launch, which names none, sends none
+            client.CacheKey = bare ? () => null : () => sessions.Identity.IdText;
             string? vocabularyWarned = null;
             client.Specials = () =>
             {

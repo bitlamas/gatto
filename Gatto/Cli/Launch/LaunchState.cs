@@ -493,6 +493,10 @@ internal sealed class LaunchState(
                 $"role '{res.Role.Name}' resolves to {res.Endpoint.BaseUrl ?? "(no base_url)"}, but this " +
                 $"session is connected to {LaunchBaseUrl}. Restart gatto to switch to a different " +
                 "endpoint or a model served on a different address");
+        //the wire is fixed with the address, so the same address on the other wire is refused the same way
+        if (res.Endpoint.Wire != Endpoint.Wire)
+            return new RoleSwitchResult(false, "", null, null,
+                $"role '{res.Role.Name}' resolves to endpoint '{res.EndpointName}', whose wire differs from this session's. Restart gatto to switch endpoints");
 
         //a pinned local base_url lets two models share one URL, and llama-server ignores the request's model field, so a different model is refused
         if (EndpointName == "local" &&
@@ -943,7 +947,7 @@ internal sealed class LaunchState(
         //another endpoint is refused by name before its model resolves, since the merge hands it the caller's model and that refusal would name the wrong thing
         var wanted = launchEndpoint ?? merged.Endpoint ?? config.DefaultEndpoint;
         if (endpoints.TryGetValue(wanted, out var wantedEp) && wantedEp.BaseUrl is not null   //a local endpoint with no base_url takes the model's port, which only the full resolution knows
-            && !string.Equals(wantedEp.BaseUrl, LaunchBaseUrl, StringComparison.OrdinalIgnoreCase))
+            && (!string.Equals(wantedEp.BaseUrl, LaunchBaseUrl, StringComparison.OrdinalIgnoreCase) || wantedEp.Wire != Endpoint.Wire))
             return $"role '{called.Name}' wants endpoint '{wanted}', this session is on '{EndpointName}'";
         RoleResolution res;
         try { res = ResolveLoaded(merged); }
@@ -951,7 +955,7 @@ internal sealed class LaunchState(
         //the model first, since on local with no base_url each model has its own port and another model also differs in URL
         if (EndpointName == "local" && !string.Equals(res.Model?.Id, Model?.Id, StringComparison.OrdinalIgnoreCase))
             return $"role '{called.Name}' wants model '{res.ModelString}', this session serves '{ModelString}'";
-        if (!string.Equals(res.Endpoint.BaseUrl, LaunchBaseUrl, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(res.Endpoint.BaseUrl, LaunchBaseUrl, StringComparison.OrdinalIgnoreCase) || res.Endpoint.Wire != Endpoint.Wire)
             return $"role '{called.Name}' wants endpoint '{res.EndpointName}', this session is on '{EndpointName}'";
         return null;
     }

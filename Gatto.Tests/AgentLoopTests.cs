@@ -553,6 +553,46 @@ public class AgentLoopTests
     }
 
     [Fact]
+    public async Task Finished_items_land_on_the_assistant_record()
+    {
+        var (loop, client, _, convo, obs) = Setup(new EchoTool());
+        client.EnqueueTurn(new StreamEvent.TextDelta("ok"), new StreamEvent.Finished("stop", null, Items: "[1]"));
+
+        await loop.RunTurnAsync(convo, "go", obs, default);
+
+        Assert.Equal("[1]", convo.Messages[^1].OutputItems);
+    }
+
+    [Fact]
+    public async Task Truncated_round_records_no_items()
+    {
+        var (loop, client, _, convo, obs) = Setup(new EchoTool());
+        client.EnqueueTurn(new StreamEvent.TextDelta("par"), new StreamEvent.Truncated());
+
+        await loop.RunTurnAsync(convo, "go", obs, default);
+
+        Assert.Null(convo.Messages[^1].OutputItems);
+    }
+
+    //the provider's own sentence is why the stream ended, so it is the turn's error and the discarded line still shows
+    [Fact]
+    public async Task Truncated_said_is_a_warning_row()
+    {
+        var (loop, client, _, convo, obs) = Setup(new EchoTool());
+        client.EnqueueTurn(new StreamEvent.TextDelta("par"), new StreamEvent.Truncated("endpoint x: busy"));
+
+        var outcome = await loop.RunTurnAsync(convo, "go", obs, default);
+
+        var said = obs.Warnings.IndexOf("endpoint x: busy");
+        Assert.True(said >= 0);
+        Assert.True(obs.Warnings.FindIndex(w => w.Contains("turn truncated")) is int cut && cut >= 0 && cut < said);
+        Assert.Contains("[truncated]", convo.Messages[^1].Content);
+        Assert.Null(convo.Messages[^1].OutputItems);
+        Assert.Equal("endpoint x: busy", outcome.LastError);
+        Assert.Equal("endpoint x: busy", loop.LastStreamSaid);
+    }
+
+    [Fact]
     public async Task FinishReasonLength_EmitsWarning()
     {
         var (loop, client, _, convo, obs) = Setup();

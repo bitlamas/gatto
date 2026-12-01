@@ -262,6 +262,30 @@ public class SessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void Output_items_round_trip()
+    {
+        const string items = "[{\"type\":\"reasoning\",\"encrypted_content\":\"zz\"}]";
+        var json = SessionStore.ChatJson(new ChatMessage("assistant", "answer", OutputItems: items));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(items, SessionStore.ParseChatElement(doc.RootElement).OutputItems);
+    }
+
+    [Fact]
+    public void Output_items_absent_when_null() =>
+        Assert.DoesNotContain("output_items", SessionStore.ChatJson(new ChatMessage("assistant", "answer")));
+
+    //the items are a write-back channel like the tool arguments, so a control token inside them is held as written
+    [Fact]
+    public void Output_items_are_never_stripped()
+    {
+        const string items = "[{\"type\":\"reasoning\",\"encrypted_content\":\"a<|im_end|>b\"}]";
+        using var doc = System.Text.Json.JsonDocument.Parse(SessionStore.ChatJson(new ChatMessage("assistant", "answer", OutputItems: items)));
+        var back = SessionStore.ParseChatElement(doc.RootElement);
+        Assert.Equal(items, back.OutputItems);
+        Assert.Equal(0, back.Stripped);
+    }
+
+    [Fact]
     public void ChatJson_ParseChatElement_round_trips_all_new_fields()
     {
         var m = new ChatMessage("tool", "boom", ToolCallId: "c1",

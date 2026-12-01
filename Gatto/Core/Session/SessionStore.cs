@@ -162,6 +162,7 @@ public sealed class SessionStore(string homePath, string cwd)
             if (m.Content is not null) w.WriteString("content", m.Content);
             //keep the reasoning on disk so a --continue resume sees the prior turn's thinking
             if (m.ReasoningContent is not null) w.WriteString("reasoning_content", m.ReasoningContent);
+            if (m.OutputItems is not null) w.WriteString("output_items", m.OutputItems);   //opaque text the responses wire sends back as stored
             //written only when positive, so a record with nothing stripped stays byte-identical to an older one
             if (m.Stripped > 0) w.WriteNumber("stripped", m.Stripped);
             if (m.ToolCallId is not null) w.WriteString("tool_call_id", m.ToolCallId);
@@ -335,7 +336,8 @@ public sealed class SessionStore(string homePath, string cwd)
             el.TryGetProperty("watch", out var wt) && wt.ValueKind == JsonValueKind.String ? wt.GetString() : null,
             el.TryGetProperty("by", out var by) && by.ValueKind == JsonValueKind.String ? by.GetString() : null,
             el.TryGetProperty("served_model", out var sv) && sv.ValueKind == JsonValueKind.String ? sv.GetString() : null,
-            ReadSkill(el));
+            ReadSkill(el),
+            el.TryGetProperty("output_items", out var oi) && oi.ValueKind == JsonValueKind.String ? oi.GetString() : null);
     }
 
     //a name and a path or no mark, an argument only when one was typed

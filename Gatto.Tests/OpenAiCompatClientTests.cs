@@ -836,9 +836,103 @@ public class OpenAiCompatClientTests
     //an unfamiliar body must be shown whole, or the user loses the only evidence of the failure
     [Theory]
     [InlineData("Service Unavailable")]              //a plain-text body that is not JSON at all
-    [InlineData("{\"detail\":\"nope\"}")]           //the body is json without the error.message shape
+    [InlineData("{\"reason\":\"nope\"}")]           //the body is json in no shape gatto reads
     [InlineData("{ this is not json at all")]        //the body looks like JSON yet fails to parse.
     [InlineData("")]                                  //the fixture is the empty string.
     public void AN_UNFAMILIAR_BODY_IS_SHOWN_WHOLE_never_swallowed(string body) =>
         Assert.Equal(body, Gatto.Core.Client.OpenAiCompatClient.ServerSaid(body));
+
+    //a provider that answers a refused request with a detail envelope is read like the others
+    [Fact]
+    public void ServerSaid_reads_detail() =>
+        Assert.Equal("Stream must be set to true", Gatto.Core.Client.OpenAiCompatClient.ServerSaid("{\"detail\":\"Stream must be set to true\"}"));
+
+    [Fact]
+    public async Task Chat_posts_to_v1_chat_completions()
+    {
+        await using var s = new FakeOpenAiServer();
+        s.Enqueue(new FakeResponse(Frames: new[] { Chunk("{\"content\":\"ok\"}", finish: "stop"), "data: [DONE]\n\n" }));
+        await Collect(Client(s), Req());
+        Assert.Equal("/v1/chat/completions", s.LastRequestPath);
+    }
+
+    //the rename row draws before the answer it names, so the served name is raised ahead of its payload's events
+    [Fact]
+    public async Task OnServed_fires_before_the_payloads_events()
+    {
+        await using var s = new FakeOpenAiServer();
+        s.Enqueue(new FakeResponse(Frames: new[]
+        {
+            "data: {\"model\":\"m-build\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\n",
+            Chunk("{}", finish: "stop"),
+            "data: [DONE]\n\n",
+        }));
+        var log = new List<string>();
+        var client = Client(s, "hosted");
+        client.ReadsServedName = true;
+        client.OnServed = (_, served) => log.Add("served " + served);
+        await foreach (var e in client.StreamAsync(Req()))
+            if (e is StreamEvent.TextDelta t) log.Add("text " + t.Text);
+        Assert.Equal(new[] { "served m-build", "text hi" }, log);
+    }
+
+    [Fact]
+    public async Task Prompt_progress_survives_a_shape_oddity_in_its_payload()
+    {
+        await using var s = new FakeOpenAiServer();
+        s.Enqueue(new FakeResponse(Frames: new[]
+        {
+            "data: {\"prompt_progress\":{\"total\":10,\"processed\":5},\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":null}]},\"finish_reason\":null}]}\n\n",
+            Chunk("{\"content\":\"ok\"}", finish: "stop"),
+            "data: [DONE]\n\n",
+        }));
+        var events = await Collect(Client(s), Req());
+        Assert.IsType<StreamEvent.PromptProgress>(events[0]);
+    }
+
+    [Fact]
+    public async Task Fragment_without_index_is_a_bare_tool_call_delta()
+    {
+        await using var s = new FakeOpenAiServer();
+        s.Enqueue(new FakeResponse(Frames: new[]
+        {
+            Chunk("{\"tool_calls\":[{\"id\":\"c1\"}]}"),
+            Chunk("{}", finish: "stop"),
+            "data: [DONE]\n\n",
+        }));
+        var events = await Collect(Client(s), Req());
+        Assert.Contains(events, e => e is StreamEvent.ToolCallDelta { Name: null, PartialArguments: null, Index: 0 });
+    }
+
+    [Fact]
+    public async Task Usage_from_a_chunk_without_choices()
+    {
+        await using var s = new FakeOpenAiServer();
+        s.Enqueue(new FakeResponse(Frames: new[]
+        {
+            Chunk("{\"content\":\"ok\"}", finish: "stop"),
+            "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}\n\n",
+            "data: [DONE]\n\n",
+        }));
+        var finished = (await Collect(Client(s), Req())).OfType<StreamEvent.Finished>().Single();
+        Assert.Equal(7, finished.Usage!.PromptTokens);
+    }
+
+    [Fact]
+    public async Task No_finish_reason_gives_no_calls_and_no_OnUsage()
+    {
+        await using var s = new FakeOpenAiServer();
+        s.Enqueue(new FakeResponse(Frames: new[]
+        {
+            Chunk("{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{}\"}}]}", usage: "{\"prompt_tokens\":7,\"completion_tokens\":2}"),
+            "data: [DONE]\n\n",
+        }));
+        var usages = 0;
+        var client = Client(s);
+        client.OnUsage = _ => usages++;
+        var events = await Collect(client, Req());
+        Assert.DoesNotContain(events, e => e is StreamEvent.ToolCallReady);
+        Assert.IsType<StreamEvent.Truncated>(events[^1]);
+        Assert.Equal(0, usages);
+    }
 }

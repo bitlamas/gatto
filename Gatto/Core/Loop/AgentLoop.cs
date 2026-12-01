@@ -115,6 +115,9 @@ public sealed class AgentLoop(
     //the tokens stripped from the last round's reply text, for a caller whose observer only ever sees the stripped text
     public int LastReplyStripped { get; private set; }
 
+    //the provider's sentence when the last turn's stream ended on a failure it named, null otherwise, for a caller that sees no warning rows
+    public string? LastStreamSaid { get; private set; }
+
     //persist after each tool result, so a killed run still leaves a transcript. null unless a caller sets it, keeping a subagent out of the parent's file
     public Action<Conversation>? OnRoundPersisted { get; set; }
 
@@ -263,6 +266,7 @@ public sealed class AgentLoop(
         //the terminal round's finish_reason, so the -p exit can tell a clean stop from a token-limit cut
         string? finishReason = null;
         void Warn(string message) { observer.OnWarning(message); lastWarning = message; }
+        LastStreamSaid = null;
         //a round is one StreamAsync round-trip, which maxRounds caps for a subagent turn. at the cap the round's calls are refused and one closing round asks for the answer
         var round = 0;
         var closing = false;
@@ -357,6 +361,8 @@ public sealed class AgentLoop(
             Usage? turnUsage = null;
             string? turnTimings = null;
             string? turnServed = null;
+            string? turnItems = null;   //the round's output items, recorded only on a completed round
+            string? truncatedSaid = null;
 
             var (requestMessages, elidedCount, stillOver, elidedThrough) = shaped;   //shaped after any compaction above, so it describes the live conversation
             var previousPrompt = usageState?.LastPromptTokens;   //read before this request records its own count and frontier
@@ -412,6 +418,7 @@ public sealed class AgentLoop(
                             turnUsage = f.Usage;
                             turnTimings = f.Timings;
                             turnServed = f.ServedModel;
+                            turnItems = f.Items;
                             if (f.Timings is not null) Volatile.Write(ref _lastTimings, f.Timings);
                             if (f.Usage is not null) Volatile.Write(ref _lastUsage, f.Usage);
                             finishReason = f.FinishReason;
@@ -436,7 +443,7 @@ public sealed class AgentLoop(
                             if (f.FinishReason == "length")
                                 Warn("response truncated by token limit (finish_reason=length)");
                             break;
-                        case StreamEvent.Truncated: truncated = true; break;
+                        case StreamEvent.Truncated cut: truncated = true; truncatedSaid = cut.Said; break;
                     }
                 }
             }
@@ -505,7 +512,14 @@ public sealed class AgentLoop(
                 //mark the partial output and drop the in-flight calls, a Ctrl+C says cancelled rather than truncated
                 convo.AddAssistant(cleanText + TurnLines.TruncatedMark, reasoningContent: cleanReasoning, stripped: strippedCount, shape: shape);
                 var what = cancelled ? "turn cancelled" : "turn truncated";
-                Warn(TurnLines.Discarded(what, begun.Count));
+                if (truncatedSaid is { } said && !cancelled)
+                {
+                    //the provider's sentence is why the stream ended, so it is the turn's error and the discarded line still shows
+                    observer.OnWarning(TurnLines.Discarded(what, begun.Count));
+                    Warn(said);
+                    LastStreamSaid = said;
+                }
+                else Warn(TurnLines.Discarded(what, begun.Count));
                 return new TurnResult(
                     cancelled ? TurnOutcome.Cancelled : TurnOutcome.Truncated,
                     finishReason, cancelled ? null : TruncationKind.Stream, round, lastWarning);
@@ -519,7 +533,7 @@ public sealed class AgentLoop(
                 return new TurnResult(TurnOutcome.Completed, finishReason, null, round, lastWarning);
             }
 
-            convo.AddAssistant(cleanText, calls.Count > 0 ? calls : null, turnUsage, turnTimings, cleanReasoning, strippedCount, shape, turnServed);
+            convo.AddAssistant(cleanText, calls.Count > 0 ? calls : null, turnUsage, turnTimings, cleanReasoning, strippedCount, shape, turnServed, turnItems);
 
             if (calls.Count == 0)
             {

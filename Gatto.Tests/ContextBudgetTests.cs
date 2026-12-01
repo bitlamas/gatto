@@ -351,7 +351,11 @@ public class ContextBudgetTests
         IReadOnlyList<ChatMessage>? prev = null;
         for (var round = 0; round < 12; round++)
         {
-            convo.Add(Thought($"answer {round}", $"thinking {round}"));
+            var thought = Thought($"answer {round}", $"thinking {round}");
+            //every third record carries output items, one of them with no reasoning text, as the responses wire records them
+            if (round % 3 == 0) thought = thought with { OutputItems = $"[{{\"type\":\"reasoning\",\"n\":{round}}},{{\"type\":\"message\",\"phase\":\"final_answer\"}}]" };
+            if (round == 6) thought = thought with { ReasoningContent = null };
+            convo.Add(thought);
             var shaped = ContextBudget.ShapeReasoning(convo, policy);
 
             if (prev is not null)
@@ -360,9 +364,25 @@ public class ContextBudgetTests
                     Assert.Equal(prev[i].Content, shaped[i].Content);
                     Assert.True(prev[i].ReasoningContent == shaped[i].ReasoningContent,
                         $"round {round}: message {i} changed mid-history ('{prev[i].ReasoningContent}' → '{shaped[i].ReasoningContent}') — prefix cache invalidated");
+                    Assert.Equal(prev[i].OutputItems, shaped[i].OutputItems);
                 }
             prev = shaped;
         }
+    }
+
+    [Fact]
+    public void ShapeReasoning_none_filters_items_without_reasoning_content()
+    {
+        var input = new[] { Assistant("there") with { OutputItems = "[{\"type\":\"reasoning\"},{\"type\":\"function_call\",\"call_id\":\"c1\"}]" } };
+        var shaped = ContextBudget.ShapeReasoning(input, ReasoningHistory.None);
+        Assert.Equal("[{\"type\":\"function_call\",\"call_id\":\"c1\"}]", shaped[0].OutputItems);
+    }
+
+    [Fact]
+    public void ShapeReasoning_all_keeps_items()
+    {
+        var input = new[] { Assistant("there") with { OutputItems = "[{\"type\":\"reasoning\"}]" } };
+        Assert.Same(input, ContextBudget.ShapeReasoning(input, ReasoningHistory.All));
     }
 
     [Fact]

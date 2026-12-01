@@ -224,6 +224,18 @@ public sealed class RunAgentToolTests : IDisposable
         Assert.True(result.Prompted);   //the request went out before the stream dropped
     }
 
+    //the parent never sees the child's warning rows, so the provider's sentence travels in the result
+    [Fact]
+    public async Task Child_truncated_said_reaches_the_parent()
+    {
+        var client = new FakeChatClient();
+        client.EnqueueTurn(new StreamEvent.TextDelta("partial"), new StreamEvent.Truncated("endpoint x: busy"));
+
+        var result = await RunHelper(client, turns: 5);
+
+        Assert.StartsWith("[run_agent: response truncated — partial result]\nendpoint x: busy\n", result.Text);
+    }
+
     //a child on the fake client whose first rounds each ask for read_file, ids r1 and on, and the closing turn is the test's
     private static FakeChatClient CallRounds(int count)
     {
