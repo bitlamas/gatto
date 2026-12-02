@@ -152,7 +152,7 @@ public sealed class CommandEchoTests
         Assert.Contains(sys, it => it.Render(80, T, glyphs: GlyphSet.Unicode).Any(row => row.Contains("hook error (tool_result): boom")));
         //the item renders with the system-line marker.
         Assert.Contains(m.Items.SelectMany(i => i.Render(80, T, glyphs: GlyphSet.Unicode)), row =>
-            TermText.StripAnsiForWidth(row).Contains("♯") &&
+            TermText.StripAnsiForWidth(row).Contains("⟆") &&
             TermText.StripAnsiForWidth(row).Contains("hook error"));
     }
 
@@ -177,7 +177,7 @@ public sealed class CommandEchoTests
         var (r, m) = Rich();
         r.CommitSystem("role: coder");
         var sys = Assert.Single(m.Items.OfType<SystemLineItem>());
-        Assert.Contains(sys.Render(80, T, glyphs: GlyphSet.Unicode), row => TermText.StripAnsiForWidth(row).Contains("♯"));
+        Assert.Contains(sys.Render(80, T, glyphs: GlyphSet.Unicode), row => TermText.StripAnsiForWidth(row).Contains("⟆"));
         Assert.Contains(sys.Render(80, T, glyphs: GlyphSet.Unicode), row => row.Contains("role: coder"));
     }
 }

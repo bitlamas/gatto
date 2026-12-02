@@ -114,7 +114,7 @@ public class MemoryLaunchWarningTests : IDisposable
         var output = await RunPlainRepl(warning);
 
         var iBanner = output.IndexOf("/quit to exit", StringComparison.Ordinal);
-        var iWarn = output.IndexOf("♯ " + warning, StringComparison.Ordinal);
+        var iWarn = output.IndexOf("⟆ " + warning, StringComparison.Ordinal);
         var iPrompt = output.IndexOf("\n> ", StringComparison.Ordinal);
         Assert.True(iBanner >= 0 && iWarn > iBanner && iWarn < iPrompt, output);
     }

@@ -12,8 +12,8 @@ internal static class CommandText
     //the 85% offer line, a function because the next step it names depends on the auto-compact setting
     public static string CompactOfferLineFor(double? autoCompactAt) =>
         autoCompactAt is double t
-            ? $"context 85% full — gatto auto-compacts at {(int)Math.Round(t * 100)}%; /compact now if you would rather pick the moment"
-            : "context 85% full — /compact summarizes this session and continues fresh (auto-compact is off)";
+            ? $"context 85% full, gatto auto-compacts at {(int)Math.Round(t * 100)}%; /compact now if you would rather pick the moment"
+            : "context 85% full, /compact summarizes this session and continues fresh (auto-compact is off)";
 
     //prompt sugar that sends the text verbatim in a turn asking the model to bank it with memory_write, so no new write path exists
     internal static string RememberPrompt(string text) =>
@@ -22,8 +22,8 @@ internal static class CommandText
 
     //the state line /wild prints, plain text with no combining marks so the width math stays exact
     internal static string WildLine(bool on, Gatto.Terminal.GlyphSet? glyphs) => on
-        ? $"wild mode on — permission prompts are OFF for this session  {(glyphs ?? Gatto.Terminal.GlyphSet.Unicode).Wild}"
-        : "wild mode off — permission prompts are back on";
+        ? $"wild mode on, permission prompts are OFF for this session  {(glyphs ?? Gatto.Terminal.GlyphSet.Unicode).Wild}"
+        : "wild mode off, permission prompts are back on";
 
     //the one order both tool renders read: built-ins by name, then each extension's tools by origin, then name, all ordinal
     internal static List<ToolInfo> Ordered(IReadOnlyList<ToolInfo> tools) => tools
@@ -115,10 +115,10 @@ internal static class CommandText
 
     //the revoke hint, shown only when there is something to revoke, and it uses the same <n> the usage line does
     internal const string PermissionsHint =
-        @"/permissions revoke <n> removes one — stored in your gatto home";
+        @"/permissions revoke <n> removes one, stored in your gatto home";
 
     internal const string PermissionsEmpty =
-        "no standing grants yet — every shell command, write, and extension tool call still prompts";
+        "no standing grants yet, every shell command, write, and extension tool call still prompts";
 
     internal static string PermissionKindLabel(PermissionKind kind) => kind switch
     {
@@ -131,7 +131,7 @@ internal static class CommandText
     //the wild row, /wild and Shift+Tab for this session first, the per-project persistence second
     internal static string WildRow(bool on) =>
         "wild mode: " + (on ? "on" : "off")
-        + " — /wild or Shift+Tab toggles it for this session; /wild always|never persists it per project";
+        + ", /wild or Shift+Tab toggles it for this session; /wild always|never persists it per project";
 
     //only the revoke confirmation uses this now, the listing measures its own kind column and a prose line has no column to align
     internal static string FormatKindAndText(PermissionKind kind, string text) =>
@@ -175,7 +175,7 @@ internal static class CommandText
                 sb.Append(r.Text).Append('\n');
             if (shown < entries.Count)
                 sb.Append(($"{(glyphs ?? Gatto.Terminal.GlyphSet.Unicode).Ellipsis} ")).Append((entries.Count - shown).ToString(System.Globalization.CultureInfo.InvariantCulture))
-                    .Append(" more — /permissions all").Append('\n');
+                    .Append(" more, /permissions all").Append('\n');
         }
         sb.Append(WildRow(wildOn ?? store.Wild));
         if (entries.Count > 0) sb.Append('\n').Append(PermissionsHint);

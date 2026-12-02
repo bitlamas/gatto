@@ -35,7 +35,7 @@ public static class ExtensionDiscovery
             var entryPath = Path.Combine(dir, EntryFileName);
             if (!File.Exists(entryPath))
             {
-                diagnostic?.Invoke($"extension folder '{name}' has no main.csx — skipped");
+                diagnostic?.Invoke($"extension folder '{name}' has no main.csx, skipped");
                 continue;
             }
 

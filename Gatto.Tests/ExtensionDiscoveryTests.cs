@@ -96,7 +96,7 @@ public class ExtensionDiscoveryTests : IDisposable
         var sources = ExtensionDiscovery.Discover(_dir, diagnostics.Add);
 
         Assert.Empty(sources);
-        Assert.Contains("extension folder 'broken' has no main.csx — skipped", diagnostics);
+        Assert.Contains("extension folder 'broken' has no main.csx, skipped", diagnostics);
     }
 
     [Fact]

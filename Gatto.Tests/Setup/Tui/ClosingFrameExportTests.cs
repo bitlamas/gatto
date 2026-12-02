@@ -26,7 +26,7 @@ public class ClosingFrameExportTests
 
     //the two gutters match what ItemRender.SystemRowsCore passes, marker first and hang after, so the wrap matches what a user sees
     internal static IReadOnlyList<string> Drawn(string line) =>
-        GutterWrap.Rows(GlyphSet.Unicode.Sharp + " ", GlyphSet.Unicode.Sharp + " ", line, Width);
+        GutterWrap.Rows(GlyphSet.Unicode.Notice + " ", GlyphSet.Unicode.Notice + " ", line, Width);
 
     //the record is taken with its continuation rows, a check that stops at the first row passes on a frame that lost the wrap
     [Theory]
@@ -36,7 +36,7 @@ public class ClosingFrameExportTests
         var frame = File.ReadAllLines(Path.Combine(Golden.Dir, file));
         var drawn = Drawn(line);
 
-        var at = Array.FindIndex(frame, r => r.StartsWith(GlyphSet.Unicode.Sharp + " ", StringComparison.Ordinal)
+        var at = Array.FindIndex(frame, r => r.StartsWith(GlyphSet.Unicode.Notice + " ", StringComparison.Ordinal)
                                           && r.Contains(line[..12], StringComparison.Ordinal));
         Assert.True(at >= 0, $"{file} carries no record row for this line");
 

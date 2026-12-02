@@ -48,7 +48,7 @@ public sealed class HeldLineRenderTests
 
         var rows = Rows(model);
         Assert.Equal(1, rows.Split('\n').Count(row => row.StartsWith("● ", StringComparison.Ordinal)));
-        Assert.True(rows.IndexOf("part two", StringComparison.Ordinal) < rows.IndexOf("♯ watching", StringComparison.Ordinal), rows);
+        Assert.True(rows.IndexOf("part two", StringComparison.Ordinal) < rows.IndexOf("⟆ watching", StringComparison.Ordinal), rows);
         Assert.Equal(nameof(SystemLineItem), Kinds(model)[^1]);
     }
 
@@ -84,7 +84,7 @@ public sealed class HeldLineRenderTests
 
         var rows = Rows(model);
         var b = rows.IndexOf("letter b", StringComparison.Ordinal);
-        var paused = rows.IndexOf("♯ inbox paused", StringComparison.Ordinal);
+        var paused = rows.IndexOf("⟆ inbox paused", StringComparison.Ordinal);
         var reply = rows.IndexOf("● read both", StringComparison.Ordinal);
         Assert.True(b < paused && paused < reply, rows);
     }
@@ -99,7 +99,7 @@ public sealed class HeldLineRenderTests
         r.OnQueuedDelivered(new Gatto.Core.Client.ChatMessage("user", "C:\\inbox\\b.md\n\nletter b"));
         r.EndTurn();
         Assert.Equal([nameof(UserEchoItem), nameof(LetterItem), nameof(UserEchoItem)], Kinds(model)[..3]);
-        Assert.Contains("♯ inbox: inbox\\a.md", Rows(model));
+        Assert.Contains("⟆ inbox: inbox\\a.md", Rows(model));
     }
 
     [Fact]

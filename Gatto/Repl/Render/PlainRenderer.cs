@@ -56,7 +56,7 @@ public sealed class PlainRenderer(ReasoningMode reasoning = ReasoningMode.Collap
     //a tool's pictures as gatto's own line, live and on replay, since the plain face has no block for them
     public void OnImagesDelivered(ChatMessage record) => Console.WriteLine(ImageLine(record, _glyphs));
 
-    internal static string ImageLine(ChatMessage record, GlyphSet g) => $"\n{g.Sharp} " + TermText.Sanitize(record.Content ?? "");
+    internal static string ImageLine(ChatMessage record, GlyphSet g) => $"\n{g.Notice} " + TermText.Sanitize(record.Content ?? "");
 
     private static string Truncate(string s, int max, GlyphSet g) =>
         s.Length <= max ? s : s[..max] + g.Ellipsis;

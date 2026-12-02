@@ -12,7 +12,7 @@ public sealed partial class Repl
 {
     //a restored background end prints its head line as gatto's own line. the plain face has no block to fold the output in
     private void PlainBackgroundEcho(Gatto.Core.Client.ChatMessage end) =>
-        Console.WriteLine($"\n{_glyphs.Sharp} " + TermText.Sanitize(Gatto.Core.Tools.BackgroundTasks.HeadOf(end.Content)));
+        Console.WriteLine($"\n{_glyphs.Notice} " + TermText.Sanitize(Gatto.Core.Tools.BackgroundTasks.HeadOf(end.Content)));
 
     //plain loop
     private async Task<int> RunPlainAsync(CancellationToken appCt)
@@ -23,13 +23,13 @@ public sealed partial class Repl
         Console.WriteLine($"gatto{sep}{(DisplayRole() is { } shown ? shown + sep : "")}{Gatto.Core.Models.ServedModelName.Display(modelName)}{sep}v{Gatto.Core.GattoVersion.String}");
         Console.WriteLine("(/quit to exit, /new to reset, Ctrl+C aborts a turn)");
         //the same system line the rich path commits, printed literally here, plain has no renderer to hang the marker on
-        if (memoryWarning is not null) Console.WriteLine($"{_glyphs.Sharp} " + memoryWarning);
-        if (cloudNotice is not null) Console.WriteLine($"{_glyphs.Sharp} " + cloudNotice);
-        if (servedNotice is not null) Console.WriteLine($"{_glyphs.Sharp} " + servedNotice);
-        foreach (var w in LaunchWarningsNow()) Console.WriteLine($"{_glyphs.Sharp} " + TermText.Sanitize(w));   //an extension's error text reaches this list, so strip it like OnWarning does
-        if (sandboxNotice is not null) Console.WriteLine($"{_glyphs.Sharp} " + sandboxNotice);
-        if (wildNotice is not null) Console.WriteLine($"{_glyphs.Sharp} " + wildNotice);
-        if (inbox) Console.WriteLine($"{_glyphs.Sharp} inbox not opened, the plain face has no inbox");   //said once, a silent non-arm would read as an open inbox
+        if (memoryWarning is not null) Console.WriteLine($"{_glyphs.Notice} " + memoryWarning);
+        if (cloudNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + cloudNotice);
+        if (servedNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + servedNotice);
+        foreach (var w in LaunchWarningsNow()) Console.WriteLine($"{_glyphs.Notice} " + TermText.Sanitize(w));   //an extension's error text reaches this list, so strip it like OnWarning does
+        if (sandboxNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + sandboxNotice);
+        if (wildNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + wildNotice);
+        if (inbox) Console.WriteLine($"{_glyphs.Notice} inbox not opened, the plain face has no inbox");   //said once, a silent non-arm would read as an open inbox
 
         var renderer = new PlainRenderer(reasoning, _glyphs);
         //the resumedFrom flag on its own still prints the marker, a compact-then-quit session has no turns to replay
@@ -110,7 +110,7 @@ public sealed partial class Repl
             }
             if (SlashGate.TryMatchCommand(trimmedLine, "/wild", out var wildArg))
             {
-                Console.WriteLine(HandleWild(wildArg));
+                foreach (var said in HandleWild(wildArg)) Console.WriteLine(said);
                 continue;
             }
             if (SlashGate.TryMatchCommand(trimmedLine, "/sandbox", out var sandboxArg))
@@ -156,12 +156,12 @@ public sealed partial class Repl
             //the plain face never arms a registry, so it has no task to list or end
             if (trimmedLine == "/tasks")
             {
-                Console.WriteLine($"{_glyphs.Sharp} {NoBackgroundTasks}");
+                Console.WriteLine($"{_glyphs.Notice} {NoBackgroundTasks}");
                 continue;
             }
             if (SlashGate.TryMatchCommand(trimmedLine, "/tasks", out var tasksArg) && tasksArg.Trim().StartsWith("kill", StringComparison.Ordinal))
             {
-                Console.WriteLine($"{_glyphs.Sharp} no background task {TermText.Sanitize(tasksArg.Trim()[4..].Trim())}");
+                Console.WriteLine($"{_glyphs.Notice} no background task {TermText.Sanitize(tasksArg.Trim()[4..].Trim())}");
                 continue;
             }
             if (trimmedLine == "/tools")
@@ -191,7 +191,7 @@ public sealed partial class Repl
             }
             if (MatchRegistered(trimmedLine) is { } reg)
             {
-                await AnswerRegisteredAsync(reg.Row, reg.Arg, Console.WriteLine, null, appCt);
+                await AnswerRegisteredAsync(reg.Row, reg.Arg, l => Console.WriteLine(l.Text), null, appCt);
                 continue;
             }
             if (trimmedLine == "/compact")
@@ -209,7 +209,7 @@ public sealed partial class Repl
             }
             if (SlashGate.TryMatchCommand(trimmedLine, "/name", out var nameArg))
             {
-                if (NameCommand(nameArg) is { } answer) Console.WriteLine($"{_glyphs.Sharp} " + answer);
+                if (NameCommand(nameArg) is { } answer) Console.WriteLine($"{_glyphs.Notice} " + answer);
                 continue;
             }
             if (trimmedLine == "/role" || trimmedLine.StartsWith("/role ", StringComparison.Ordinal))
@@ -232,7 +232,7 @@ public sealed partial class Repl
             if (trimmedLine == "/model" || trimmedLine.StartsWith("/model ", StringComparison.Ordinal))
             {
                 //the same body the rich dispatch runs, this site keeps its own sink and control-flow keyword, there is no chrome to refresh here
-                if (HandleModelCommand(trimmedLine, renderer, Console.WriteLine, out var notice, out var effortNotice))
+                if (HandleModelCommand(trimmedLine, renderer, l => Console.WriteLine(l.Text), out var notice, out var effortNotice))
                 {
                     Console.WriteLine(notice ?? CommandText.ModelLine(modelName));
                     if (effortNotice is not null) Console.WriteLine(effortNotice);
@@ -249,7 +249,7 @@ public sealed partial class Repl
             }
             //a skill typed by its name runs the turn below on its own record, ahead of the net that answers an argument
             var invoked = MatchSkill(trimmedLine);
-            if (invoked is { } named && FirstPathRow(named.Skill) is { } pathRow) Console.WriteLine($"{_glyphs.Sharp} {pathRow}");
+            if (invoked is { } named && FirstPathRow(named.Skill) is { } pathRow) Console.WriteLine($"{_glyphs.Notice} {pathRow}");
             if (await ExtensionWordsAsync(trimmedLine, appCt) is { } extensionRows)
             {
                 foreach (var row in extensionRows) Console.WriteLine(row);
@@ -307,7 +307,7 @@ public sealed partial class Repl
             }
             //the plain face has no click, so its row names every link
             if (TakeCited() is { } cited && kept)
-                Console.WriteLine($"{_glyphs.Sharp} {CitedItem.Head}{string.Join($" {_glyphs.Dot} ", cited.Select(CitedItem.Drawn))}");
+                Console.WriteLine($"{_glyphs.Notice} {CitedItem.Head}{string.Join($" {_glyphs.Dot} ", cited.Select(CitedItem.Drawn))}");
             MaybeOfferCompact(renderer);
         }
         return 0;

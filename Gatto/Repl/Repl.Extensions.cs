@@ -1,6 +1,7 @@
 using Gatto.Repl.Commands;
 using Gatto.Repl.Input;
 using Gatto.Repl.Prompts;
+using Gatto.Repl.Render;
 using Gatto.Terminal;
 
 namespace Gatto.Repl;
@@ -12,11 +13,11 @@ public sealed partial class Repl
     private static readonly FooterKey[] ExtensionToggleKeys = [new("Space", "on or off"), new("Esc", "close")];
 
     //the rows a worded /extensions answers, null for any other line, so both faces print what the CLI prints
-    private async Task<IReadOnlyList<string>?> ExtensionWordsAsync(string trimmed, CancellationToken ct)
+    private async Task<IReadOnlyList<SystemLine>?> ExtensionWordsAsync(string trimmed, CancellationToken ct)
     {
         if (!SlashGate.TryMatchCommand(trimmed, ExtensionVerbs.ReplCommand, out var arg) || ExtensionVerbs.Words(arg) is not { Count: > 0 } words) return null;
-        if (extensionCommands is null) return ExtensionVerbs.Usage(ExtensionVerbs.ReplCommand);
-        return (await ExtensionVerbs.RunAsync(words, extensionCommands, _glyphs, ExtensionVerbs.ReplCommand, ct)).Lines;
+        if (extensionCommands is null) return [.. ExtensionVerbs.Usage(ExtensionVerbs.ReplCommand).Select(u => new SystemLine(u))];
+        return (await ExtensionVerbs.RunRowsAsync(words, extensionCommands, _glyphs, ExtensionVerbs.ReplCommand, ct)).Rows;
     }
     //a throw out of the panel is said on a system line between blocks, and the composer keeps what it had
     private void OpenExtensionsOrSay(RichState s)
@@ -24,7 +25,7 @@ public sealed partial class Repl
         try { OpenExtensions(s); }
         catch (Exception ex)
         {
-            lock (s.Gate) s.Renderer.CommitSystemBetweenBlocks(ex.Message, transient: true);
+            lock (s.Gate) s.Renderer.CommitSystemBetweenBlocks(ex.Message, transient: true, SystemTone.Fail);
         }
     }
 

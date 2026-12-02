@@ -150,7 +150,7 @@ public class QueuePullTests : IDisposable
         var end = Assert.Single(rows, r => r.Visible.Contains("background task 2", StringComparison.Ordinal));
         Assert.Equal(GlyphSet.Unicode.Prompt + " hello there", typed.Visible.Trim());
         Assert.Contains(band, typed.Rendered, StringComparison.Ordinal);
-        Assert.Equal(GlyphSet.Unicode.Sharp + " background task 2 ended · exit 0 · 3s", end.Visible.Trim());
+        Assert.Equal(GlyphSet.Unicode.Notice + " background task 2 ended · exit 0 · 3s", end.Visible.Trim());
         Assert.DoesNotContain(band, end.Rendered, StringComparison.Ordinal);
         Assert.DoesNotContain(GlyphSet.Unicode.Prompt, end.Visible, StringComparison.Ordinal);
     }

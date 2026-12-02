@@ -56,19 +56,19 @@ public sealed partial class Repl
     internal string ShownModelForTest => ShownModel;
 
     //the handshake's own words are the extension's rows, this is the one line after them
-    private async Task<string> LoginLineAsync(CancellationToken ct)
+    private async Task<SystemLine> LoginLineAsync(CancellationToken ct)
     {
         if (loginNow is null) return noLoginLine ?? LocalLogin;
         try { return "logged in as " + await loginNow(ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return "login cancelled"; }
-        catch (Exception ex) { return TermText.Sanitize(ex.Message); }
+        catch (Exception ex) { return new(TermText.Sanitize(ex.Message), SystemTone.Fail); }
     }
 
-    private string LogoutLine()
+    private SystemLine LogoutLine()
     {
         if (logoutNow is null) return noLoginLine ?? LocalLogin;
         try { return logoutNow(); }
-        catch (Exception ex) { return TermText.Sanitize(ex.Message); }
+        catch (Exception ex) { return new(TermText.Sanitize(ex.Message), SystemTone.Fail); }
     }
 
     //the reader-less allowance sentence, the line UsageLinesAsync returns when there is no reader
@@ -144,7 +144,7 @@ public sealed partial class Repl
         if (words.Length == 0 || words[0] != "kill") return false;
         var which = words.Length > 1 ? words[1] : "";
         if (!(int.TryParse(which, out var number) && _tasks?.Kill(number, Gatto.Core.Tools.BackgroundTasks.ByTasks) == true))
-            s.Renderer.CommitSystemBetweenBlocks($"no background task {which}", transient: true);
+            s.Renderer.CommitSystemBetweenBlocks($"no background task {which}", transient: true, SystemTone.Warn);
         return true;
     }
 
@@ -153,7 +153,7 @@ public sealed partial class Repl
     {
         if (!SlashGate.TryMatchCommand(text.Trim(), "/inbox", out var arg)) return false;
         arg = arg.Trim();
-        string line;
+        SystemLine line;
         if (arg == "off")
         {
             line = _watch is null ? "no inbox open" : "inbox closed";
@@ -166,7 +166,7 @@ public sealed partial class Repl
             line = $"inbox open: {Shown(armed.Folder)}";
         }
         else line = ArmWatch(arg.Length == 0 ? SeatInbox() : Path.Combine(cwd, arg), hold: false, s, queue);
-        s.Renderer.CommitSystemBetweenBlocks(line);
+        s.Renderer.CommitSystemBetweenBlocks(line.Text, tone: line.Tone);
         return true;
     }
 
@@ -180,12 +180,12 @@ public sealed partial class Repl
         if (SlashGate.TryMatchCommand(trimmed, "/wild", out var wildArg))
         {
             if (wildArg.Length > 0 && wildArg != "always" && wildArg != "never") return false;
-            SayWild(wildArg, line => s.Renderer.CommitSystemBetweenBlocks(line), s);
+            SayWild(wildArg, l => s.Renderer.CommitSystemBetweenBlocks(l.Text, tone: l.Tone), s);
             return true;
         }
         if (trimmed == "/safe")
         {
-            SaySafe(line => s.Renderer.CommitSystemBetweenBlocks(line), s);
+            SaySafe(l => s.Renderer.CommitSystemBetweenBlocks(l.Text, tone: l.Tone), s);
             return true;
         }
         //a bare /role names the running role, a name to switch to waits in the queue
@@ -197,12 +197,12 @@ public sealed partial class Repl
         //the bare show answers at once, on and off wait in the queue
         if (trimmed == "/sandbox")
         {
-            s.Renderer.CommitSystemBetweenBlocks(HandleSandbox(""));
+            s.Renderer.CommitSystemBetweenBlocks(HandleSandbox("").Text);
             return true;
         }
         if (SlashGate.TryMatchCommand(trimmed, "/model", out var modelArg) && modelArg == QuantArg)
         {
-            SayModelQuant(line => s.Renderer.CommitSystemBetweenBlocks(line));
+            SayModelQuant(l => s.Renderer.CommitSystemBetweenBlocks(l.Text, tone: l.Tone));
             return true;
         }
         //a reader of the provider waits in the queue, the reader-less sentence needs no wait
@@ -222,18 +222,18 @@ public sealed partial class Repl
         Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(cwd), "mailbox", "gatto", MailboxName(Gatto.Core.Models.ServedModelName.Display(modelName)), MailboxName(roleName));
 
     //the one site that arms a watch, for /inbox, the launch and /new. a failed arm leaves the inbox that was open as it was, and the line says which happened
-    private string ArmWatch(string folder, bool hold, RichState s, DispatchQueue queue)
+    private SystemLine ArmWatch(string folder, bool hold, RichState s, DispatchQueue queue)
     {
         try
         {
-            var w = Watch.Arm(folder, _watchSink!, row => s.Renderer.CommitSystemBeforeNextReply(row), hold, inboxPause);
+            var w = Watch.Arm(folder, _watchSink!, row => s.Renderer.CommitSystemBeforeNextReply(row, SystemTone.Warn), hold, inboxPause);
             Disarm(s, queue);
             lock (s.Gate) _watch = w;
             w.Start();
             var held = w.Held;
             return $"inbox open: {Shown(w.Folder)}" + (held > 0 ? $", {Gatto.Core.Plural.Of(held, "letter")} waiting" : "");
         }
-        catch (Exception ex) { return $"inbox not opened: {ex.Message}"; }
+        catch (Exception ex) { return new($"inbox not opened: {ex.Message}", SystemTone.Fail); }
     }
 
     //the name acts at once on the composer thread, at rest and during a turn, and reaches no model. the file is written here only while nothing dispatches, so it never races a turn's own saves
@@ -306,14 +306,15 @@ public sealed partial class Repl
         [.. SlashCommands.All, .. _commands.Rows.Select(r => new SlashCommands.Cmd(r.Name, r.Args, r.Summary, Source: r.SourceFile)), .. SkillRows()];
 
     //a registered handler's answer said through the face's sink. a listing is a panel on the rich face and a table on the plain one, and a throw is its message alone
-    private async Task AnswerRegisteredAsync(Gatto.Core.Commands.CommandRow row, string arg, Action<string> say, RichState? s, CancellationToken appCt)
+    private async Task AnswerRegisteredAsync(Gatto.Core.Commands.CommandRow row, string arg, Action<SystemLine> say, RichState? s, CancellationToken appCt)
     {
         Gatto.Core.Commands.CommandAnswer answer;
+        var tone = SystemTone.Plain;
         try { answer = await row.Handler(arg, appCt) ?? ""; }
-        catch (Exception ex) { answer = ex.Message; }
+        catch (Exception ex) { (answer, tone) = (ex.Message, SystemTone.Fail); }
         if (answer is not Gatto.Core.Commands.CommandAnswer.List { Value: { } listing })
         {
-            SayLines((answer as Gatto.Core.Commands.CommandAnswer.Text)?.Value ?? "", say);   //a null listing reads as empty text, never a throw outside the handler's catch
+            SayLines((answer as Gatto.Core.Commands.CommandAnswer.Text)?.Value ?? "", say, tone);   //a null listing reads as empty text, never a throw outside the handler's catch
             return;
         }
         var (drawn, chosen) = s is null ? (false, null) : ShowListing(s, row.Name, listing, appCt);
@@ -325,14 +326,14 @@ public sealed partial class Repl
         if (chosen is not { } picked) return;
         string text;
         try { text = await listing.Pick(picked) ?? ""; }   //the extension's callback, so its throw is its message as the handler's is
-        catch (Exception ex) { text = ex.Message; }
-        SayLines(text, say);
+        catch (Exception ex) { (text, tone) = (ex.Message, SystemTone.Fail); }
+        SayLines(text, say, tone);
     }
 
     //one row per line and each line sanitised, since it is an extension's text
-    private static void SayLines(string text, Action<string> say)
+    private static void SayLines(string text, Action<SystemLine> say, SystemTone tone)
     {
-        foreach (var line in text.Split('\n')) say(TermText.Sanitize(line));
+        foreach (var line in text.Split('\n')) say(new(TermText.Sanitize(line), tone));
     }
 
     //the listing's one show on the rest path, drawn as /tools draws its panel. not drawn when the face has no live painter or pump, the pick null on Esc
@@ -360,7 +361,7 @@ public sealed partial class Repl
 
     //the usage line a bare /remember prints, no turn is dispatched
     internal const string RememberUsage =
-        "usage: /remember <text> — bank a note to project memory, in the model's own words";
+        "usage: /remember <text>: bank a note to project memory, in the model's own words";
 
     //what /remember says in a seat without the tool its prompt names, no turn is dispatched
     internal const string RememberUnarmed = "/remember needs memory_write, which is not armed this session";
@@ -398,8 +399,10 @@ public sealed partial class Repl
         {
             //the compactor's reason, which carries the kept replies' path when no earlier line of this compaction named it
             var why = ct.IsCancellationRequested ? null : compactor.LastFailure;
-            var head = ct.IsCancellationRequested ? "compact stopped" : why is null ? "compact failed" : $"compact failed: {why}";
-            observer.OnWarning(head + " — session unchanged" + (why is null ? compactor.KeepLocationOnce() : ""));
+            var head = ct.IsCancellationRequested ? "compact stopped" : why is null ? "compact failed" : $"compact failed: {why.TrimEnd('.')}";
+            var line = head + ", session unchanged" + (why is null ? compactor.KeepLocationOnce() : "");
+            if (ct.IsCancellationRequested) observer.OnNotice(line);   //the user stopped it, so nothing failed
+            else observer.OnFailure(line);
             return null;                              //null tells the caller to abort, the old session stays live
         }
         //project memory banks here because the user chose this boundary, and the stripped text is what the rest of the method sees
@@ -484,47 +487,49 @@ public sealed partial class Repl
     }
 
     internal const string WildUsage =
-        "usage: /wild [always|never] — toggle wild mode; always/never also persists for this project";
+        "usage: /wild [always|never]: toggle wild mode; always/never also persists for this project";
 
-    //shared /wild dispatch, the persistence variants return two lines and the rich caller commits one row per line. every string is a literal but the forbidding file's path, which goes through Sanitize, and Shift+Tab comes through here too
-    private string HandleWild(string arg)
+    //shared /wild dispatch, the persistence variants return two lines. every string is a literal but the forbidding file's path, which goes through Sanitize, and Shift+Tab comes through here too
+    private IReadOnlyList<SystemLine> HandleWild(string arg)
     {
-        if (wild is null) return "wild mode is unavailable in this session";
+        if (wild is null) return ["wild mode is unavailable in this session"];
         if (wild.ForbiddenBy is { } by && (arg == "always" || (arg == "" && !wild.On)))
-            return $"wild mode stays off: {TermText.Sanitize(by)} sets \"wild\": false for this project";
+            return [new($"wild mode stays off: {TermText.Sanitize(by)} sets \"wild\": false for this project", SystemTone.Warn)];
         switch (arg)
         {
             case "":
                 wild.On = !wild.On;
-                return CommandText.WildLine(wild.On, _glyphs);
+                return [WildSays(wild.On)];
             case "always":
                 wild.On = true;
                 persistWild?.Invoke(true);
-                return CommandText.WildLine(true, _glyphs) + "\npersisted for this project in your gatto home — /wild never removes it";
+                return [WildSays(true), "persisted for this project in your gatto home, /wild never removes it"];
             case "never":
                 wild.On = false;
                 var hadGrant = wildPersisted?.Invoke() == true;   //read before the persist below clears the grant
                 persistWild?.Invoke(false);
                 //the next-launch row only where gatto.json's wild would really start the next launch, a project veto keeps it off
-                return (wildFromHome && wild.ForbiddenBy is null
-                        ? "wild mode off for this session, gatto.json sets \"wild\": true, so it is on again next launch"
-                        : CommandText.WildLine(false, _glyphs))
-                    + (hadGrant ? "\npersistence removed from your gatto home" : "");
+                SystemLine off = wildFromHome && wild.ForbiddenBy is null
+                    ? "wild mode off for this session, gatto.json sets \"wild\": true, so it is on again next launch"
+                    : WildSays(false);
+                return hadGrant ? [off, (SystemLine)"persistence removed from your gatto home"] : [off];
             default:
-                return WildUsage;
+                return [WildUsage];
         }
     }
 
+    //wild on takes the guard away, so it draws as a warning and off does not
+    private SystemLine WildSays(bool on) => new(CommandText.WildLine(on, _glyphs), on ? SystemTone.Warn : SystemTone.Plain);
+
     //the /wild answer through either sink, the Shift+Tab key and the slash command cannot drift
-    private void SayWild(string arg, Action<string> say, RichState s)
+    private void SayWild(string arg, Action<SystemLine> say, RichState s)
     {
-        //one say call per line, a newline inside one call is stripped and two rows mash together
-        foreach (var line in HandleWild(arg).Split('\n')) say(line);
+        foreach (var line in HandleWild(arg)) say(line);
         s.Refresh();          //the footer's wild chip must reflect the flip
     }
 
     //the mode is for the process: /sandbox says its state, on turns it on, and off names what keeps it on
-    internal string HandleSandbox(string arg)
+    internal SystemLine HandleSandbox(string arg)
     {
         if (sandbox is null || !OperatingSystem.IsWindows()) return "sandbox off";
         switch (arg)
@@ -533,10 +538,10 @@ public sealed partial class Repl
                 return TermText.Sanitize(sandbox.Line);
             case "on":
                 try { sandbox.TurnOn("/sandbox on"); }
-                catch (GattoConfigException ex) { return TermText.Sanitize(ex.Message); }
+                catch (GattoConfigException ex) { return new(TermText.Sanitize(ex.Message), SystemTone.Fail); }
                 return TermText.Sanitize(sandbox.Line);
             case "off":
-                return TermText.Sanitize(sandbox.On ? sandbox.OffRefusal : sandbox.Line);
+                return sandbox.On ? new SystemLine(TermText.Sanitize(sandbox.OffRefusal), SystemTone.Warn) : TermText.Sanitize(sandbox.Line);
             default:
                 return SandboxUsage;
         }
@@ -545,26 +550,26 @@ public sealed partial class Repl
     internal const string SandboxUsage = "usage: /sandbox [on]";
 
     //writes the last reply to the path the user typed, or to a name of its own on a bare save, and never replaces a file. the model cannot type a command, so only the gatto home is refused
-    internal string HandleSave(string arg)
+    internal SystemLine HandleSave(string arg)
     {
-        if (LastTextExchange(convo)?.Assistant is not { } text) return "nothing to save";
+        if (LastTextExchange(convo)?.Assistant is not { } text) return new("nothing to save", SystemTone.Warn);
         if (arg.Length == 0) arg = BareSaveName(cwd, DateTime.Now);
         try
         {
             var path = Gatto.Core.Tools.ToolArgs.Resolve(cwd, arg);
             if (WithSeparator(path).StartsWith(WithSeparator(Path.GetFullPath(Gatto.Core.Home.GattoHome.Resolve())), StringComparison.OrdinalIgnoreCase))
-                return SaveIntoHome;
+                return new(SaveIntoHome, SystemTone.Fail);
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             var bytes = System.Text.Encoding.UTF8.GetBytes(text);
             FileStream file;
             //the open is the refusal, so a file that appears after any earlier look is still never replaced
             try { file = new FileStream(path, FileMode.CreateNew, FileAccess.Write); }
-            catch (IOException) when (File.Exists(path)) { return TermText.Sanitize($"{arg} exists"); }
+            catch (IOException) when (File.Exists(path)) { return new(TermText.Sanitize($"{arg} exists"), SystemTone.Fail); }
             using (file) file.Write(bytes);
             return TermText.Sanitize($"saved {Plural.Of(bytes.Length, "byte")} to {path}");
         }
-        catch (Exception ex) { return TermText.Sanitize($"not saved: {ex.Message}"); }
+        catch (Exception ex) { return new(TermText.Sanitize($"not saved: {ex.Message}"), SystemTone.Fail); }
     }
 
     //a folder path with one trailing separator, so a sibling whose name starts with the home's is not read as inside it
@@ -590,7 +595,7 @@ public sealed partial class Repl
     }
 
     //the /safe answer through either sink
-    private void SaySafe(Action<string> say, RichState s)
+    private void SaySafe(Action<SystemLine> say, RichState s)
     {
         say(HandleSafe());
         s.Refresh();
@@ -614,7 +619,7 @@ public sealed partial class Repl
     }
 
     internal const string PermissionsUsage =
-        "usage: /permissions [all | revoke <n>] — list or revoke standing grants";
+        "usage: /permissions [all | revoke <n>]: list or revoke standing grants";
 
     internal const string PermissionsUnavailable = "permissions are unavailable in this session";
 
@@ -634,12 +639,12 @@ public sealed partial class Repl
         if (!int.TryParse(numberText, out var n))
             //int.TryParse fails the same way for overflow and for garbage, so a numeric value that does not fit is answered as an out-of-range index
             return LooksNumeric(numberText)
-                ? $"no grant numbered {numberText} — /permissions lists the current grants"
-                : $"'{numberText}' is not a number — {PermissionsUsage}";
+                ? $"no grant numbered {numberText}, /permissions lists the current grants"
+                : $"'{numberText}' is not a number: {PermissionsUsage}";
 
         var removed = permissions.RevokeAt(n - 1);   //the listing numbers grants from 1, the store counts from 0
         if (removed is null)
-            return $"no grant numbered {n} — /permissions lists the current grants";
+            return $"no grant numbered {n}, /permissions lists the current grants";
 
         return PermissionsPanel.Revoked(removed);
     }
@@ -695,8 +700,8 @@ public sealed partial class Repl
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             //recorded as well as warned, the observer channel alone loses this on a rotation
-            _lastBankFailure = $"memory not updated — {ex.Message}";
-            observer.OnWarning(_lastBankFailure);
+            _lastBankFailure = $"memory not updated: {ex.Message}";
+            observer.OnFailure(_lastBankFailure);
             return (0, 0);
         }
     }
@@ -716,7 +721,7 @@ public sealed partial class Repl
 
     //the sentence that sends the user to another terminal and back, all three clauses are needed
     internal const string AddMovedText =
-        "adding a model needs its own terminal — run gatto model there, then /model to switch to it";
+        "adding a model needs its own terminal, run gatto model there, then /model to switch to it";
 
     //the word that names a model's files, chosen so it cannot collide with a model id
     internal const string QuantArg = "quant";
@@ -737,7 +742,7 @@ public sealed partial class Repl
             if (items.Count == 0)
             {
                 //send the user to gatto model, which is where a model is added now
-                renderer.OnWarning("no models — run gatto model to add one");
+                renderer.OnWarning("no models, run gatto model to add one");
                 return (null, null, false);
             }
 
@@ -762,7 +767,7 @@ public sealed partial class Repl
                     var problem = setDefault!(items[at].Id);
                     if (problem is null && setDefaultEffort is not null && items[at].Levels is { Count: > 0 } && outcome.Setting is { } level)
                         problem = setDefaultEffort(items[at].Id, level);
-                    if (problem is not null) renderer.OnWarning(problem);
+                    if (problem is not null) renderer.OnFailure(problem);
                 }
                 openAt = at;
                 continue;
@@ -835,14 +840,14 @@ public sealed partial class Repl
 
 
     //the two answers a bare /model quant gives, the refusal of an unmanaged endpoint else the file rows, said through the caller's sink
-    private void SayModelQuant(Action<string> say)
+    private void SayModelQuant(Action<SystemLine> say)
     {
-        if (unmanagedNotice is { Length: > 0 } unmanaged) say(unmanaged);
+        if (unmanagedNotice is { Length: > 0 } unmanaged) say(new(unmanaged, SystemTone.Warn));
         else say(CommandText.QuantLines(modelFiles, _glyphs));
     }
 
     //the one body behind /model, it returns true only when a switch happened and hands the caller the line to say in its place
-    private bool HandleModelCommand(string trimmed, ITurnObserver picker, Action<string> say,
+    private bool HandleModelCommand(string trimmed, ITurnObserver picker, Action<SystemLine> say,
         out string? switchNotice, out string? effortNotice)
     {
         switchNotice = null;
@@ -850,7 +855,7 @@ public sealed partial class Repl
         //refuse before the picker, a connect endpoint does not swap models and a picker there could arm one against a server gatto does not manage
         if (unmanagedNotice is { Length: > 0 } unmanaged)
         {
-            say(unmanaged);
+            say(new(unmanaged, SystemTone.Warn));
             return false;
         }
 
@@ -910,13 +915,13 @@ public sealed partial class Repl
         }
         if (switchModel is null)
         {
-            say(ModelSwitchUnavailable);
+            say(new(ModelSwitchUnavailable, SystemTone.Fail));
             return false;
         }
         var result = switchModel(arg, answered);
         if (!result.Success)
         {
-            say(result.Message ?? ModelSwitchFailed);
+            say(new(result.Message ?? ModelSwitchFailed, SystemTone.Fail));
             return false;
         }
 

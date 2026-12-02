@@ -66,7 +66,17 @@ public static class TranscriptStore
             if (lineKind == LineKind.Skip) continue;
             if (lineKind == LineKind.Event)
             {
-                if (ParseEvent(el.GetProperty("event").GetString()!, el, last) is { } ev) model.Append(ev);
+                if (ParseEvent(el.GetProperty("event").GetString()!, el, last) is { } ev)
+                {
+                    //no chat record holds a typed command, so the first row of its answer brings it back
+                    if (ev is SystemLineItem { Command: { } typed } row
+                        && (row.Place == SystemPlace.AnswerHead || model.Items is not [.., SystemLineItem { Place: not SystemPlace.Notice }]))
+                    {
+                        model.Append(new UserEchoItem(typed.Split('\n')));
+                        ev = row with { Place = SystemPlace.AnswerHead };
+                    }
+                    model.Append(ev);
+                }
                 continue;
             }
             if (torn.Contains(++chatAt)) continue;
@@ -170,7 +180,17 @@ public static class TranscriptStore
             w.WriteStartObject();
             switch (ev)
             {
-                case SystemLineItem s: w.WriteString("event", "system"); w.WriteString("text", s.Text); break;
+                case SystemLineItem s:
+                    w.WriteString("event", "system");
+                    w.WriteString("text", s.Text);
+                    //each field is written only when it applies, so a plain notice keeps the two fields alone
+                    if (s.Tone != SystemTone.Plain) w.WriteString("tone", s.Tone.ToString().ToLowerInvariant());
+                    if (s.Place != SystemPlace.Notice && s.Command is { } command)
+                    {
+                        w.WriteString("command", command);
+                        if (s.Place == SystemPlace.AnswerHead) w.WriteBoolean("head", true);
+                    }
+                    break;
                 case ListingItem li:
                     //a listing saves its spec so it is measured again at whatever width it is replayed into
                     w.WriteString("event", "listing");
@@ -234,6 +254,18 @@ public static class TranscriptStore
             foreach (var r in arr.EnumerateArray()) if (r.ValueKind == JsonValueKind.String) list.Add(r.GetString()!);
             return list;
         }
+        SystemLineItem SystemRow()
+        {
+            string? Str(string prop) => el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            var command = Str("command");
+            return new SystemLineItem(Text(), after)
+            {
+                Tone = Str("tone") switch { "dim" => SystemTone.Dim, "warn" => SystemTone.Warn, "fail" => SystemTone.Fail, _ => SystemTone.Plain },
+                Command = command,
+                Place = command is null ? SystemPlace.Notice
+                    : el.TryGetProperty("head", out var h) && h.ValueKind == JsonValueKind.True ? SystemPlace.AnswerHead : SystemPlace.AnswerRow,
+            };
+        }
         TableSpec ParsedSpec()
         {
             List<string> Strings(string prop)
@@ -262,7 +294,7 @@ public static class TranscriptStore
 
         return kind switch
         {
-            "system" => new SystemLineItem(Text(), after),
+            "system" => SystemRow(),
             //an old record may still hold a "boxed": false, and an unknown field is ignored in both directions
             "listing" => new ListingItem(ParsedSpec(), after),
             "completion" => new CompletionItem(Text(), after),

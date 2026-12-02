@@ -425,21 +425,44 @@ public static class ItemRender
         return true;
     }
 
-    //a system line in the warn colour, with its text sanitized since it comes from the endpoint
+    //a system row: a notice opens with its mark in the gutter, an answer hangs four cells in and only its first row draws the corner. sanitized since the text may come from the endpoint
     public static List<RenderedRow> SystemRowsTagged(string text, Theme theme, int width,
-        GlyphSet? glyphs) =>
-        SystemRowsCore(text, theme, width, glyphs ?? GlyphSet.Unicode);
+        GlyphSet? glyphs, SystemTone tone = SystemTone.Plain, SystemPlace place = SystemPlace.Notice)
+    {
+        var g = glyphs ?? GlyphSet.Unicode;
+        var body = OwnDot(TermText.Sanitize(text), g);
+        string Ink(string s) => tone switch
+        {
+            SystemTone.Dim => theme.Paint(s, Theme.Dim),
+            SystemTone.Warn => theme.Paint(s, Theme.Warn),
+            SystemTone.Fail => theme.Paint(s, Theme.Err),
+            _ => s,
+        };
+        var mark = tone switch
+        {
+            SystemTone.Warn => Theme.Warn,
+            SystemTone.Fail => Theme.Err,
+            _ => place == SystemPlace.Notice ? Theme.Accent : Theme.Dim,
+        };
+        if (place == SystemPlace.Notice)
+            return GutterWrap.RowsTagged(theme.Paint(g.Notice, mark) + " ", g.Notice + " ", body, width, Ink).ToList();
+        var lead = place == SystemPlace.AnswerHead ? GutterWrap.Hang + theme.Paint(g.Corner, mark) + " " : AnswerHang;
+        if (width <= AnswerHang.Length + 2) return [new RenderedRow(lead + Ink(body), false)];
+        var budget = width - AnswerHang.Length;
+        return SoftWrap.Wrap(body, budget, budget)
+            .Select((seg, i) => new RenderedRow((i == 0 ? lead : AnswerHang) + Ink(seg.Text), i > 0, i > 0 ? AnswerHang.Length : 0, i == 0 ? AnswerHang.Length : 0))
+            .ToList();
+    }
 
-    private static List<RenderedRow> SystemRowsCore(string text, Theme theme, int width, GlyphSet g) =>
-        GutterWrap.RowsTagged(theme.Paint(g.Sharp, Theme.Warn) + " ", g.Sharp + " ",
-            OwnDot(TermText.Sanitize(text), g), width, s => theme.Paint(s, Theme.Warn)).ToList();
+    //the gutter and the corner's own two cells, where every row of an answer begins
+    internal const string AnswerHang = GutterWrap.Hang + GutterWrap.Hang;
 
     //a line from the loop holds the middle dot as written, and the row draws the set's own, as a background end's head does
     public static string OwnDot(string text, GlyphSet g) => text.Replace($" {GlyphSet.Unicode.Dot} ", $" {g.Dot} ");
 
     public static List<string> SystemRows(string text, Theme theme, int width,
-        GlyphSet? glyphs) =>
-        SystemRowsTagged(text, theme, width, glyphs).Select(r => r.Text).ToList();
+        GlyphSet? glyphs, SystemTone tone = SystemTone.Plain, SystemPlace place = SystemPlace.Notice) =>
+        SystemRowsTagged(text, theme, width, glyphs, tone, place).Select(r => r.Text).ToList();
 
     //the grey purred-for line, truncated to one row at the window width
     public static IReadOnlyList<string> CompletionRows(string text, Theme theme, int width,

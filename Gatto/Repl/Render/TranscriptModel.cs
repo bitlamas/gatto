@@ -98,7 +98,7 @@ public sealed class TranscriptModel(string role)
     public void Append(TranscriptItem item)
     {
         CloseOpen();
-        item.LeadingBlank = _items.Count > 0;   //one blank separator before every item after the first
+        item.LeadingBlank = _items.Count > 0 && !item.Joins(_items[^1]);   //one blank separator before every item after the first, but for a row that joins the one above
         if (item is ToolBlockItem tb) tb.LinkWords = tb.CanOpen && ++_linkCount <= 2;   //a block that opens only on a narrow row takes no hint and shows the triangle there
         //the second call's block stamps the mark too, a mark already set when its bullet appeared changes nothing
         if (item is ToolBlockItem) MarkThoughtBetweenTools();

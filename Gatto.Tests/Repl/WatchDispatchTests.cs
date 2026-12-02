@@ -37,13 +37,13 @@ public sealed class WatchDispatchTests : IDisposable
         h.Keys.Line("/inbox inbox");
         await h.RunUntilAsync(() =>
         {
-            if (!h.Saw("♯ inbox open: ")) return false;
+            if (!h.Saw("⟆ inbox open: ")) return false;
             folder = h.Watch?.Folder;
             return true;
         });
 
         Assert.Equal(Inbox, folder);
-        Assert.True(h.Saw("♯ inbox open: …\\project\\inbox"), h.Written());
+        Assert.True(h.Saw("⟆ inbox open: …\\project\\inbox"), h.Written());
         Assert.False(h.Saw("inbox open: ~"), h.Written());
     }
 
@@ -53,11 +53,11 @@ public sealed class WatchDispatchTests : IDisposable
         var elsewhere = Path.Combine(_home, "elsewhere");
         var h = new RichReplHarness(_cwd, width: 400);
         h.Keys.Line("/inbox " + elsewhere);
-        await h.RunUntilAsync(() => h.Saw("♯ inbox open: "));
+        await h.RunUntilAsync(() => h.Saw("⟆ inbox open: "));
 
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Assert.StartsWith(profile, elsewhere, StringComparison.OrdinalIgnoreCase);   //the temp folder sits under the profile, so the line must abbreviate it
-        Assert.True(h.Saw("♯ inbox open: ~\\"), h.Written());
+        Assert.True(h.Saw("⟆ inbox open: ~\\"), h.Written());
         Assert.False(h.Saw($"inbox open: {profile}"), h.Written());
     }
 
@@ -488,7 +488,7 @@ public sealed class WatchDispatchTests : IDisposable
             return h.Saw("read b");
         }, unsignalled: true);
 
-        Assert.True(h.Saw($"♯ inbox open: {Shown(Seat)}, 2 letters waiting"), h.Written());
+        Assert.True(h.Saw($"⟆ inbox open: {Shown(Seat)}, 2 letters waiting"), h.Written());
         Assert.Equal(0, before);
         Assert.Equal(3, h.Client.Requests.Count);
         Assert.Equal(["hello", "a.md", "b.md"], Users(h));
@@ -623,7 +623,7 @@ public sealed class WatchDispatchTests : IDisposable
         h.Keys.Line("/quit");
         await h.RunAsync();
 
-        Assert.True(h.Saw($"♯ inbox open: {Shown(Seat)}"), h.Written());
+        Assert.True(h.Saw($"⟆ inbox open: {Shown(Seat)}"), h.Written());
         Assert.False(h.Saw("waiting"), h.Written());
     }
 

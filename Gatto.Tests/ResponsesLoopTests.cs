@@ -69,7 +69,7 @@ public class ResponsesLoopTests
 
         await loop.RunTurnAsync(convo, "go", obs, default);
 
-        Assert.Contains("model returned an empty turn — nothing recorded", obs.Warnings);
+        Assert.Contains("model returned an empty turn, nothing recorded", obs.Warnings);
         Assert.DoesNotContain(convo.Messages, m => m.Role == "assistant");
     }
 

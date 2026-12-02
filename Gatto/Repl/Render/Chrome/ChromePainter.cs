@@ -465,7 +465,7 @@ public sealed class ChromePainter
         if (entry.Task)
             return [.. SoftWrap.Wrap(TermText.Sanitize(entry.Text), wrapAt, wrapAt).Select((seg, i) =>
             {
-                var v = (i == 0 ? _glyphs.Sharp + " " : GutterWrap.Hang) + seg.Text;
+                var v = (i == 0 ? _glyphs.Notice + " " : GutterWrap.Hang) + seg.Text;
                 return (_theme.Paint(v, Theme.Dim), v);
             })];
         var message = entry.Text;

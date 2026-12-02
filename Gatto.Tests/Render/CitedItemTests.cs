@@ -17,7 +17,7 @@ public sealed class CitedItemTests
     {
         var item = new CitedItem(["https://one.example/a", "http://two.example/b"]) { Collapsed = true };
 
-        Assert.Equal(["♯ cited, not seen this session: one.example/a · two.example/b"], Rows(item, 80));
+        Assert.Equal(["⟆ cited, not seen this session: one.example/a · two.example/b"], Rows(item, 80));
         Assert.False(item.Opens(80));
     }
 
@@ -27,7 +27,7 @@ public sealed class CitedItemTests
         var item = new CitedItem(Four) { Collapsed = true };
 
         Assert.Equal(
-            ["♯ cited, not seen this session: one.example/a", "  ⎿ … 3 more · click to expand"],
+            ["⟆ cited, not seen this session: one.example/a", "  ⎿ … 3 more · click to expand"],
             Rows(item, 50));
         Assert.True(item.Opens(50));
     }

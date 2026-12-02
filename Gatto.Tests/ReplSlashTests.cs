@@ -279,7 +279,7 @@ public class ReplWildTests : IDisposable
         var (output, w) = RunWild("/wild sideways\n/quit\n", wild, store);
 
         Assert.Contains(
-            "usage: /wild [always|never] — toggle wild mode; always/never also persists for this project",
+            "usage: /wild [always|never]: toggle wild mode; always/never also persists for this project",
             output);
         Assert.False(w.On);   //an unknown argument must leave the state off.
     }
@@ -368,7 +368,7 @@ public class ReplPermissionsTests : IDisposable
         var output = RunPermissions("/permissions\n/quit\n", store);
 
         Assert.Contains(
-            "wild mode: off — /wild or Shift+Tab toggles it for this session; "
+            "wild mode: off, /wild or Shift+Tab toggles it for this session; "
             + "/wild always|never persists it per project",
             output, StringComparison.Ordinal);
     }
@@ -382,7 +382,7 @@ public class ReplPermissionsTests : IDisposable
         var output = RunPermissions("/permissions\n/quit\n", store);
 
         Assert.Contains(
-            @"/permissions revoke <n> removes one — stored in your gatto home",
+            @"/permissions revoke <n> removes one, stored in your gatto home",
             output, StringComparison.Ordinal);
     }
 
@@ -407,7 +407,7 @@ public class ReplPermissionsTests : IDisposable
 
         Assert.Contains("cmd10", output, StringComparison.Ordinal);
         Assert.DoesNotContain("cmd11", output, StringComparison.Ordinal);
-        Assert.Contains("… 15 more — /permissions all", output, StringComparison.Ordinal);
+        Assert.Contains("… 15 more, /permissions all", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -419,7 +419,7 @@ public class ReplPermissionsTests : IDisposable
         var output = RunPermissions("/permissions all\n/quit\n", store);
 
         Assert.Contains("cmd25", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("more — /permissions all", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("more, /permissions all", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -432,7 +432,7 @@ public class ReplPermissionsTests : IDisposable
         var output = RunPermissions("/permissions\n/quit\n", store);
 
         Assert.Contains("cmd10", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("more — /permissions", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("more, /permissions", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -961,7 +961,7 @@ public class ReplModelSlashTests : IDisposable
     [Fact]
     public void THE_MOVED_SENTENCE_IS_THE_RULED_ONE()
         => Assert.Equal(
-            "adding a model needs its own terminal \u2014 run gatto model there, then /model to switch to it",
+            "adding a model needs its own terminal, run gatto model there, then /model to switch to it",
             Gatto.Repl.Repl.AddMovedText);
 
     [Theory]

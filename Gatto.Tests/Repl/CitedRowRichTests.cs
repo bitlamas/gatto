@@ -37,7 +37,7 @@ public sealed class CitedRowRichTests
         await h.RunAsync();
 
         var screen = h.ScreenText();
-        Assert.Contains("♯ cited, not seen this session: made.up.test/page", screen);
+        Assert.Contains("⟆ cited, not seen this session: made.up.test/page", screen);
         Assert.True(screen.IndexOf("cited, not seen", StringComparison.Ordinal) > screen.IndexOf("Per https://typed.test/doc", StringComparison.Ordinal), screen);
     }
 

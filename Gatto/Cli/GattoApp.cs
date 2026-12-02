@@ -542,7 +542,7 @@ public static class GattoApp
             //the lines said after the banner, the sink's own only when the alt screen will cover what stderr printed
             launchWarnings = new List<string>();
             var carryWarnings = args.Prompt is null && Gatto.Repl.Repl.RichFace(TermCaps.Detect(), config.AltScreen);
-            //stderr until the rich loop rebinds it to a ♯ system line, so a mid-session diagnostic never corrupts the alt-screen frame
+            //stderr until the rich loop rebinds it to a system line, so a mid-session diagnostic never corrupts the alt-screen frame
             warn = new Gatto.Core.WarningSink(bare ? _ => { } : LaunchSink(launchWarnings, carryWarnings));
             //null until the prompters are built below, so an extension that asks at load time gets the no-interactive-input error
             prompter = null;
@@ -896,7 +896,7 @@ public static class GattoApp
                     launchAsker = new RichPrompter(
                         promptSurface, theme, new ConsoleKeySource(), pump: null, chrome, abort: turnAbort,
                         glyphs: glyphs);
-                    //the picker's fail-safe arm must be audible, and on the rich path the ♯ row replaces a stderr write that would corrupt the frame
+                    //the picker's fail-safe arm must be audible, and on the rich path the system row replaces a stderr write that would corrupt the frame
                     replPicker = new RichListPicker(promptSurface, theme, new ConsoleKeySource(), pump, chrome, warn,
                         glyphs);
                 }
@@ -1022,7 +1022,7 @@ public static class GattoApp
                 trace: trace);
             //a role switch moves the state to another endpoint behind this address, and the client's headers, retry and login check follow it
             client.Current = () => (state.EndpointName, state.Endpoint);
-            //a dropped attached image must warn the user, the sink paints a ♯ row in the REPL and stderr for -p
+            //a dropped attached image must warn the user, the sink paints a system row in the REPL and stderr for -p
             client.OnImageUnavailable = m => warn.Warn(m);
             //every request on this client feeds the footer's cost and quota, run_agent children included since they share it
             usageMeter = new UsageMeter(state.Endpoint);

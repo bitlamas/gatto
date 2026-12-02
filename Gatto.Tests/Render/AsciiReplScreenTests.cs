@@ -56,7 +56,7 @@ public class AsciiReplScreenTests
         var purr = ChromeTicker.PurrHead(Gatto.Repl.Render.Chrome.Cats.Face(g), 4200,
             PurrFrames.Short);
         var composer = $"{g.Prompt} a line being typed";
-        var status = $"{g.Sharp} generalist {g.Dot} a-model {g.Dot} ctx 12%";
+        var status = $"{g.Notice} generalist {g.Dot} a-model {g.Dot} ctx 12%";
         return ChromeBlock.FromText([purr, "", composer, status],
             caretRow: 2, caretCol: 2);
     }

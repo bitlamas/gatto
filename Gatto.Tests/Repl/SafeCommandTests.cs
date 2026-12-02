@@ -27,9 +27,9 @@ public class SafeCommandTests
     [Fact]
     public void THE_WILD_LINES_NAME_THE_PROMPTS_ALONE()
     {
-        Assert.Equal("wild mode on — permission prompts are OFF for this session  " + Gatto.Terminal.GlyphSet.Unicode.Wild,
+        Assert.Equal("wild mode on, permission prompts are OFF for this session  " + Gatto.Terminal.GlyphSet.Unicode.Wild,
             Gatto.Repl.Commands.CommandText.WildLine(true, Gatto.Terminal.GlyphSet.Unicode));
-        Assert.Equal("wild mode off — permission prompts are back on", Gatto.Repl.Commands.CommandText.WildLine(false, null));
+        Assert.Equal("wild mode off, permission prompts are back on", Gatto.Repl.Commands.CommandText.WildLine(false, null));
     }
 
     [Fact]

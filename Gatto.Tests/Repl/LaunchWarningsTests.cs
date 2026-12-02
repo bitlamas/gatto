@@ -59,9 +59,9 @@ public class LaunchWarningsTests : IDisposable
         var output = await RunPlainRepl(memory, [Collision, "second warning"]);
 
         var iBanner = output.IndexOf("/quit to exit", StringComparison.Ordinal);
-        var iMemory = output.IndexOf("♯ " + memory, StringComparison.Ordinal);
-        var iWarn = output.IndexOf("♯ " + Collision, StringComparison.Ordinal);
-        var iSecond = output.IndexOf("♯ second warning", StringComparison.Ordinal);
+        var iMemory = output.IndexOf("⟆ " + memory, StringComparison.Ordinal);
+        var iWarn = output.IndexOf("⟆ " + Collision, StringComparison.Ordinal);
+        var iSecond = output.IndexOf("⟆ second warning", StringComparison.Ordinal);
         var iPrompt = output.IndexOf("\n> ", StringComparison.Ordinal);
         Assert.True(iBanner >= 0 && iMemory > iBanner && iWarn > iMemory && iSecond > iWarn && iSecond < iPrompt, output);
     }
@@ -71,7 +71,7 @@ public class LaunchWarningsTests : IDisposable
     {
         var output = await RunPlainRepl(null, ["bad" + (char)27 + "[31mred"]);
 
-        Assert.Contains("♯ bad[31mred", output, StringComparison.Ordinal);
+        Assert.Contains("⟆ bad[31mred", output, StringComparison.Ordinal);
         Assert.DoesNotContain((char)27 + "[31m", output, StringComparison.Ordinal);
     }
 
@@ -80,7 +80,7 @@ public class LaunchWarningsTests : IDisposable
     {
         var output = await RunPlainRepl(null, null);
 
-        Assert.DoesNotContain("♯", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("⟆", output, StringComparison.Ordinal);
     }
 
     [Fact]

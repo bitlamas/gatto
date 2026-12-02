@@ -49,7 +49,7 @@ public class ChromeRowTaggingTests
     {
         var p = NewPainter(width: 40, height: 20);
         p.State.PurrText = "purring";
-        p.State.Notice = "♯ writing";
+        p.State.Notice = "⟆ writing";
         foreach (var r in p.ComposeChromeBlock(40, 20).Rows)
             Assert.DoesNotContain("\x1b", r.Visible, StringComparison.Ordinal);
     }

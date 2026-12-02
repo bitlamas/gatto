@@ -63,7 +63,7 @@ public sealed class GlyphSet
         Ellipsis = "\u2026", MidEllipsis = "\u22ef",
         Down = "\u2193", Up = "\u2191", Right = "\u2192", Left = "\u2190", Continue = "\u21b3",
         DownKey = "\u2193", UpKey = "\u2191", ArrowsKey = "\u2191\u2193", LeftRightKey = "\u2190\u2192",
-        Bar = "\u258f", Sharp = "\u266f", Angle = "\u203a", Approx = "\u2248", Elbow = "\u23bf",
+        Bar = "\u258f", Notice = "\u27c6", Corner = "\u2514", Angle = "\u203a", Approx = "\u2248", Elbow = "\u23bf",
         HeavyRule = "\u2501", Caret = "\u25be", CaretUp = "\u25b4", Triangle = "\u25b8", Bullet = "\u2022",
         AtMost = "\u2264", Sum = "\u03a3", Ring = "\u25cb", Times = "\u00d7", Range = "\u2013",
         Cloud = "\U0001F6C8", Block = "\u2588", Shade = "\u2591", Swatch = "\u25a0",
@@ -83,7 +83,7 @@ public sealed class GlyphSet
         Ellipsis = "...", MidEllipsis = "...",
         Down = "v", Up = "^", Right = "->", Left = "<-", Continue = "->",
         DownKey = "Down", UpKey = "Up", ArrowsKey = "arrows", LeftRightKey = "<>",
-        Bar = "|", Sharp = "#", Angle = ">", Approx = "~", Elbow = "`-",
+        Bar = "|", Notice = "#", Corner = "`", Angle = ">", Approx = "~", Elbow = "`-",
         HeavyRule = "=", Caret = "v", CaretUp = "^", Triangle = ">", Bullet = "*",
         AtMost = "<=", Sum = "sum", Ring = "o", Times = "x", Range = "-",
         Cloud = "@", Block = "#", Shade = ".", Swatch = "#",
@@ -189,8 +189,11 @@ public sealed class GlyphSet
     //the thin bar beside a quoted block
     public required string Bar { get; init; }
 
-    //gatto's own transcript rows, the ones gatto writes rather than the model
-    public required string Sharp { get; init; }
+    //opens a row gatto writes on its own, the tail of the purr face. a fallback font draws it in most terminals, so a space always follows
+    public required string Notice { get; init; }
+
+    //the corner under a typed command, where gatto's answer hangs, as the elbow is the one under a tool call
+    public required string Corner { get; init; }
 
     //the angle that points at a choice on a row
     public required string Angle { get; init; }

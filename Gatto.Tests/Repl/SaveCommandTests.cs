@@ -67,7 +67,7 @@ public class SaveCommandTests : IDisposable
         var full = Path.Combine(Cwd, "answer.md");
         File.WriteAllBytes(full, [1, 2, 3]);
 
-        Assert.Equal("answer.md exists", ReplOn(Answered()).HandleSave("answer.md"));
+        Assert.Equal("answer.md exists", ReplOn(Answered()).HandleSave("answer.md").Text);
         Assert.Equal([1, 2, 3], File.ReadAllBytes(full));
     }
 
@@ -77,7 +77,7 @@ public class SaveCommandTests : IDisposable
         var convo = new Conversation("sys");
         convo.AddAssistant("an opening line the role file wrote");
 
-        Assert.Equal("nothing to save", ReplOn(convo).HandleSave(@"sub\answer.md"));
+        Assert.Equal("nothing to save", ReplOn(convo).HandleSave(@"sub\answer.md").Text);
         Assert.False(Directory.Exists(Path.Combine(Cwd, "sub")));
     }
 
@@ -88,7 +88,7 @@ public class SaveCommandTests : IDisposable
     {
         var typed = throughDotDot ? @"..\home\sub\answer.md" : Path.Combine(Home, "sub", "answer.md");
 
-        Assert.Equal(Gatto.Repl.Repl.SaveIntoHome, ReplOn(Answered()).HandleSave(typed));
+        Assert.Equal(Gatto.Repl.Repl.SaveIntoHome, ReplOn(Answered()).HandleSave(typed).Text);
         Assert.False(Directory.Exists(Path.Combine(Home, "sub")));
     }
 
@@ -98,7 +98,7 @@ public class SaveCommandTests : IDisposable
     {
         var full = Path.Combine(_root, "home2", "answer.md");
 
-        Assert.Equal(Saved(full, Encoding.UTF8.GetByteCount(Reply)), ReplOn(Answered()).HandleSave(full));
+        Assert.Equal(Saved(full, Encoding.UTF8.GetByteCount(Reply)), ReplOn(Answered()).HandleSave(full).Text);
     }
 
     [Fact]
@@ -126,8 +126,8 @@ public class SaveCommandTests : IDisposable
 
         var line = ReplOn(Answered()).HandleSave(typed);
 
-        Assert.StartsWith("not saved: ", line, StringComparison.Ordinal);
-        Assert.NotEqual($"{typed} exists", line);
+        Assert.StartsWith("not saved: ", line.Text, StringComparison.Ordinal);
+        Assert.NotEqual($"{typed} exists", line.Text);
     }
 
     [Theory]
@@ -153,7 +153,7 @@ public class SaveCommandTests : IDisposable
     [Fact]
     public void A_BARE_SAVE_WITH_NO_REPLY_SAYS_NOTHING_TO_SAVE()
     {
-        Assert.Equal("nothing to save", ReplOn(new Conversation("sys")).HandleSave(""));
+        Assert.Equal("nothing to save", ReplOn(new Conversation("sys")).HandleSave("").Text);
         Assert.Empty(Directory.GetFiles(Cwd));
     }
 

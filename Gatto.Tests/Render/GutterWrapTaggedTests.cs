@@ -20,7 +20,7 @@ public class GutterWrapTaggedTests
     [Fact]
     public void RowsTagged_single_row_is_one_false()
     {
-        var tagged = GutterWrap.RowsTagged("♯ ", "♯ ", "short", 80);
+        var tagged = GutterWrap.RowsTagged("⟆ ", "⟆ ", "short", 80);
         Assert.Single(tagged);
         Assert.False(tagged[0].Continuation);
     }

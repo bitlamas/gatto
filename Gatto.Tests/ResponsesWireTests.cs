@@ -138,7 +138,7 @@ public class ResponsesWireTests
     {
         var client = new OpenAiCompatClient(new HttpClient(), "t", new EndpointConfig("http://127.0.0.1:1", Wire: Wire.Responses));
         var ex = await Assert.ThrowsAsync<GattoConnectionException>(() => Collect(client));
-        Assert.Equal("endpoint t unreachable — check network/base_url", ex.Message);
+        Assert.Equal("endpoint t unreachable, check network/base_url", ex.Message);
     }
 
     [Fact]

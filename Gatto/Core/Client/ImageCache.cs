@@ -23,7 +23,7 @@ public sealed class ImageCache
         try { bytes = File.ReadAllBytes(img.Path); }
         catch (Exception)
         {
-            Report(img, $"{img.Name} is no longer readable — the model cannot see it any more", onUnavailable);
+            Report(img, $"{img.Name} is no longer readable, the model cannot see it any more", onUnavailable);
             return null;
         }
 

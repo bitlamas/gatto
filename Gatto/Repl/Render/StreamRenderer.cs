@@ -61,7 +61,10 @@ public sealed class StreamRenderer : ITurnObserver
     //an answered prompt held while the tool bullet is still chrome, so the answer can't commit above the line that announces the tool. freed by OnToolResult
     private List<string>? _pendingPrompt;
     //system lines held while a saved call is unanswered, so a line cannot commit above the block it is about
-    private List<(string Text, bool Transient)>? _pendingSystem;
+    private List<HeldLine>? _pendingSystem;
+
+    //a system line on its way to the transcript. a held one keeps all of it
+    private readonly record struct HeldLine(string Text, SystemTone Tone, bool Transient, bool Answer);
     //between BeginTurn and EndTurn, so a line typed at rest never waits for a turn
     private bool _inTurn;
 
@@ -451,7 +454,7 @@ public sealed class StreamRenderer : ITurnObserver
             _last = LastWrite.Tool;
             _blockOpen = false;
             _blankPending = true;         //the tool block has closed, so the next commit leads with a blank row
-            FlushPendingSystem();         //the ♯ lines raised mid-tool are flushed after the block, in order
+            FlushPendingSystem();         //the system lines raised mid-tool are flushed after the block, in order
             //a tool result changes the context figure, so the footer refreshes here. it stays last in the body so the repaint sees the finished block
             OnContextChanged?.Invoke();
         },
@@ -477,33 +480,46 @@ public sealed class StreamRenderer : ITurnObserver
         },
         () => _surface.Write("  " + TermText.Sanitize(message) + "\n"));
 
-    //warnings go through the ♯ system line, and their text can come from the endpoint so it is sanitized first
-    public void OnWarning(string message) => CommitSystem(message);
+    //warnings go through a system row, and their text can come from the endpoint so it is sanitized first
+    public void OnWarning(string message) => CommitSystem(message, SystemTone.Warn);
+
+    public void OnNotice(string message) => CommitSystem(message, SystemTone.Plain);
+
+    public void OnFailure(string message) => CommitSystem(message, SystemTone.Fail);
 
     public void OnCompactionAdopted(ChatMessage tail) { if (_model is { } m) m.CompactionTail = tail; }
 
-    //the ♯ system line: a blank-separated, Warn-painted gutter block. while a saved call is unanswered the line is buffered and flushed after the block
-    public void CommitSystem(string message) => CommitSystem(message, transient: false);
+    //a notice, a row gatto writes on its own. while a saved call is unanswered the line is buffered and flushed after the block
+    public void CommitSystem(string message) => CommitSystem(message, SystemTone.Plain);
 
     //a transient row is shown and never saved, for a fact about this launch alone
-    public void CommitSystem(string message, bool transient)
-    {
-        message = TermText.Sanitize(message);
-        Guarded(
-            () =>
+    public void CommitSystem(string message, bool transient) => CommitSystem(message, SystemTone.Plain, transient);
+
+    public void CommitSystem(string message, SystemTone tone, bool transient = false) =>
+        CommitLine(new(TermText.Sanitize(message), tone, transient, Answer: false));
+
+    //a row of the answer to the command typed above it
+    public void CommitAnswer(string message) => CommitAnswer(message, SystemTone.Plain);
+
+    public void CommitAnswer(SystemLine line) => CommitAnswer(line.Text, line.Tone);
+
+    public void CommitAnswer(string message, SystemTone tone, bool transient = false) =>
+        CommitLine(new(TermText.Sanitize(message), tone, transient, Answer: true));
+
+    private void CommitLine(HeldLine line) => Guarded(
+        () =>
+        {
+            if (_recorded is { Count: > 0 })   //a running call is a saved one, and a row the deltas set may never be saved, so it holds no line
             {
-                if (_recorded is { Count: > 0 })   //a running call is a saved one, and a row the deltas set may never be saved, so it holds no line
-                {
-                    (_pendingSystem ??= []).Add((message, false));
-                    return;
-                }
-                CommitSystemNow(message, transient);
-            },
-            () => _surface.Write("\n! " + message + "\n"));
-    }
+                (_pendingSystem ??= []).Add(line with { Transient = false });
+                return;
+            }
+            CommitSystemNow(line);
+        },
+        () => _surface.Write("\n! " + line.Text + "\n"));
 
     //a line a command answers from the composer while a turn may stream. it waits while a prose or reasoning block is open, so it never cuts the reply in two
-    public void CommitSystemBetweenBlocks(string message, bool transient = false)
+    public void CommitSystemBetweenBlocks(string message, bool transient = false, SystemTone tone = SystemTone.Plain)
     {
         message = TermText.Sanitize(message);
         Guarded(
@@ -511,23 +527,24 @@ public sealed class StreamRenderer : ITurnObserver
             {
                 if (_inTurn && (_inReasoning || _blockOpen || _tail.Length > 0 || _recorded is { Count: > 0 }))
                 {
-                    (_pendingSystem ??= []).Add((message, transient));
+                    (_pendingSystem ??= []).Add(new(message, tone, transient, Answer: false));
                     return;
                 }
-                CommitSystemNow(message, transient);
+                CommitSystemNow(new(message, tone, transient, Answer: false));
             },
             () => _surface.Write("\n! " + message + "\n"));
     }
 
     //a line raised at a round boundary, before the loop draws what it delivers there. it follows those blocks: it waits for the next reply to begin or the turn to end
-    public void CommitSystemBeforeNextReply(string message)
+    public void CommitSystemBeforeNextReply(string message, SystemTone tone = SystemTone.Plain)
     {
         message = TermText.Sanitize(message);
         Guarded(
             () =>
             {
-                if (_inTurn) (_pendingSystem ??= []).Add((message, false));
-                else CommitSystemNow(message, transient: false);
+                var line = new HeldLine(message, tone, Transient: false, Answer: false);
+                if (_inTurn) (_pendingSystem ??= []).Add(line);
+                else CommitSystemNow(line);
             },
             () => _surface.Write("\n! " + message + "\n"));
     }
@@ -539,13 +556,22 @@ public sealed class StreamRenderer : ITurnObserver
     }
 
     //the caller holds the gate and has decided the line commits here, so it is never held again
-    private void CommitSystemNow(string message, bool transient)
+    private void CommitSystemNow(HeldLine line)
     {
         if (_inReasoning) CloseReasoningBlock();
         else FlushOpenLine();
-        if (_last != LastWrite.None) _blankPending = true;
-        _model?.Append(new SystemLineItem(message, After()) { Transient = transient });   //append before the paint
-        CommitRows(ItemRender.SystemRows(message, _theme, _surface.Width, _glyphs));
+        //an answer hangs only from the command above it or from its own rows. held under a tool block, or after a reset took the command, it stands as a notice
+        var above = _model is { Items.Count: > 0 } m ? m.Items[^1] : null;
+        var (place, command) = !line.Answer ? (SystemPlace.Notice, null) : above switch
+        {
+            UserEchoItem echo => (SystemPlace.AnswerHead, string.Join('\n', echo.RawLines)),
+            SystemLineItem { Place: not SystemPlace.Notice } row => (SystemPlace.AnswerRow, row.Command),
+            _ => (SystemPlace.Notice, (string?)null),
+        };
+        var item = new SystemLineItem(line.Text, After()) { Transient = line.Transient, Tone = line.Tone, Place = place, Command = command };
+        _blankPending = _last != LastWrite.None && !(above is not null && item.Joins(above));
+        _model?.Append(item);   //append before the paint
+        CommitRows(ItemRender.SystemRows(line.Text, _theme, _surface.Width, _glyphs, line.Tone, place));
         _last = LastWrite.Text;
         _blockOpen = false;
         _blankPending = true;   //the system block has closed, so the next commit leads with a blank row
@@ -599,7 +625,7 @@ public sealed class StreamRenderer : ITurnObserver
             _blockOpen = false;
             _blankPending = true;   //the block has closed, so the next commit leads with a blank row
         },
-        () => _surface.Write("\n" + _glyphs.Sharp + " " + TermText.Sanitize(LetterText.Head(record.Watch ?? "")) + "\n"));
+        () => _surface.Write("\n" + _glyphs.Notice + " " + TermText.Sanitize(LetterText.Head(record.Watch ?? "")) + "\n"));
 
     //the links a reply cited that the session never showed, under the reply once its block has closed, folded as a letter is
     public void CommitCited(IReadOnlyList<string> links) => Guarded(
@@ -615,7 +641,7 @@ public sealed class StreamRenderer : ITurnObserver
             _blockOpen = false;
             _blankPending = true;
         },
-        () => _surface.Write("\n" + _glyphs.Sharp + " " + CitedItem.Head + string.Join($" {_glyphs.Dot} ", links.Select(CitedItem.Drawn)) + "\n"));
+        () => _surface.Write("\n" + _glyphs.Notice + " " + CitedItem.Head + string.Join($" {_glyphs.Dot} ", links.Select(CitedItem.Drawn)) + "\n"));
 
     //the turn's dim completion line, one blank row under the output and truncated to one row. the bracket calls it after EndTurn so the timer is still live
     public void CommitCompletion(string line) => Guarded(
@@ -906,12 +932,12 @@ public sealed class StreamRenderer : ITurnObserver
         return body;
     }
 
-    //commit the ♯ lines buffered while a tool row was chrome, right after the block they were raised under, never past the blocks after it
+    //commit the system lines buffered while a tool row was chrome, right after the block they were raised under, never past the blocks after it
     private void FlushPendingSystem()
     {
         if (_pendingSystem is not { } pending) return;
         _pendingSystem = null;
-        foreach (var (text, transient) in pending) CommitSystemNow(text, transient);
+        foreach (var line in pending) CommitSystemNow(line);
     }
 
     private void OpenReasoningBlock()

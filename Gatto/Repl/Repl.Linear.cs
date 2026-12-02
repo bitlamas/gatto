@@ -200,7 +200,7 @@ public sealed partial class Repl
         armTasks?.Invoke(tasks);
 
         //the home's inbox key opens the seat's inbox once the sink exists, below the launch rows and any restored transcript. the row is this launch's state, so a resume says its own
-        if (inbox) s.Renderer.CommitSystem(ArmWatch(SeatInbox(), hold: true, s, queue), transient: true);
+        if (inbox && ArmWatch(SeatInbox(), hold: true, s, queue) is var opened) s.Renderer.CommitSystem(opened.Text, opened.Tone, transient: true);
 
         //one fault slot shared with the composer and resize tasks, the first fault wins, and the cancel is punted off the timer thread
         void OnChromeFault(Exception ex)
@@ -597,7 +597,7 @@ public sealed partial class Repl
         var gate = SlashGate.GateSlash(input, KnownCommands());
         if (gate.Refused)
         {
-            s.Renderer.CommitSystem(gate.Refusal!);
+            s.Renderer.CommitSystem(gate.Refusal!, SystemTone.Warn);
             return false;
         }
         input = gate.Text;   //a typed // has lost its first slash, everything below sees the stripped text
@@ -611,7 +611,7 @@ public sealed partial class Repl
             if (attach.Refused)
             {
                 //commit only the cause's own sentence, the user still has to resend this message
-                foreach (var line in attach.RefusalLines!) s.Renderer.CommitSystem(line);
+                foreach (var line in attach.RefusalLines!) s.Renderer.CommitSystem(line, SystemTone.Warn);
                 _restoreComposer?.Invoke(submitted);
                 return false;
             }
@@ -652,7 +652,7 @@ public sealed partial class Repl
             if (e.WatchPath is not { } path) continue;
             var (moved, row) = Archive.Move(path, readBy, session, DateTimeOffset.Now);
             if (moved) watch?.Archived(path);
-            if (row is not null) s.Renderer.CommitSystemBetweenBlocks(row);
+            if (row is not null) s.Renderer.CommitSystemBetweenBlocks(row, tone: SystemTone.Fail);
         }
     }
 
@@ -799,11 +799,11 @@ public sealed partial class Repl
             //on a session gatto does not serve the tail says nothing about switching models, /model refuses there
             ? unmanagedVisionNotice
               //when the encoder is already beside the model the tail names the one-key fix, otherwise the generic ending stands
-              ?? "this model can't see images — message not sent. "
+              ?? "this model can't see images, message not sent. "
                  + (visionFixHint ?? "Remove the image tokens to send it anyway, or /model to one that can.")
             : null;
 
-    //the command chain and the model turn, true ends the session. every status line is a ♯ row, the bracket owns the echo, turn and purr
+    //the command chain and the model turn, true ends the session. every status line is a system row, the bracket owns the echo, turn and purr
     private async Task<bool> DispatchLinearBodyAsync(string input, RichState s, DispatchQueue queue, AttachDecision attach,
         CancellationToken appCt, bool literal = false)
     {
@@ -814,10 +814,10 @@ public sealed partial class Repl
         {
             //hold the warning sink first, the recompose below and any extension hook can both raise a diagnostic
             using var held = warn?.Hold();
-            //a ♯ row committed here would be erased by the rotation below, which resets the display model
+            //a system row committed here would be erased by the rotation below, which resets the display model
             var carry = new List<string>();
             _lastBankFailure = null;   //only this rotation's failure may be carried, BankMemory may not run at all
-            //the recompose, the bookkeeping and the display reset are one seam, a separate reset would discard the ♯ rows the recompose just committed
+            //the recompose, the bookkeeping and the display reset are one seam, a separate reset would discard the system rows the recompose just committed
             var (next, compose) = NextSession();
             RotateForNew(compose, held,
                 adopt: fresh =>
@@ -847,55 +847,55 @@ public sealed partial class Repl
                 s.Renderer.EndTurn();
             }
             //a new conversation is the same seat, so the key opens its inbox again with a fresh hold, below the role's opening as at launch
-            if (inbox) s.Renderer.CommitSystem(ArmWatch(SeatInbox(), hold: true, s, queue), transient: true);
+            if (inbox && ArmWatch(SeatInbox(), hold: true, s, queue) is var opened) s.Renderer.CommitSystem(opened.Text, opened.Tone, transient: true);
             s.Painter.Repaint();
             return false;
         }
         if (SlashGate.TryMatchCommand(trimmed, "/wild", out var wildArg))
         {
-            SayWild(wildArg, s.Renderer.CommitSystem, s);
+            SayWild(wildArg, s.Renderer.CommitAnswer, s);
             return false;
         }
         if (SlashGate.TryMatchCommand(trimmed, "/sandbox", out var sandboxArg))
         {
-            s.Renderer.CommitSystem(HandleSandbox(sandboxArg));
+            s.Renderer.CommitAnswer(HandleSandbox(sandboxArg));
             return false;
         }
         if (SlashGate.TryMatchCommand(trimmed, "/save", out var saveArg))
         {
-            s.Renderer.CommitSystem(HandleSave(saveArg));
+            s.Renderer.CommitAnswer(HandleSave(saveArg));
             return false;
         }
         if (trimmed == "/safe")
         {
-            SaySafe(s.Renderer.CommitSystem, s);
+            SaySafe(s.Renderer.CommitAnswer, s);
             return false;
         }
         if (SlashGate.TryMatchCommand(trimmed, "/permissions", out var permArg))
         {
-            //revoke with a number and the usage line, since the list forms open the panel before the queue. one ♯ row per line
+            //revoke with a number and the usage line, since the list forms open the panel before the queue. one row per line
             foreach (var line in HandlePermissions(permArg).Split('\n'))
-                s.Renderer.CommitSystem(line);
+                s.Renderer.CommitAnswer(line);
             return false;
         }
         if (MatchRegistered(trimmed) is { } reg)
         {
-            //one ♯ row per line, as /wild commits its lines
-            await AnswerRegisteredAsync(reg.Row, reg.Arg, s.Renderer.CommitSystem, s, appCt);
+            //one row per line, as /wild commits its lines
+            await AnswerRegisteredAsync(reg.Row, reg.Arg, s.Renderer.CommitAnswer, s, appCt);
             return false;
         }
         if (trimmed == "/login")
         {
             //held like /compact, so Esc ends a handshake the way it ends a turn
             lock (_ctsLock) { s.TurnCts = CancellationTokenSource.CreateLinkedTokenSource(appCt); }
-            try { s.Renderer.CommitSystem(await LoginLineAsync(s.TurnCts!.Token)); }
+            try { s.Renderer.CommitAnswer(await LoginLineAsync(s.TurnCts!.Token)); }
             finally { lock (_ctsLock) { s.TurnCts?.Dispose(); s.TurnCts = null; } }
             s.Refresh();
             return false;
         }
         if (trimmed == "/logout")
         {
-            s.Renderer.CommitSystem(LogoutLine());
+            s.Renderer.CommitAnswer(LogoutLine());
             return false;
         }
         if (trimmed == "/usage")
@@ -904,8 +904,8 @@ public sealed partial class Repl
             lock (_ctsLock) { s.TurnCts = CancellationTokenSource.CreateLinkedTokenSource(appCt); }
             try
             {
-                foreach (var line in await UsageLinesAsync(row => s.Renderer.CommitSystem(row, transient: true), s.TurnCts!.Token))
-                    s.Renderer.CommitSystem(line);
+                foreach (var line in await UsageLinesAsync(row => s.Renderer.CommitAnswer(row, SystemTone.Dim, transient: true), s.TurnCts!.Token))
+                    s.Renderer.CommitAnswer(line);
             }
             finally { lock (_ctsLock) { s.TurnCts?.Dispose(); s.TurnCts = null; } }
             s.Refresh();   //the re-read may move the footer's allowance
@@ -914,7 +914,7 @@ public sealed partial class Repl
         if (trimmed == "/context")
         {
             var figures = await ContextFiguresAsync(appCt);
-            if (figures is null) { s.Renderer.CommitSystem(ContextUnavailable); return false; }
+            if (figures is null) { s.Renderer.CommitAnswer(ContextUnavailable, SystemTone.Warn); return false; }
             //the transcript hangs gatto's rows under its gutter, which stands in for the screen's own two-cell margin
             s.Renderer.CommitContext(figures);
             return false;
@@ -949,7 +949,7 @@ public sealed partial class Repl
             //a bare /role says the running role and touches nothing, since its result carries no model to rebuild with
             if (result.Success && result.ModelName is null)
             {
-                s.Renderer.CommitSystem(CommandText.RoleLine(roleName));
+                s.Renderer.CommitAnswer(CommandText.RoleLine(roleName));
             }
             else if (result.Success)
             {
@@ -977,7 +977,7 @@ public sealed partial class Repl
                 s.Renderer = next;
                 //re-point the chrome handle at the new renderer, a stale one would leave the prompters orphaned
                 if (_chrome is not null) { _chrome.Painter = s.Painter; _chrome.Renderer = s.Renderer; }
-                s.Renderer.CommitSystem(CommandText.RoleLine(roleName));
+                s.Renderer.CommitAnswer(CommandText.RoleLine(roleName));
                 //the switch seeded the new role's opening, painted through the rebuilt renderer in the new tint
                 if (result.Opened)
                 {
@@ -987,20 +987,20 @@ public sealed partial class Repl
             }
             else
             {
-                s.Renderer.CommitSystem(result.Message ?? RoleSwitchFailed);
+                s.Renderer.CommitAnswer(result.Message ?? RoleSwitchFailed, SystemTone.Fail);
             }
             return false;
         }
         if (trimmed == "/model" || trimmed.StartsWith("/model ", StringComparison.Ordinal))
         {
             //one body for both entries, what the two sites used to duplicate lives in HandleModelCommand and what stays here only this site can do
-            if (HandleModelCommand(trimmed, s.Renderer, s.Renderer.CommitSystem, out var notice, out var effortNotice))
+            if (HandleModelCommand(trimmed, s.Renderer, s.Renderer.CommitAnswer, out var notice, out var effortNotice))
             {
                 s.Ctx?.RecordUsedTokens(null);   //the old figure describes a pairing that is gone
                 //no renderer swap here, a model change never touches roleName or RoleForTint and Refresh alone repaints the mismatch chip
                 s.Refresh();
-                s.Renderer.CommitSystem(notice ?? CommandText.ModelLine(modelName));
-                if (effortNotice is not null) s.Renderer.CommitSystem(effortNotice);   //the switch's line first, then the level it carries
+                s.Renderer.CommitAnswer(notice ?? CommandText.ModelLine(modelName));
+                if (effortNotice is not null) s.Renderer.CommitAnswer(effortNotice);   //the switch's line first, then the level it carries
                 //check the context fit at the switch, an over-budget history should be compactable before the user sends a message
                 MaybeWarnContextFit(s.Renderer);
             }
@@ -1011,7 +1011,7 @@ public sealed partial class Repl
             var arg = trimmed.Length > 7 ? trimmed[7..].Trim() : "";
             if (HandleEffortCommand(arg) is { } line)
             {
-                s.Renderer.CommitSystem(line);
+                s.Renderer.CommitAnswer(line);
                 s.Refresh();   //the footer's level chip must reflect the switch at once
             }
             return false;
@@ -1034,7 +1034,7 @@ public sealed partial class Repl
             lock (_ctsLock) { s.TurnCts = CancellationTokenSource.CreateLinkedTokenSource(appCt); }
             try
             {
-                foreach (var line in await ExtensionWordsAsync(trimmed, s.TurnCts!.Token) ?? []) s.Renderer.CommitSystem(line);
+                foreach (var line in await ExtensionWordsAsync(trimmed, s.TurnCts!.Token) ?? []) s.Renderer.CommitAnswer(line);
             }
             finally { lock (_ctsLock) { s.TurnCts?.Dispose(); s.TurnCts = null; } }
             return false;
@@ -1042,19 +1042,19 @@ public sealed partial class Repl
         //a declared command with an argument no branch above took is answered here, never sent as text
         if (SlashGate.UntakenArgumentLine(trimmed, KnownCommands()) is { } untaken)
         {
-            s.Renderer.CommitSystem(untaken);
+            s.Renderer.CommitAnswer(untaken, SystemTone.Warn);
             return false;
         }
         if (SlashGate.TryMatchCommand(trimmed, "/remember", out var rememberArg))
         {
             if (rememberArg.Length == 0)
             {
-                s.Renderer.CommitSystem(RememberUsage);
+                s.Renderer.CommitAnswer(RememberUsage);
                 return false;
             }
             if (!loop.Arms("memory_write"))
             {
-                s.Renderer.CommitSystem(RememberUnarmed);
+                s.Renderer.CommitAnswer(RememberUnarmed, SystemTone.Warn);
                 return false;
             }
             input = CommandText.RememberPrompt(rememberArg);   //sent through the normal turn below, as if the user had typed it
@@ -1106,7 +1106,7 @@ public sealed partial class Repl
         //name the session's folder in the tab once a turn ran to its end, a cancelled turn is not that boundary
         if (!turnCancelled) s.Painter.AltScreen.SetFinalTitle(TerminalTitle.Project(cwd));
         s.Refresh();                                   //a turn may have committed or switched branches, and tokens moved
-        MaybeOfferCompact(s.Renderer, s.Ctx);           //the 85% offer goes through the warning sink and becomes a ♯ row
+        MaybeOfferCompact(s.Renderer, s.Ctx);           //the 85% offer goes through the warning sink and becomes a system row
         return kept;
     }
 }

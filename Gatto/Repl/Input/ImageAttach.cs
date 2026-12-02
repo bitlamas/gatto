@@ -95,7 +95,7 @@ public static class ImageAttach
             {
                 if (reportedDuplicates.Add(img.Sha256))
                     notices.Add(new Notice(NoticeKind.Skipped,
-                        $"{img.Name} — already attached, not sending it again"));
+                        $"{img.Name}: already attached, not sending it again"));
                 continue;
             }
             //the same bytes twice in one message or one drop, skipped and announced so the user and the model agree on the count
@@ -103,7 +103,7 @@ public static class ImageAttach
             {
                 if (reportedDuplicates.Add(img.Sha256))
                     notices.Add(new Notice(NoticeKind.Skipped,
-                        $"{img.Name} — the same image twice in one message, sending it once"));
+                        $"{img.Name}: the same image twice in one message, sending it once"));
                 continue;
             }
             kept.Add(img);
@@ -116,7 +116,7 @@ public static class ImageAttach
         if (total > limits.MaxTotalBytes)
         {
             notices.Add(new Notice(NoticeKind.Blocked,
-                $"attachments too large ({total / (1024 * 1024)} MB, limit {limits.MaxTotalBytes / (1024 * 1024)} MB) — none attached"));
+                $"attachments too large ({total / (1024 * 1024)} MB, limit {limits.MaxTotalBytes / (1024 * 1024)} MB), none attached"));
             return new Result(Array.Empty<ImageRef>(), notices);
         }
 
@@ -243,10 +243,10 @@ public static class ImageAttach
         {
             //the notice says using: the scan only knows which file it resolved to, and a guard may still drop the image
             1 => (siblings[0], new Notice(NoticeKind.Attached,
-                    $"{Path.GetFileName(name)} not found — using {Path.GetFileName(siblings[0])}")),
+                    $"{Path.GetFileName(name)} not found, using {Path.GetFileName(siblings[0])}")),
             //several siblings, so gatto lists them and picks none of them
             > 1 => (null, new Notice(NoticeKind.Blocked,
-                    $"{Path.GetFileName(name)} not found — did you mean {string.Join(" or ", siblings.Select(Path.GetFileName))}?")),
+                    $"{Path.GetFileName(name)} not found, did you mean {string.Join(" or ", siblings.Select(Path.GetFileName))}?")),
             //no siblings, so stay silent (a notice here would make every filename mention a search)
             _ => (null, null),
         };

@@ -719,7 +719,7 @@ public class StreamRendererTests
         r.CommitSystem("turn cancelled");
 
         var rows = Rows(p);
-        Assert.True(RowOf(rows, "○ shell sleep 300") < RowOf(rows, "♯ turn cancelled"));
+        Assert.True(RowOf(rows, "○ shell sleep 300") < RowOf(rows, "⟆ turn cancelled"));
         Assert.Contains(rows, row => row == "  ⎿ ✗ cancelled");
     }
 
@@ -974,7 +974,7 @@ public class StreamRendererTests
         Assert.Equal(0, RowOf(Rows(p), "○ read_file"));
     }
 
-    //the ♯ system lines
+    //the ⟆ system lines
 
     //a warning raised while a tool is live must commit after that tool's block
     [Fact]
@@ -984,14 +984,14 @@ public class StreamRendererTests
         r.BeginTurn();
         r.OnToolCallStart(new ToolCall("id1", "shell", """{"command":"Start-Sleep 30"}"""));
         r.OnWarning("turn cancelled — remaining tool calls marked cancelled, not executed");
-        r.EndTurn();   //the Ctrl+C path: commits the stranded bullet as ✗ cancelled, then the ♯ line
+        r.EndTurn();   //the Ctrl+C path: commits the stranded bullet as ✗ cancelled, then the ⟆ line
 
         var rows = Rows(p);
         Assert.True(RowOf(rows, "○ shell") < RowOf(rows, "✗ cancelled"),
             "the bullet must precede its cancelled result");
-        Assert.True(RowOf(rows, "✗ cancelled") < RowOf(rows, "♯ turn cancelled"),
-            "the ♯ line must land AFTER the tool block it is about");
-        AssertOneBlankRowBefore(rows, "♯ turn cancelled");
+        Assert.True(RowOf(rows, "✗ cancelled") < RowOf(rows, "⟆ turn cancelled"),
+            "the ⟆ line must land AFTER the tool block it is about");
+        AssertOneBlankRowBefore(rows, "⟆ turn cancelled");
     }
 
     [Fact]
@@ -1004,8 +1004,8 @@ public class StreamRendererTests
 
         var rows = Rows(p);
         Assert.Equal("● half a line", rows[0]);            //the open line is committed first
-        AssertOneBlankRowBefore(rows, "♯ turn truncated");
-        Assert.DoesNotContain("! turn truncated", Visible(s), StringComparison.Ordinal);   //the prefix is ♯, so an exclamation form must not appear
+        AssertOneBlankRowBefore(rows, "⟆ turn truncated");
+        Assert.DoesNotContain("! turn truncated", Visible(s), StringComparison.Ordinal);   //the prefix is ⟆, so an exclamation form must not appear
     }
 
     [Fact]
@@ -1016,7 +1016,7 @@ public class StreamRendererTests
         r.CommitSystem("writing to journal because the span is now covered");
 
         var rows = Rows(p).Where(x => x.Length > 0).ToArray();
-        Assert.StartsWith("♯ ", rows[0], StringComparison.Ordinal);
+        Assert.StartsWith("⟆ ", rows[0], StringComparison.Ordinal);
         Assert.True(rows.Length > 1, "the long system line must wrap");
         Assert.All(rows.Skip(1), row => Assert.StartsWith("  ", row, StringComparison.Ordinal));
         Assert.All(rows, row => Assert.True(UnicodeWidth.Of(row) <= 20));
@@ -1111,7 +1111,7 @@ public class StreamRendererTests
         swapped.AdoptTranscriptState(r);
         swapped.CommitSystem("role: coder");
 
-        AssertOneBlankRowBefore(Rows(painter), "♯ role: coder");
+        AssertOneBlankRowBefore(Rows(painter), "⟆ role: coder");
     }
 
     //the leading blank comes from the item's position in TranscriptModel, so a renderer swap keeps it even without AdoptTranscriptState
@@ -1128,7 +1128,7 @@ public class StreamRendererTests
         var swapped = new StreamRenderer(painter, s, T, "coder", ticker, gate, model: painter.Model, convoTail: () => null);
         swapped.CommitSystem("role: coder");   //the swap never adopts the transcript state
 
-        AssertOneBlankRowBefore(Rows(painter), "♯ role: coder");   //still exactly one blank, since the model sets it from item position
+        AssertOneBlankRowBefore(Rows(painter), "⟆ role: coder");   //still exactly one blank, since the model sets it from item position
     }
 
     //tool blocks and prose blocks stamp their role from TranscriptModel.Role, so a role change without a swap moves both together
@@ -1321,7 +1321,7 @@ public class StreamRendererTests
 
         Assert.Equal(EscCount(cs.Text), EscCount(s.Text));
         Assert.Equal(CrCount(cs.Text), CrCount(s.Text));
-        Assert.Contains(Rows(p), row => row == "♯ care[2Kful");
+        Assert.Contains(Rows(p), row => row == "⟆ care[2Kful");
     }
 
     //the degraded fallback: plain passthrough, still sanitized

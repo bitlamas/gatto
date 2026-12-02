@@ -1,6 +1,6 @@
 ❯ /model add
 
-♯ Nothing added, gatto model whenever you're ready
+⟆ Nothing added, gatto model whenever you're ready
 
 ────────────────────────────────────────────────────────────────────────────── gatto · generalist ──
 ❯ ▏

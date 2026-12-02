@@ -49,7 +49,7 @@ public sealed class BackgroundEndRenderTests
         var items = new[] { liveModel.Items.Single(), stored.Items.Single(), replayModel.Items.Single() }
             .Select(i => Assert.IsType<BackgroundEndItem>(i)).ToList();
         var collapsed = Visible(items[0]).Where(r => r.Length > 0).ToList();
-        Assert.Equal(GlyphSet.Unicode.Sharp + " " + Head, collapsed[0].Trim());
+        Assert.Equal(GlyphSet.Unicode.Notice + " " + Head, collapsed[0].Trim());
         Assert.Contains(GlyphSet.Unicode.Elbow, collapsed[1], StringComparison.Ordinal);
         Assert.DoesNotContain(collapsed, r => r.Contains("out line 3", StringComparison.Ordinal));   //closed, a long output never prints open
         Assert.All(items, i => Assert.Equal(Visible(items[0]), Visible(i)));
@@ -83,7 +83,7 @@ public sealed class BackgroundEndRenderTests
         var item = BackgroundEndItem.From(Record(), T, GlyphSet.Ascii, "coder");
         var head = TermText.StripAnsiForWidth(item.Render(80, T, GlyphSet.Ascii)[0]);
 
-        Assert.Equal($"{GlyphSet.Ascii.Sharp} background task 1 ended {GlyphSet.Ascii.Dot} exit 2 {GlyphSet.Ascii.Dot} 3s", head.Trim());
+        Assert.Equal($"{GlyphSet.Ascii.Notice} background task 1 ended {GlyphSet.Ascii.Dot} exit 2 {GlyphSet.Ascii.Dot} 3s", head.Trim());
     }
 }
 
@@ -119,7 +119,7 @@ public sealed class BackgroundEndPlainReplayTests : IDisposable
         await repl.RunAsync(CancellationToken.None);
 
         var text = written.ToString();
-        Assert.Contains(GlyphSet.Unicode.Sharp + " background task 1 ended · exit 0 · 3s", text, StringComparison.Ordinal);
+        Assert.Contains(GlyphSet.Unicode.Notice + " background task 1 ended · exit 0 · 3s", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Build succeeded.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("> background task", text, StringComparison.Ordinal);
         Assert.Contains("> start the build", text, StringComparison.Ordinal);

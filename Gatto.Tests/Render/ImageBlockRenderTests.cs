@@ -49,7 +49,7 @@ public sealed class ImageBlockRenderTests
         var items = new[] { liveModel.Items.Single(), stored.Items.Single(), replayModel.Items.Single() }
             .Select(i => Assert.IsType<ImageBlockItem>(i)).ToList();
         Assert.Equal(
-            [GlyphSet.Unicode.Sharp + " image a.png, 70 bytes", "  image b.png, 2 KB", "  already shown: c.png"],
+            [GlyphSet.Unicode.Notice + " image a.png, 70 bytes", "  image b.png, 2 KB", "  already shown: c.png"],
             Visible(items[0]));
         Assert.All(items, i => Assert.Equal(Visible(items[0]), Visible(i)));
     }
@@ -159,7 +159,7 @@ public sealed class ImageRecordPlainTests : IDisposable
 
         new PlainRenderer().OnImagesDelivered(Record());
 
-        Assert.Equal($"\n{GlyphSet.Unicode.Sharp} images read this round: a.png (70 bytes)\n", written.ToString().Replace("\r\n", "\n"));
+        Assert.Equal($"\n{GlyphSet.Unicode.Notice} images read this round: a.png (70 bytes)\n", written.ToString().Replace("\r\n", "\n"));
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class ImageRecordPlainTests : IDisposable
         await repl.RunAsync(CancellationToken.None);
 
         var text = written.ToString();
-        Assert.Contains(GlyphSet.Unicode.Sharp + " images read this round: a.png (70 bytes)", text, StringComparison.Ordinal);
+        Assert.Contains(GlyphSet.Unicode.Notice + " images read this round: a.png (70 bytes)", text, StringComparison.Ordinal);
         Assert.DoesNotContain("> images read", text, StringComparison.Ordinal);
         Assert.Contains("> read the scan", text, StringComparison.Ordinal);
     }

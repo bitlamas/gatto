@@ -119,7 +119,7 @@ public sealed class BackgroundDispatchTests : IDisposable
         //the first round's request holds nothing, and arms the hold on the round after the tool, so that round waits until the end is queued
         h.Client.HoldNextTurn = _ =>
         {
-            h.Client.HoldNextTurn = async ct => queued = await h.UntilAsync(() => h.ScreenText().Contains("♯ background task 1 ended"), Waits.Bound);
+            h.Client.HoldNextTurn = async ct => queued = await h.UntilAsync(() => h.ScreenText().Contains("⟆ background task 1 ended"), Waits.Bound);
             return Task.CompletedTask;
         };
         h.Keys.Line("go");
@@ -209,7 +209,7 @@ public sealed class BackgroundDispatchTests : IDisposable
         var run = h.RunAsync(30_000);
         h.Keys.Line("go");
         Assert.True(await h.UntilAsync(() => h.Saw("the server went away") && QueueHoldsAnEnd(chrome)
-            && h.ScreenText().Contains("♯ background task 1 ended"), Waits.Bound), "the rolled-back end did not wait in the queue rows");
+            && h.ScreenText().Contains("⟆ background task 1 ended"), Waits.Bound), "the rolled-back end did not wait in the queue rows");
         listed = h.Tasks?.Snapshot.Count == 1;
         h.Keys.Line("next");
         Assert.True(await h.UntilAsync(() => h.Saw("next answered"), Waits.Bound), "the typed message never ran");
@@ -291,7 +291,7 @@ public sealed class BackgroundDispatchTests : IDisposable
         Assert.True(await h.UntilAsync(() => h.Saw("started"), Waits.Bound), "the first turn never ended");
         h.Keys.Line("/new");
         var end = await late.Task.WaitAsync(Waits.Bound);
-        Assert.True(await h.UntilAsync(() => h.ScreenText().Contains("♯ ended 1 background task"), Waits.Bound), "/new said nothing about the task");
+        Assert.True(await h.UntilAsync(() => h.ScreenText().Contains("⟆ ended 1 background task"), Waits.Bound), "/new said nothing about the task");
         h.Keys.Line("/quit");
         await run;
 
@@ -320,7 +320,7 @@ public sealed class BackgroundDispatchTests : IDisposable
         Assert.Null(h.Tasks);   //the teardown disarmed the context
     }
 
-    private static string Sharp => GlyphSet.Unicode.Sharp;
+    private static string Sharp => GlyphSet.Unicode.Notice;
 
     [Fact]
     public async Task TASKS_AT_REST_WITH_NONE_SAYS_SO_AND_REACHES_NO_MODEL()
@@ -463,7 +463,7 @@ public sealed class BackgroundTasksPlainFaceTests : IDisposable
 
         await repl.RunAsync(CancellationToken.None);
 
-        var sharp = GlyphSet.Unicode.Sharp;
+        var sharp = GlyphSet.Unicode.Notice;
         Assert.Contains($"{sharp} {Gatto.Repl.Repl.NoBackgroundTasks}", written.ToString(), StringComparison.Ordinal);
         Assert.Contains($"{sharp} no background task 2", written.ToString(), StringComparison.Ordinal);
         Assert.Empty(client.Requests);

@@ -51,7 +51,7 @@ internal static class ModelSwitch
         if (model.Profile.Port != sessionPort)
             return new ModelSwitchOutcome(false, requestedModelId, null, null,
                 $"model '{requestedModelId}' serves on port {model.Profile.Port}, but this session is " +
-                $"connected to {currentBaseUrl} — restart gatto to switch to a model on a different address",
+                $"connected to {currentBaseUrl}, restart gatto to switch to a model on a different address",
                 null, null);
 
         //recompose against the new model, with the role, the gates and the context files unchanged, since gates come from the role file

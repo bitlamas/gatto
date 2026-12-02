@@ -48,8 +48,8 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
         downHint
         ?? (NowName == "local"
             //say which terminal to run it in, this line is read inside a running gatto. the word is "another" rather than "new" for -p, which already runs in a terminal
-            ? $"server down — in another terminal, run: gatto serve start {model}"
-            : $"endpoint {NowName} unreachable — check network/base_url");
+            ? $"server down, in another terminal, run: gatto serve start {model}"
+            : $"endpoint {NowName} unreachable, check network/base_url");
 
     public IAsyncEnumerable<StreamEvent> StreamAsync(ChatRequest request, CancellationToken ct = default) =>
         StreamAsync(request, 0, ct);

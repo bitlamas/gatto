@@ -1,5 +1,6 @@
 using Gatto.Repl.Input;
 using Gatto.Repl.Prompts;
+using Gatto.Repl.Render;
 using Gatto.Terminal;
 
 namespace Gatto.Repl;
@@ -53,7 +54,7 @@ public sealed partial class Repl
         catch (Exception ex)
         {
             //the composer-thread commit, so a line said between two streamed blocks never cuts the reply
-            lock (s.Gate) s.Renderer.CommitSystemBetweenBlocks(ex.Message, transient: true);
+            lock (s.Gate) s.Renderer.CommitSystemBetweenBlocks(ex.Message, transient: true, SystemTone.Fail);
         }
     }
 

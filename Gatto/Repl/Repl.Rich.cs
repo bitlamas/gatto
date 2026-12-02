@@ -195,7 +195,7 @@ public sealed partial class Repl
         {
             lock (gate)
             {
-                SayWild("", s.Renderer.CommitSystem, s);
+                SayWild("", l => s.Renderer.CommitSystem(l.Text, l.Tone), s);
                 painter.Repaint();
             }
         });
@@ -275,13 +275,13 @@ public sealed partial class Repl
         model.Append(BannerItem(theme, DisplayRole(), roleAvatar, modelName, versionLine, _glyphs));
 
         //the memory-truncation notice, a system row right after the banner and above any resumed transcript
-        if (memoryWarning is not null) renderer.CommitSystem(memoryWarning);
+        if (memoryWarning is not null) renderer.CommitSystem(memoryWarning, SystemTone.Warn);
         if (cloudNotice is not null) renderer.CommitSystem(cloudNotice);
         if (servedNotice is not null) renderer.CommitSystem(servedNotice, transient: true);   //what this launch found serving, which the next resume says for itself
         //the list as it stands now, a warning raised between here and the route below still reaches stderr alone
-        foreach (var w in LaunchWarningsNow()) renderer.CommitSystem(w);
+        foreach (var w in LaunchWarningsNow()) renderer.CommitSystem(w, SystemTone.Warn);
         if (sandboxNotice is not null) renderer.CommitSystem(sandboxNotice, transient: true);   //this launch's sandbox state, never saved, so a resume shows only its own
-        if (wildNotice is not null) renderer.CommitSystem(wildNotice, transient: true);   //this launch's wild state, never saved, so a resume shows only its own
+        if (wildNotice is not null) renderer.CommitSystem(wildNotice, SystemTone.Warn, transient: true);   //this launch's wild state, never saved, so a resume shows only its own
 
         //fire on resumedFrom alone, a compact-then-quit session has no chat turns even though its context was loaded
         if (resumedFrom is not null)

@@ -908,7 +908,7 @@ public class CompactorTests
         Assert.Null(await Gatto.Repl.Repl.CompactAsync(new Compactor(client, "m"), convo, null, () => Composed.Text("FRESH"), obs, default));
 
         var line = Assert.Single(obs.Warnings, w => w.Contains("compact failed"));
-        Assert.Equal("compact failed: the server dropped the request: endpoint x: Our servers are currently overloaded. — session unchanged", line);
+        Assert.Equal("compact failed: the server dropped the request: endpoint x: Our servers are currently overloaded, session unchanged", line);
     }
 
     [Fact]
@@ -925,7 +925,7 @@ public class CompactorTests
 
         Assert.Null(await Gatto.Repl.Repl.CompactAsync(new Compactor(client, "m"), convo, null, () => Composed.Text("FRESH"), obs, cts.Token));
 
-        Assert.Contains("compact stopped — session unchanged", obs.Warnings);
+        Assert.Contains("compact stopped, session unchanged", obs.Warnings);
         Assert.DoesNotContain(obs.Warnings, w => w.Contains("compact failed"));
     }
 

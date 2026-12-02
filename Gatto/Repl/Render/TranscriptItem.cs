@@ -23,6 +23,9 @@ public abstract record TranscriptItem
     //set at append time, true for every item but the first, and it renders as one blank row above the item
     public bool LeadingBlank { get; set; }
 
+    //true for an item that stands directly under the one above it with no blank row between, an answer under its command
+    public virtual bool Joins(TranscriptItem above) => false;
+
     //the item's rows, width-reentrant and self-contained with their own SGR codes, the blank separator row first when LeadingBlank is set
     public IReadOnlyList<string> Render(int width, Theme theme, GlyphSet? glyphs)
     {
@@ -384,7 +387,7 @@ public sealed record BackgroundEndItem : ToolBlockItem
         var layout = base.ShellLayout(width, theme, glyphs);
         var rows = layout.Rows.ToList();
         //the record holds the middle dot as written, and the row draws the glyph set's own
-        var line = theme.Paint(g.Sharp + " " + TermText.Sanitize(Head).Replace($" {GlyphSet.Unicode.Dot} ", $" {g.Dot} "), Theme.Warn);
+        var line = theme.Paint(g.Notice + " " + TermText.Sanitize(Head).Replace($" {GlyphSet.Unicode.Dot} ", $" {g.Dot} "), Theme.Warn);
         rows[0] = new RenderedRow(width > 0 ? TermText.TruncateCells(line, width, glyphs: g) : line, false);
         return layout with { Rows = rows };
     }
@@ -443,7 +446,7 @@ public sealed record LetterItem(LetterText Letter) : TranscriptItem
         string Band(string painted) => theme.Ground(painted, Theme.LetterBg);
         var rows = new List<RenderedRow>
         {
-            new(Band(theme.Paint(Cut(g.Sharp + " " + TermText.Sanitize(LetterText.Head(Letter.Path)), width), Theme.Warn)), false),
+            new(Band(theme.Paint(Cut(g.Notice + " " + TermText.Sanitize(LetterText.Head(Letter.Path)), width), Theme.Warn)), false),
         };
         var open = !Collapsed;
         var fields = Letter.Fields.Where(f => open || FoldedKeys.Contains(f.Key)).Select(f => TermText.Sanitize($"{f.Key}: {f.Value}")).ToList();
@@ -513,7 +516,7 @@ public sealed record CitedItem(IReadOnlyList<string> Links) : TranscriptItem
     {
         var g = glyphs ?? GlyphSet.Unicode;
         var sep = $" {g.Dot} ";
-        var marker = theme.Paint(g.Sharp, Theme.Warn) + " ";
+        var marker = theme.Paint(g.Notice, Theme.Warn) + " ";
         var rows = new List<RenderedRow>();
         var shown = Collapsed || !Opens(width) ? Fitting(width, g) : [.. Links.Select(Drawn)];
         //the links wrapped under the hang as a system row wraps, the head in the system ink and the links dim
@@ -557,7 +560,7 @@ public sealed record ImageBlockItem(IReadOnlyList<string> Lines) : TranscriptIte
         var rows = new List<RenderedRow>();
         for (var i = 0; i < Lines.Count; i++)
             rows.AddRange(i == 0
-                ? GutterWrap.RowsTagged(theme.Paint(g.Sharp, Theme.Dim) + " ", g.Sharp + " ", TermText.Sanitize(Lines[i]), width, s => theme.Paint(s, Theme.Dim))
+                ? GutterWrap.RowsTagged(theme.Paint(g.Notice, Theme.Dim) + " ", g.Notice + " ", TermText.Sanitize(Lines[i]), width, s => theme.Paint(s, Theme.Dim))
                 : GutterWrap.RowsTagged(GutterWrap.Hang, GutterWrap.Hang, TermText.Sanitize(Lines[i]), width, s => theme.Paint(s, Theme.Dim)));
         return rows;
     }
@@ -594,16 +597,44 @@ public sealed record ListingItem(TableSpec Spec, ChatMessage? After) : EventItem
         Aligned(width, theme).Select(r => new RowWrap(r.Continuation, r.PrefixCells)).ToList();
 }
 
+//what a row of gatto's own says about itself: plain, an aside, look at this, or it did not work
+public enum SystemTone { Plain, Dim, Warn, Fail }
+
+//a row and its tone, what a command's handler answers. a plain string is a plain row
+public readonly record struct SystemLine(string Text, SystemTone Tone = SystemTone.Plain)
+{
+    public static implicit operator SystemLine(string text) => new(text);
+
+    public override string ToString() => Text;
+}
+
+//where the row stands: on its own, or in the block that answers a typed command
+public enum SystemPlace { Notice, AnswerHead, AnswerRow }
+
 public sealed record SystemLineItem(string Text, ChatMessage? After) : EventItem(After)
 {
     //a row about this launch alone, never saved, so a resumed session does not replay it under its own launch's row
     public bool Transient { get; init; }
 
+    public SystemTone Tone { get; init; }
+
+    public SystemPlace Place { get; init; }
+
+    //the typed line this row answers, null on a notice. no chat record holds it, so the row carries it into the file
+    public string? Command { get; init; }
+
+    public override bool Joins(TranscriptItem above) => Place switch
+    {
+        SystemPlace.AnswerHead => above is UserEchoItem,
+        SystemPlace.AnswerRow => above is SystemLineItem { Place: not SystemPlace.Notice },
+        _ => above is SystemLineItem { Place: SystemPlace.Notice },
+    };
+
     protected override IReadOnlyList<string> RenderBody(int width, Theme theme, GlyphSet? glyphs) =>
-        ItemRender.SystemRows(Text, theme, width, glyphs);
+        ItemRender.SystemRows(Text, theme, width, glyphs, Tone, Place);
 
     protected override IReadOnlyList<RowWrap> RowWrapsBody(int width, Theme theme, GlyphSet? glyphs) =>
-        ItemRender.SystemRowsTagged(Text, theme, width, glyphs).Select(r => new RowWrap(r.Continuation, r.PrefixCells)).ToList();
+        ItemRender.SystemRowsTagged(Text, theme, width, glyphs, Tone, Place).Select(r => new RowWrap(r.Continuation, r.PrefixCells, r.LeadCells)).ToList();
 }
 
 public sealed record CompletionItem(string Text, ChatMessage? After) : EventItem(After)

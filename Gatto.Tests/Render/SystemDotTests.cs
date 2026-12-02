@@ -34,7 +34,7 @@ public sealed class SystemDotTests
 
     [Fact]
     public void THE_UNICODE_SET_KEEPS_THE_MIDDLE_DOT() =>
-        Assert.Equal("♯ " + Line, Visible(new SystemLineItem(Line, null).Render(80, T, GlyphSet.Unicode)[0]));
+        Assert.Equal("⟆ " + Line, Visible(new SystemLineItem(Line, null).Render(80, T, GlyphSet.Unicode)[0]));
 
     [Fact]
     public void THE_PLAIN_FACE_PRINTS_ITS_SETS_DOT()

@@ -55,9 +55,9 @@ public class RefusalClearsTheComposerTests
             .Replace("\r\n", "\n");
 
         //the attach refusal still restores the text as it was typed, a // escape's two slashes included, and the command refusal does not
-        Assert.Contains("foreach (var line in attach.RefusalLines!) s.Renderer.CommitSystem(line);\n                _restoreComposer?.Invoke(submitted);",
+        Assert.Contains("foreach (var line in attach.RefusalLines!) s.Renderer.CommitSystem(line, SystemTone.Warn);\n                _restoreComposer?.Invoke(submitted);",
             source, System.StringComparison.Ordinal);
-        Assert.DoesNotContain("s.Renderer.CommitSystem(gate.Refusal!);\n            _restoreComposer",
+        Assert.DoesNotContain("s.Renderer.CommitSystem(gate.Refusal!, SystemTone.Warn);\n            _restoreComposer",
             source, System.StringComparison.Ordinal);
     }
 

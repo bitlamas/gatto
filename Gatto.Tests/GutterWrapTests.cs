@@ -8,9 +8,9 @@ public class GutterWrapTests
     [Fact]
     public void SingleShortLine_OneRow_MarkerPlusText()
     {
-        var rows = GutterWrap.Rows("♯ ", "♯ ", "journal updated", 40);
+        var rows = GutterWrap.Rows("⟆ ", "⟆ ", "journal updated", 40);
         Assert.Single(rows);
-        Assert.Equal("♯ journal updated", rows[0], StringComparer.Ordinal);
+        Assert.Equal("⟆ journal updated", rows[0], StringComparer.Ordinal);
     }
 
     [Fact]
@@ -41,6 +41,6 @@ public class GutterWrapTests
     [Fact]
     public void SharpSign_PinnedWidthOne()
     {
-        Assert.Equal(1, Gatto.Terminal.UnicodeWidth.Of("♯"));
+        Assert.Equal(1, Gatto.Terminal.UnicodeWidth.Of("⟆"));
     }
 }

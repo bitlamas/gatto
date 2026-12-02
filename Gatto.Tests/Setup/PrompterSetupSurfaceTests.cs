@@ -48,7 +48,7 @@ public class PrompterSetupSurfaceTests
             Assert.DoesNotContain("run gatto setup again", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Nothing has been written", text, StringComparison.Ordinal);
 
-            //no committed row may be blank, a whitespace-only line renders as a bare ♯
+            //no committed row may be blank, a whitespace-only line renders as a bare ⟆
             var blank = text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n')
                 .Where(string.IsNullOrWhiteSpace).ToList();
             Assert.Empty(blank);
@@ -677,6 +677,6 @@ public class PrompterSetupSurfaceTests
             l.Contains("Nothing added", StringComparison.Ordinal));
         Assert.NotNull(drawn);
 
-        Assert.Equal(SetupFlow.NothingAddedText, drawn!.TrimStart('\u266f', ' ').TrimEnd());
+        Assert.Equal(SetupFlow.NothingAddedText, drawn!.TrimStart('\u27c6', ' ').TrimEnd());
     }
 }

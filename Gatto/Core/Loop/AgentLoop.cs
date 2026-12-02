@@ -56,6 +56,9 @@ public interface ITurnObserver
     void OnToolCallStart(ToolCall call);
     void OnToolResult(ToolCall call, ToolResult result);
     void OnWarning(string message);
+    //news that asks for nothing, and a thing that did not work. an observer that draws one kind of line draws both as a warning
+    void OnNotice(string message) => OnWarning(message);
+    void OnFailure(string message) => OnWarning(message);
     void OnUsage(Usage usage);
     //a compaction was adopted and tail is the last message it replaces, told before the swap, so a renderer can keep the lines the compaction raised against it
     void OnCompactionAdopted(ChatMessage tail) { }
@@ -157,8 +160,14 @@ public sealed class AgentLoop(
 
     //the line a failed or stopped auto-compaction leaves, with the handler's reason when it has one
     private string AutoCompactOffLine(bool stopped) =>
-        (stopped ? "auto-compact stopped" : "auto-compact failed" + (compaction?.LastFailure is { } why ? $": {why}" : ""))
-        + " — it stays off for this session, /compact runs it";
+        (stopped ? "auto-compact stopped" : "auto-compact failed" + (compaction?.LastFailure is { } why ? $": {why.TrimEnd('.')}" : ""))
+        + ", it stays off for this session, /compact runs it";
+
+    private void SayAutoCompactOff(ITurnObserver observer, bool stopped)
+    {
+        if (stopped) observer.OnNotice(AutoCompactOffLine(stopped));
+        else observer.OnFailure(AutoCompactOffLine(stopped));
+    }
 
     //whether this seat's manifest holds the tool, for a command that asks the model to call it or stands in for it
     public bool Arms(string toolName) => tools.Specs().Any(s => s.Name == toolName);
@@ -320,8 +329,8 @@ public sealed class AgentLoop(
                 && used >= th * win)
             {
                 //announce before the await, so the wait is explained while it happens. quote the same figure the trigger acted on, or the line names a different percentage
-                observer.OnWarning(
-                    $"auto-compacting at {(int)Math.Round(100.0 * used / win)}% — summarizing the session, this can take a while");
+                observer.OnNotice(
+                    $"auto-compacting at {(int)Math.Round(100.0 * used / win)}%, summarizing the session, this can take a while");
                 promptedBy = null;   //the summary request goes through the same server, so a later loss is no longer the call's alone
                 var rebuilt = await compactor.CompactAsync(CompactionReason.Proactive, SoFar(), observer, turnSpan, ct);
                 if (rebuilt is not null)
@@ -335,12 +344,12 @@ public sealed class AgentLoop(
                     roundStarts.Add(convo.Count);
                     shaped = ShapeRequest();
                     //the same figure the trigger acted on, and used is captured above so the Clear cannot strand it
-                    observer.OnWarning($"auto-compacted at {(int)Math.Round(100.0 * used / win)}% — continuing");
+                    observer.OnNotice($"auto-compacted at {(int)Math.Round(100.0 * used / win)}%, continuing");
                 }
                 else
                 {
                     _autoCompactOff = true;
-                    observer.OnWarning(AutoCompactOffLine(stopped: ct.IsCancellationRequested));
+                    SayAutoCompactOff(observer, stopped: ct.IsCancellationRequested);
                 }
             }
 
@@ -388,7 +397,7 @@ public sealed class AgentLoop(
             }
             if (stillOver && !stillOverWarned)
             {
-                Warn("context estimate exceeds the window — sending anyway");
+                Warn("context estimate exceeds the window, sending anyway");
                 stillOverWarned = true;
             }
 
@@ -457,12 +466,12 @@ public sealed class AgentLoop(
                 if (ovf.PromptTokens is int actual)                    //a free exact reading for the ratio estimate
                     usageState?.Record(actual, estimateAtRequest, requestMessages.Count, comparable: false);
                 //say it before the summarize, since the user just saw a request fail and silence would read as a hang
-                observer.OnWarning("context overflowed — compacting and retrying this turn");
+                observer.OnWarning("context overflowed, compacting and retrying this turn");
                 var rebuilt = await compaction.CompactAsync(CompactionReason.Overflow, SoFar(), observer, turnSpan, ct);
                 if (rebuilt is null)
                 {
                     _autoCompactOff = true;
-                    observer.OnWarning(AutoCompactOffLine(stopped: ct.IsCancellationRequested));
+                    SayAutoCompactOff(observer, stopped: ct.IsCancellationRequested);
                     //a Ctrl+C during the summarize gives a null here, which would otherwise surface as the original overflow
                     if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
                     throw;                                             //a failed compact throws here, with the state untouched
@@ -474,7 +483,7 @@ public sealed class AgentLoop(
                 cacheHigh = null;
                 var pct = ovf.PromptTokens is int p && ovf.ContextSize is int cw and > 0
                     ? $" at {(int)Math.Round(100.0 * p / cw)}%" : "";
-                observer.OnWarning($"auto-compacted{pct} — continuing");
+                observer.OnNotice($"auto-compacted{pct}, continuing");
                 continue;                                              //re-enter the round on the rebuilt conversation
             }
             //a server that judged the picture refuses with 400 or 500, so that record alone leaves
@@ -516,7 +525,8 @@ public sealed class AgentLoop(
                 {
                     //the provider's sentence is why the stream ended, so it is the turn's error and the discarded line still shows
                     observer.OnWarning(TurnLines.Discarded(what, begun.Count));
-                    Warn(said);
+                    observer.OnFailure(said);
+                    lastWarning = said;
                     LastStreamSaid = said;
                 }
                 else Warn(TurnLines.Discarded(what, begun.Count));
@@ -528,7 +538,7 @@ public sealed class AgentLoop(
             if (cleanText.Length == 0 && calls.Count == 0)
             {
                 //a turn with no text and no calls records nothing, the chat template rejects an empty assistant message on every later replay
-                Warn("model returned an empty turn — nothing recorded");
+                Warn("model returned an empty turn, nothing recorded");
                 await hooks.EmitMessageEndAsync(new HookPayload(AssistantText: cleanText), turnSpan);
                 return new TurnResult(TurnOutcome.Completed, finishReason, null, round, lastWarning);
             }
@@ -638,7 +648,8 @@ public sealed class AgentLoop(
             //a stop at the round's last prompt ends the turn here, the next request would go out on the stopped turn and leave a truncated record
             if (ct.IsCancellationRequested)
             {
-                Warn("turn cancelled");
+                observer.OnNotice("turn cancelled");
+                lastWarning = "turn cancelled";
                 return new TurnResult(TurnOutcome.Cancelled, finishReason, null, round, lastWarning);
             }
 
@@ -673,7 +684,7 @@ public sealed class AgentLoop(
         {
             if (!_flushWarned)
             {
-                observer.OnWarning($"session flush failing — {ex.Message}; crash guarantee degraded");
+                observer.OnFailure($"session flush failing: {ex.Message}; crash guarantee degraded");
                 _flushWarned = true;
             }
         }

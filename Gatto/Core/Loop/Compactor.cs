@@ -167,8 +167,8 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
             }
             //a rejected reply stays kept even when the shortened copy then succeeds, the recovery must not lose the earlier text
             observer.OnWarning((wholeRejected
-                ? "the reply beside the whole conversation was not a summary — summarizing a shortened copy"
-                : "the summary did not fit beside the whole conversation — summarizing a shortened copy") + KeepLocationOnce());
+                ? "the reply beside the whole conversation was not a summary, summarizing a shortened copy"
+                : "the summary did not fit beside the whole conversation, summarizing a shortened copy") + KeepLocationOnce());
             LastFailure = null;
         }
 
@@ -360,7 +360,7 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
         var carriedCount = carried?.Count ?? 0;
         var droppedImages = totalImages - carriedCount;
         if (droppedImages > 0 || carriedCount > 0)
-            observer.OnWarning(string.Join($" {dot} ", new[]
+            observer.OnNotice(string.Join($" {dot} ", new[]
             {
                 droppedImages > 0 ? $"{droppedImages} image{(droppedImages == 1 ? "" : "s")} dropped" : null,
                 carriedCount > 0 ? $"{carriedCount} carried forward" : null,

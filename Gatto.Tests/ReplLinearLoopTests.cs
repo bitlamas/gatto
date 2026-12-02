@@ -436,8 +436,8 @@ public class ReplLinearLoopTests
         renderer.CommitSystem(Gatto.Repl.Commands.CommandText.RoleLine("coder"));
 
         var visible = Visible(surface.Text);
-        Assert.Contains("♯ role: writer", visible, StringComparison.Ordinal);
-        Assert.Contains("♯ role: coder", visible, StringComparison.Ordinal);
+        Assert.Contains("⟆ role: writer", visible, StringComparison.Ordinal);
+        Assert.Contains("⟆ role: coder", visible, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -548,7 +548,7 @@ public class ReplProbeSeamTests : IDisposable
 
         var first = await Feed(repl, "hello");
         Assert.Contains(
-            "history is ~1k tokens; gemma-4-26b holds 1000 — run /compact before your next message", first);
+            "history is ~1k tokens; gemma-4-26b holds 1000, run /compact before your next message", first);
 
         var second = await Feed(repl, "hello again");   //still over budget, so it is the same crossing and the warning must stay silent
         Assert.DoesNotContain("run /compact before your next message", second);

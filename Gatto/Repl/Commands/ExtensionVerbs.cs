@@ -1,5 +1,6 @@
 using Gatto.Core;
 using Gatto.Core.Repos;
+using Gatto.Repl.Render;
 using Gatto.Terminal;
 
 namespace Gatto.Repl.Commands;
@@ -30,6 +31,14 @@ public static class ExtensionVerbs
     public static async Task<(IReadOnlyList<string> Lines, RepoOutcome Outcome)> RunAsync(IReadOnlyList<string> words, ExtensionCommands c,
         GlyphSet g, string command, CancellationToken ct)
     {
+        var (rows, outcome) = await RunRowsAsync(words, c, g, command, ct).ConfigureAwait(false);
+        return ([.. rows.Select(r => r.Text)], outcome);
+    }
+
+    //the same rows with the tone each one carries, a warning in a form that failed being the failure
+    public static async Task<(IReadOnlyList<SystemLine> Rows, RepoOutcome Outcome)> RunRowsAsync(IReadOnlyList<string> words, ExtensionCommands c,
+        GlyphSet g, string command, CancellationToken ct)
+    {
         (string Verb, Func<Task<RepoResult>> Run)? pick = words switch
         {
             ["list"] => ("list", () => c.List(ct)),
@@ -38,12 +47,17 @@ public static class ExtensionVerbs
             ["repo", "remove", var typed] => ("repo remove", () => Task.FromResult(c.RepoRemove(typed))),
             _ => null,
         };
-        if (pick is not { } p) return (Usage(command), RepoOutcome.Usage);
+        if (pick is not { } p) return ([.. Usage(command).Select(u => new SystemLine(u))], RepoOutcome.Usage);
         RepoResult r;
         try { r = await p.Run().ConfigureAwait(false); }
-        catch (GattoConfigException ex) { return ([ex.Message], RepoOutcome.Usage); }
-        if (r.Outcome == RepoOutcome.Refused) return ([Refusal(command, p.Verb)], RepoOutcome.Refused);
-        return (Lines(r.Lines, g, command), r.Outcome);
+        catch (GattoConfigException ex) { return ([new(ex.Message, SystemTone.Fail)], RepoOutcome.Usage); }
+        if (r.Outcome == RepoOutcome.Refused) return ([new(Refusal(command, p.Verb), SystemTone.Warn)], RepoOutcome.Refused);
+        return ([.. Lines(r.Lines, g, command).Zip(r.Lines, (text, l) => new SystemLine(text, l.Tone switch
+        {
+            Tone.Dim => SystemTone.Dim,
+            Tone.Warn => r.Outcome == RepoOutcome.Failed ? SystemTone.Fail : SystemTone.Warn,
+            _ => SystemTone.Plain,
+        }))], r.Outcome);
     }
 
     //each row as text: two cells a level, every part a repository wrote cut by its kind, a command named with the face's own

@@ -611,7 +611,7 @@ public class RenderedWalkTests : IDisposable
         Assert.StartsWith("machine   ", record[2], StringComparison.Ordinal);
         Assert.All(record, row =>
         {
-            Assert.DoesNotContain('♯', row);
+            Assert.DoesNotContain('⟆', row);
             Assert.DoesNotContain('─', row);
             Assert.False(row.Length > 2 && row[0] == ' ' && row[1] == ' ' && row[2] != ' ', "a row kept the frame's gutter: " + row);
         });

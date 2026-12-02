@@ -189,7 +189,7 @@ public class PlainGateWalkTests : System.IDisposable
 
         var gateCall = source.IndexOf("var gate = SlashGate.GateSlash(input, KnownCommands());", System.StringComparison.Ordinal);
         var refusal = source.IndexOf(
-            "            s.Renderer.CommitSystem(gate.Refusal!);\n            return false;",
+            "            s.Renderer.CommitSystem(gate.Refusal!, SystemTone.Warn);\n            return false;",
             System.StringComparison.Ordinal);
         var bracket = source.IndexOf("return await DispatchBracketAsync(", System.StringComparison.Ordinal);
 

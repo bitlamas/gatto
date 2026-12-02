@@ -69,7 +69,7 @@ public sealed class LetterBlockTests
     {
         var rows = Plain(LetterItem.From(Record()), 80);
         Assert.Equal([
-            "♯ inbox: qwen3.8-flash-next\\2026-10-28-planner-ask.md",
+            "⟆ inbox: qwen3.8-flash-next\\2026-10-28-planner-ask.md",
             "  from: seat/planner/5b6a8a37 · re: the build · kind: letter",
             "  line one",
             "  ⎿ … 4 more · click to expand",
@@ -104,7 +104,7 @@ public sealed class LetterBlockTests
         var rows = LetterItem.From(Record()).Render(80, T, GlyphSet.Unicode);
         Assert.Contains(Ansi.Fg(T.Map(Theme.Dim), true) + "line one", rows[2]);
         Assert.Contains(Ansi.Fg(T.Map(Theme.Thought), true) + "click to expand", rows[3]);
-        Assert.Contains(Ansi.Fg(T.Map(Theme.Warn), true) + "♯ inbox:", rows[0]);
+        Assert.Contains(Ansi.Fg(T.Map(Theme.Warn), true) + "⟆ inbox:", rows[0]);
         Assert.DoesNotContain(rows, r => r.Contains(Ansi.Fg(T.Map(Theme.Bright), true)));
     }
 
@@ -123,7 +123,7 @@ public sealed class LetterBlockTests
     {
         var item = LetterItem.From(new ChatMessage("user", Path + "\n\n<!-- letter:x -->\nto: t\nfrom: a\ndate: d\nre: b\nkind: letter\n\nhi\n<!-- /letter -->\n", Watch: Path));
         Assert.False(item.Opens(80));
-        Assert.Equal(["♯ inbox: qwen3.8-flash-next\\2026-10-28-planner-ask.md", "  from: a · re: b · kind: letter", "  hi"], Plain(item, 80));
+        Assert.Equal(["⟆ inbox: qwen3.8-flash-next\\2026-10-28-planner-ask.md", "  from: a · re: b · kind: letter", "  hi"], Plain(item, 80));
     }
 
     [Fact]

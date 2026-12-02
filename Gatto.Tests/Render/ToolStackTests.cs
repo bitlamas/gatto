@@ -245,9 +245,9 @@ public sealed class ToolStackTests
 
         Assert.Equal(
         [
-            "○ shell git status --short", "♯ warned while it ran",
+            "○ shell git status --short", "⟆ warned while it ran",
             "○ shell git log --oneline -5", "○ shell dotnet build --nologo", "○ shell dotnet test --nologo",
-            "♯ turn cancelled · remaining tool calls cancelled, not run",
+            "⟆ turn cancelled · remaining tool calls cancelled, not run",
         ], heads);
         Assert.IsType<SystemLineItem>(w.Model.Items[^1]);   //the stopped round's line is the last row committed
         var blocks = w.Model.Items.OfType<ToolBlockItem>().ToList();
@@ -314,7 +314,7 @@ public sealed class ToolStackTests
         var w = await StoppedMidCall(cancel: false);
 
         Assert.Empty(w.Model.Items.OfType<ToolBlockItem>());
-        Assert.Equal(["♯ turn truncated · 3 tool calls discarded, not run"], ModelRows(w.Model, 120, BlockOrLine).Where(r => r.Length > 0));
+        Assert.Equal(["⟆ turn truncated · 3 tool calls discarded, not run"], ModelRows(w.Model, 120, BlockOrLine).Where(r => r.Length > 0));
         Assert.Empty(ToolRows(w.P, 120, 30));
     }
 
@@ -354,7 +354,7 @@ public sealed class ToolStackTests
         var (_, resumed) = TranscriptStore.Rebuild(TranscriptStore.BuildLines(w.Model, w.Convo), T, "coder", U);
 
         Assert.Empty(w.Model.Items.OfType<ToolBlockItem>());
-        Assert.Equal(["♯ turn cancelled · 3 tool calls discarded, not run"], ModelRows(w.Model, 120, BlockOrLine).Where(r => r.Length > 0));
+        Assert.Equal(["⟆ turn cancelled · 3 tool calls discarded, not run"], ModelRows(w.Model, 120, BlockOrLine).Where(r => r.Length > 0));
         Assert.Empty(ToolRows(w.P, 120, 30));
         Assert.Equal(ModelRows(w.Model, 120), ModelRows(resumed, 120));
     }
@@ -366,7 +366,7 @@ public sealed class ToolStackTests
         var w = await EscAtTheSecondPrompt(120, endTurn: false);
         var (_, resumed) = TranscriptStore.Rebuild(TranscriptStore.BuildLines(w.Model, w.Convo), T, "coder", U);
 
-        Assert.Equal("♯ turn cancelled · remaining tool calls cancelled, not run", Rows(resumed.Items[^1], 120).Last(r => r.Length > 0));
+        Assert.Equal("⟆ turn cancelled · remaining tool calls cancelled, not run", Rows(resumed.Items[^1], 120).Last(r => r.Length > 0));
         Assert.Equal(ModelRows(w.Model, 120), ModelRows(resumed, 120));
     }
 
@@ -376,7 +376,7 @@ public sealed class ToolStackTests
         var w = await StoppedMidCall(cancel: false, endTurn: false);
         var (_, resumed) = TranscriptStore.Rebuild(TranscriptStore.BuildLines(w.Model, w.Convo), T, "coder", U);
 
-        Assert.Equal(["♯ turn truncated · 3 tool calls discarded, not run"], ModelRows(resumed, 120, BlockOrLine).Where(r => r.Length > 0));
+        Assert.Equal(["⟆ turn truncated · 3 tool calls discarded, not run"], ModelRows(resumed, 120, BlockOrLine).Where(r => r.Length > 0));
         Assert.Equal(ModelRows(w.Model, 120, BlockOrLine), ModelRows(resumed, 120, BlockOrLine));
     }
 
@@ -414,9 +414,9 @@ public sealed class ToolStackTests
 
         Assert.Equal(
         [
-            "○ shell git status --short", "♯ warned while it ran",
+            "○ shell git status --short", "⟆ warned while it ran",
             "○ shell git log --oneline -5", "○ shell dotnet build --nologo", "○ shell dotnet test --nologo",
-            "♯ turn cancelled · remaining tool calls cancelled, not run",
+            "⟆ turn cancelled · remaining tool calls cancelled, not run",
         ], heads);
         Assert.Equal(ModelRows(w.Model, 120), ModelRows(resumed, 120));
     }

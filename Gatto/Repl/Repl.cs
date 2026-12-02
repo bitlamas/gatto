@@ -477,7 +477,7 @@ public sealed partial class Repl(
                 ? $"the server's actual window is {effective}"
                 : $"{Gatto.Core.Models.ServedModelName.Display(modelName)} holds {effective}";
             renderer.OnWarning(
-                $"history is ~{estimate / 1000}k tokens; {holds} — run /compact before your next message");
+                $"history is ~{estimate / 1000}k tokens; {holds}, run /compact before your next message");
             _contextFitWarned = true;
         }
         else if (effective is int b && estimate <= b)
@@ -546,7 +546,7 @@ public sealed partial class Repl(
             else
                 SaveSession(sessions, model, convo);   //these tool exchanges already ran, keep them in the session file
             //a recorded server that died names the cause and both commands, so its line replaces the client's error instead of repeating the start
-            renderer.OnWarning(serverGone?.Invoke() ?? ex.Message);
+            renderer.OnFailure(serverGone?.Invoke() ?? ex.Message);
             return kept;
         }
         catch (OperationCanceledException)
@@ -557,7 +557,7 @@ public sealed partial class Repl(
                 convo.TruncateTo(mark);
             else
                 SaveSession(sessions, model, convo);
-            renderer.OnWarning("turn cancelled");
+            renderer.OnNotice("turn cancelled");
             return kept;
         }
         finally
@@ -593,7 +593,7 @@ public sealed partial class Repl(
     {
         model.Reset();
         if (lead is not null) model.Append(lead);
-        foreach (var row in carry) renderer.CommitSystem(row);
+        foreach (var row in carry) renderer.CommitSystem(row, SystemTone.Fail);
         held?.Release();
         if (line is not null) renderer.CommitSystem(line);
     }

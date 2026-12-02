@@ -17,7 +17,7 @@ public enum ConfirmAttachAnswer
 //builds the question, kept out of the Repl so the wording is testable without a terminal and the count is computed once
 public static class ConfirmAttach
 {
-    //the prompt's rows, the token figure is approximate and comes from the same constant the ♯ notices use, so the two can't disagree
+    //the prompt's rows, the token figure is approximate and comes from the same constant the system rows use, so the two can't disagree
     public static SelectSpec Spec(int imageCount)
     {
         var tokens = imageCount * ImageAttach.EstimatedTokensPerImage;

@@ -2,6 +2,7 @@ using Gatto.Core.Skills;
 using Gatto.Repl.Commands;
 using Gatto.Repl.Input;
 using Gatto.Repl.Prompts;
+using Gatto.Repl.Render;
 using Gatto.Terminal;
 
 namespace Gatto.Repl;
@@ -18,7 +19,7 @@ public sealed partial class Repl
         try { return OpenSkills(s); }
         catch (Exception ex)
         {
-            lock (s.Gate) s.Renderer.CommitSystemBetweenBlocks(ex.Message, transient: true);
+            lock (s.Gate) s.Renderer.CommitSystemBetweenBlocks(ex.Message, transient: true, SystemTone.Fail);
             return null;
         }
     }

@@ -133,18 +133,18 @@ internal static class ModelFiles
             return NoSuchFile(files, id, quant);
 
         if (files.Count == 1)
-            return $"'{quant}' is the only file model '{id}' has — removing it would leave no model, "
+            return $"'{quant}' is the only file model '{id}' has, removing it would leave no model, "
                 + "so remove the model itself instead";
 
         if (target["active"]?.GetValue<bool>() == true)
-            return $"'{quant}' is the file model '{id}' is set to use — switch to another one first, "
+            return $"'{quant}' is the file model '{id}' is set to use, switch to another one first, "
                 + "then remove it";
 
         return null;
     }
 
     private static string NoSuchFile(JsonArray files, string id, string quant) =>
-        $"model '{id}' has no file called '{quant}' — it holds {Names(files)}";
+        $"model '{id}' has no file called '{quant}', it holds {Names(files)}";
 
     //path, root and files array for editing, the loader vets the profile first
     private static (string Path, JsonNode Root, JsonArray Files) Open(string modelsDir, string id)

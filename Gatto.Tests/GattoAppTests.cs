@@ -1332,7 +1332,7 @@ public class GattoAppTests : IDisposable
 
         Assert.Equal(0, await GattoApp.RunAsync(new[] { "gated" }));
 
-        Assert.Equal(["♯ cited, not seen this session: made.up.test/page"], CitedRows(stdout));
+        Assert.Equal(["⟆ cited, not seen this session: made.up.test/page"], CitedRows(stdout));
     }
 
     //a one-shot reads no reply, so its stdout stays the model's text
@@ -1383,7 +1383,7 @@ public class GattoAppTests : IDisposable
         Console.SetOut(stdout);
         Assert.Equal(0, await GattoApp.RunAsync(new[] { "gated", "--continue" }));
 
-        Assert.Equal(["♯ cited, not seen this session: made.up.test/page"], CitedRows(stdout));
+        Assert.Equal(["⟆ cited, not seen this session: made.up.test/page"], CitedRows(stdout));
     }
 
     private List<string> ToolResults(FakeOpenAiServer server) =>

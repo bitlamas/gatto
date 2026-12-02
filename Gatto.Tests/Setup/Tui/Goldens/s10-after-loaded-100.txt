@@ -1,6 +1,6 @@
 ❯ /model add
 
-♯ gemma-4-e4b-it is the model you're on, nothing to add
+⟆ gemma-4-e4b-it is the model you're on, nothing to add
 
 ────────────────────────────────────────────────────────────────────────────── gatto · generalist ──
 ❯ ▏

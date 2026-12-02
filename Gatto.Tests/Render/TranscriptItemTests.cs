@@ -373,7 +373,7 @@ public sealed class TranscriptItemTests
     public void System_line_carries_the_hash_marker()
     {
         var rows = new SystemLineItem("context 85% full", After: null).Render(40, T, glyphs: GlyphSet.Unicode);
-        Assert.Contains("♯", rows[0]);
+        Assert.Contains("⟆", rows[0]);
         Assert.All(rows, r => Assert.True(SgrSelfContained(r)));
     }
 
