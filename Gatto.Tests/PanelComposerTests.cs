@@ -87,6 +87,16 @@ public class PanelComposerTests
         Assert.Equal(at + "origin".Length + 2, rows[head + 2].IndexOf("off", StringComparison.Ordinal));
     }
 
+    //the foot names the worded form in dim words of its own, with no loaded dot, since the panel marks nothing loaded
+    [Fact]
+    public void The_extensions_foot_names_the_list_form_with_no_dot()
+    {
+        var panel = Extensions() with { FootNote = Gatto.Repl.Commands.ExtensionsPanel.FootNote };
+        var keys = Plain(Compose(panel, ExtensionRows(Ext("cards")), View(1), numbered: false))[^1].TrimEnd();
+
+        Assert.EndsWith("/extensions list", keys);
+        Assert.DoesNotContain(GlyphSet.Unicode.Loaded, keys);
+    }
     [Fact]
     public void The_header_stands_over_its_columns()
     {

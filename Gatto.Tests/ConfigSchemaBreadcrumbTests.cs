@@ -70,6 +70,8 @@ public class ConfigSchemaBreadcrumbTests
     [InlineData("SetConsentKey")]
     [InlineData("SetWeightsRoot")]
     [InlineData("SetExtensionOff")]
+    [InlineData("AddRepo")]
+    [InlineData("RemoveRepo")]
     public void EVERY_WRITER_LEAVES_THE_BREADCRUMB_FIRST(string writer)
     {
         var home = NewHome();
@@ -84,6 +86,8 @@ public class ConfigSchemaBreadcrumbTests
             //the census test pins this row, a new mutator forces a new row here
             case "SetWeightsRoot": GattoConfigWriter.SetWeightsRoot(home, @"D:\weights"); break;
             case "SetExtensionOff": GattoConfigWriter.SetExtensionOff(home, "cards", off: true); break;
+            case "AddRepo": GattoConfigWriter.AddRepo(home, "someone/tools"); break;
+            case "RemoveRepo": GattoConfigWriter.RemoveRepo(home, "someone/tools"); break;
             default: throw new InvalidOperationException($"no writer named '{writer}'");
         }
 
@@ -105,7 +109,7 @@ public class ConfigSchemaBreadcrumbTests
         Assert.Equal(
             new[]
             {
-                "SetConsentKey", "SetDefaultEndpoint", "SetEndpointDefaultModel", "SetEndpointEffort",
+                "AddRepo", "RemoveRepo", "SetConsentKey", "SetDefaultEndpoint", "SetEndpointDefaultModel", "SetEndpointEffort",
                 "SetExtensionOff", "SetLlamaServer", "SetWeightsRoot", "UpsertEndpoint",
             },
             mutators);

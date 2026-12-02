@@ -179,6 +179,7 @@ public sealed partial class Repl
             if (trimmedLine == "/extensions")
             {
                 foreach (var row in ExtensionsPanel.PlainLines(listExtensions?.Invoke() ?? [], _glyphs)) Console.WriteLine(row);
+                if (extensionCommands?.RecordNote() is { } note) Console.WriteLine(note);
                 continue;
             }
             if (SlashGate.TryMatchCommand(trimmedLine, "/permissions", out var permArg))
@@ -249,6 +250,11 @@ public sealed partial class Repl
             //a skill typed by its name runs the turn below on its own record, ahead of the net that answers an argument
             var invoked = MatchSkill(trimmedLine);
             if (invoked is { } named && FirstPathRow(named.Skill) is { } pathRow) Console.WriteLine($"{_glyphs.Sharp} {pathRow}");
+            if (await ExtensionWordsAsync(trimmedLine, appCt) is { } extensionRows)
+            {
+                foreach (var row in extensionRows) Console.WriteLine(row);
+                continue;
+            }
             //a declared command with an argument no branch above took is answered here, never sent as text
             if (invoked is null && SlashGate.UntakenArgumentLine(trimmedLine, KnownCommands()) is { } untaken)
             {

@@ -163,6 +163,8 @@ public sealed partial class Repl(
     Func<IReadOnlyList<Prompts.ExtensionView>>? listExtensions = null,
     //turns a source on or off for this session and writes the off list, returning the line of a failed write. null names no Space
     Func<string, bool, string?>? setExtension = null,
+    //the worded forms of /extensions bound in Cli to the home and the client. null answers each with the usage
+    Commands.ExtensionCommands? extensionCommands = null,
     //compose for a session that has not started yet, so /new names the identity it is about to begin. null composes with recomposeSystem, which names the live one
     Func<Gatto.Core.SessionIdentity, ComposedSystem>? recomposeFor = null,
     //what /usage draws, the bool asking for a fresh read from the provider first. null with no sentence below answers as a local session

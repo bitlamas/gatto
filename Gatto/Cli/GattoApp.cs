@@ -1421,7 +1421,7 @@ public static class GattoApp
                 extensionsFolder, extLedger, state.Armed, committedExtensions,
                 name => [.. committedExt.Where(c => c.Extension.Name == name).Select(c => c.Name)],
                 name => [.. commands.RowsAll.Where(r => r.Origin == name).Select(r => r.Name)],
-                servingSource, ShippedExtensions.VettedContentHashes, ExtensionRows.OffOnDisk(home));
+                servingSource, OriginFacts.At(home, ShippedExtensions.VettedContentHashes), ExtensionRows.OffOnDisk(home));
             //the flag moves first, so the session follows the key whatever the file does, and a failed write comes back as its line
             Func<string, bool, string?> setExtension = (name, on) => ExtensionToggle.Set(state.Armed, home, name, on, _terminal);
 
@@ -1472,7 +1472,7 @@ public static class GattoApp
                 defaultRole: config.DefaultRole ?? RoleFile.DefaultName,
                 roleTint: state.Role.ParsedTint(), roleAvatar: state.Role.Avatar, firstMessage: state.Role.FirstMessage,
                 armTasks: tasks => ((AppToolContext)toolCtx).Tasks = tasks,
-                listExtensions: listExtensions, setExtension: setExtension, recomposeFor: state.RecomposeSystem,
+                listExtensions: listExtensions, setExtension: setExtension, extensionCommands: ExtensionsCommand.Bind(home, _terminal), recomposeFor: state.RecomposeSystem,
                 readAllowance: (fresh, ct) => fresh ? usageMeter.RefreshAsync(ct).ContinueWith(_ => usageMeter.Read(), TaskScheduler.Default) : Task.FromResult(usageMeter.Read()),
                 allowanceEndpoint: state.EndpointName,
                 loginNow: state.Endpoint.Login is { } sessionLogin ? ct => SessionLoginAsync(sessionLogin, sessionEndpoint, ct) : null,

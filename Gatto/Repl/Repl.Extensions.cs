@@ -11,6 +11,13 @@ public sealed partial class Repl
     private static readonly FooterKey[] ExtensionCloseKeys = [new("Esc", "close")];
     private static readonly FooterKey[] ExtensionToggleKeys = [new("Space", "on or off"), new("Esc", "close")];
 
+    //the rows a worded /extensions answers, null for any other line, so both faces print what the CLI prints
+    private async Task<IReadOnlyList<string>?> ExtensionWordsAsync(string trimmed, CancellationToken ct)
+    {
+        if (!SlashGate.TryMatchCommand(trimmed, ExtensionVerbs.ReplCommand, out var arg) || ExtensionVerbs.Words(arg) is not { Count: > 0 } words) return null;
+        if (extensionCommands is null) return ExtensionVerbs.Usage(ExtensionVerbs.ReplCommand);
+        return (await ExtensionVerbs.RunAsync(words, extensionCommands, _glyphs, ExtensionVerbs.ReplCommand, ct)).Lines;
+    }
     //a throw out of the panel is said on a system line between blocks, and the composer keeps what it had
     private void OpenExtensionsOrSay(RichState s)
     {
@@ -46,11 +53,13 @@ public sealed partial class Repl
             var keyed = cursorKey is null ? -1 : options.ToList().FindIndex(o => o.Key == cursorKey);
             cursor = options.Count == 0 ? 0 : keyed >= 0 ? keyed : Math.Clamp(cursor, 0, options.Count - 1);
             var fields = new PanelFields("extensions", ExtensionToggleKeys, Role: roleName, SearchWhenLong: false, Header: ExtensionsPanel.Header,
+                Subtitle: extensionCommands?.RecordNote(),
                 //read-only while a turn runs, and the endpoint's file is never turned off, so Space is named on neither
                 KeysFor: i => setExtension is null || InFlight() || !ExtensionsPanel.Toggles(views[i]) ? ExtensionCloseKeys : ExtensionToggleKeys,
                 Under: new PanelUnder.Sentence(i => failedWrites.GetValueOrDefault(views[i].Name) ?? ExtensionsPanel.Sentence(views[i])),
                 OptionsNow: Rows,
                 EmptyRows: [new DetailRow(ExtensionsPanel.EmptyLine, Dim: true)],
+                FootNote: ExtensionsPanel.FootNote,
                 Act: (c, i) =>
                 {
                     if (c != ' ' || setExtension is null || !ExtensionsPanel.Toggles(views[i])) return false;

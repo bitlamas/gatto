@@ -91,8 +91,21 @@ public class CommandCorpusTests : IDisposable
         CopyGolden.Check("extensions-empty", CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions")));
 
     [Fact]
-    public void EXTENSIONS_TAKES_NO_ARGUMENT() =>
-        CopyGolden.Check("usage-extensions-argument", CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions", "list")));
+    public void AN_UNKNOWN_EXTENSIONS_VERB_IS_A_USAGE_ERROR() =>
+        CopyGolden.Check("usage-extensions-verb", CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions", "wobble")));
+
+    //the corpus hands gatto a pipe for stdin, so a verb that fetches is refused here as it is for a model's shell
+    [Fact]
+    public void EXTENSIONS_LIST_REFUSES_WITHOUT_A_TERMINAL() =>
+        CopyGolden.Check("refusal-extensions-list", CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions", "list")));
+
+    [Fact]
+    public void EXTENSIONS_REPO_LIST()
+    {
+        File.WriteAllText(Path.Combine(_d.Home, "gatto.json"),
+            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","glyphs":"unicode","extension_repos":["someone/tools","other/kit"]}""");
+        CopyGolden.Check("extensions-repo-list", CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions", "repo", "list")));
+    }
 
     //the header, at the composition point both forms share
 
@@ -362,7 +375,7 @@ public class CommandCorpusTests : IDisposable
         "refusal-model-argument", "refusal-model-no-terminal",
         "refusal-setup", "refusal-uninstall",
         "usage-serve-subcommand",
-        "extensions-rows-Dark", "extensions-rows-Plain", "extensions-empty", "usage-extensions-argument",
+        "extensions-rows-Dark", "extensions-rows-Plain", "extensions-empty", "usage-extensions-verb", "refusal-extensions-list", "extensions-repo-list",
         "header-oneliner-Dark", "header-oneliner-Light", "header-oneliner-Plain",
         "header-banner-Dark", "header-banner-Light", "header-banner-Plain",
         "writer-rows-Dark", "writer-rows-Light", "writer-rows-Plain",

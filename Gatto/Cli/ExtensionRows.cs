@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text.Json;
+using Gatto.Core.Repos;
 using Gatto.Core.Tools;
 using Gatto.Extensions;
 using Gatto.Repl.Prompts;
@@ -13,7 +15,7 @@ public static class ExtensionRows
     //the launch's names in their order, then each source the launch never saw in the folder's order
     public static IReadOnlyList<ExtensionView> Build(string extensionsDir, ExtensionLedger ledger, ArmedSources armed,
         IReadOnlyList<LoadedExtension> committed, Func<string, IReadOnlyList<string>> toolsOf, Func<string, IReadOnlyList<string>> commandsOf,
-        string? servingSource, IReadOnlySet<string> vettedHashes, IReadOnlySet<string> offOnDisk)
+        string? servingSource, OriginFacts origins, IReadOnlySet<string> offOnDisk)
     {
         var disk = OnDisk(extensionsDir);
         var rows = new List<ExtensionView>();
@@ -32,25 +34,23 @@ public static class ExtensionRows
                 RemovedHere: armed.IsRemoved(name),
                 GoneFromDisk: src is null && loaded is not null,
                 ChangedSinceLaunch: changed,
-                Origin: OriginOf(loaded is not null || src is null ? ledger.HashOf(name) : ExtensionHost.HashOrNull(src), vettedHashes)));
+                Origin: origins.Of(name, loaded is not null || src is null ? ledger.HashOf(name) : ExtensionHost.HashOrNull(src), src, extensionsDir)));
         }
         foreach (var (name, src) in disk)
         {
             if (known.Contains(name)) continue;
             rows.Add(new ExtensionView(name, !offOnDisk.Contains(name) && !armed.IsRemoved(name), false, false, null, false, [], [], [],
-                RemovedHere: armed.IsRemoved(name), AddedSinceLaunch: true, Origin: OriginOf(ExtensionHost.HashOrNull(src), vettedHashes)));
+                RemovedHere: armed.IsRemoved(name), AddedSinceLaunch: true, Origin: origins.Of(name, ExtensionHost.HashOrNull(src), src, extensionsDir)));
         }
         return rows;
     }
 
     //the rows of a home no launch has read, the folder joined with the off list: on is what the next launch loads, so it wears the tick
-    public static IReadOnlyList<ExtensionView> AtRest(string extensionsDir, IReadOnlySet<string> vettedHashes, IReadOnlySet<string> off) =>
+    public static IReadOnlyList<ExtensionView> AtRest(string extensionsDir, OriginFacts origins, IReadOnlySet<string> off) =>
         [.. OnDisk(extensionsDir).Select(p => new ExtensionView(p.Key, !off.Contains(p.Key), !off.Contains(p.Key), false, null, false, [], [], [],
-            Origin: OriginOf(ExtensionHost.HashOrNull(p.Value), vettedHashes)))];
+            Origin: origins.Of(p.Key, ExtensionHost.HashOrNull(p.Value), p.Value, extensionsDir)))];
 
-    //a row whose code runs from the launch keeps the origin of what the launch read, so a file deleted or edited since does not change what runs
-    private static string? OriginOf(string? hash, IReadOnlySet<string> vettedHashes) =>
-        hash is not null && vettedHashes.Contains(hash) ? Vetted : null;
+
 
     //one entry per name, the first discovery gives, a file before a folder, since a file and a folder of one name are one row
     public static Dictionary<string, ExtensionSource> OnDisk(string extensionsDir)
@@ -75,5 +75,39 @@ public static class ExtensionRows
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
         return off;
+    }
+}
+
+//what an origin is read from: the vetted hashes, the install record and the repositories gatto.json holds, each read at the view
+public sealed record OriginFacts(IReadOnlySet<string> VettedHashes, InstalledRead Record, IReadOnlySet<string> Repos)
+{
+    //the record and the repositories as the home holds them now, a gatto.json that does not read leaving no repository added
+    public static OriginFacts At(string home, IReadOnlySet<string> vettedHashes)
+    {
+        IReadOnlyList<string> repos;
+        try { repos = ExtensionRepos.ReadAdded(home); }
+        catch (Gatto.Core.GattoConfigException) { repos = []; }
+        return new(vettedHashes, InstalledRecord.Read(home), new HashSet<string>(repos, StringComparer.Ordinal));
+    }
+
+    public static OriginFacts Vetted(IReadOnlySet<string> vettedHashes) =>
+        new(vettedHashes, new InstalledRead(new Dictionary<string, Installed>()), new HashSet<string>());
+
+    //gatto for a vetted hash, the repository when the record names one still added and the file's bytes are the recorded ones, else unknown. a record that does not read leaves every origin unknown
+    public string? Of(string name, string? vetHash, ExtensionSource? src, string extensionsDir)
+    {
+        if (Record.Unreadable) return null;
+        if (vetHash is not null && VettedHashes.Contains(vetHash)) return ExtensionRows.Vetted;
+        if (Record.Of(name) is not { } at || !Repos.Contains(at.Repo) || src is null) return null;
+        //a folder of that name is not what the record installed
+        if (!string.Equals(Path.GetDirectoryName(src.EntryPath), Path.TrimEndingDirectorySeparator(extensionsDir), StringComparison.OrdinalIgnoreCase)) return null;
+        return Sha256Of(src.EntryPath) == at.Sha256 ? at.Repo : null;
+    }
+
+    //the raw bytes as they sit on disk now, never the launch's hash, so an edit since shows as unknown
+    internal static string? Sha256Of(string path)
+    {
+        try { return Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 }

@@ -397,7 +397,9 @@ internal static class PanelComposer
             if (panel.Tabs is { Count: > 1 }) keys.Insert(Math.Max(0, keys.Count - 1), new FooterKey(glyphs.LeftRightKey, "tabs", Shed: 1));
             if (digitless && !view.Cursorless && view.Shown.Count > 0) keys.Insert(0, new FooterKey(glyphs.ArrowsKey, "move", Shed: 1));
         }
-        var legend = !view.InBox && view.Detail is null && panel.Legend is { } words ? new Legend(glyphs.Loaded + " " + words) : (Legend?)null;
+        var foot = !view.InBox && view.Detail is null;
+        var dotted = foot && panel.Legend is not null;
+        var legend = dotted ? new Legend(glyphs.Loaded + " " + panel.Legend) : foot && panel.FootNote is { } note ? new Legend(note) : (Legend?)null;
 
         var row = new List<Piece>();
         foreach (var r in Footer.Runs(w, keys, legend))
@@ -407,7 +409,7 @@ internal static class PanelComposer
             RgbColor? band = word is not null && word == view.HoverKey ? theme.BandOf(Theme.Bright) : null;
             var hit = word is null ? null : new PanelHit.Key(word);
             //the legend's dot is a mark, so it takes the tint and its words stay dim
-            if (legend is { } leg && r.Ink == RunInk.Dim && r.Text.EndsWith(leg.Text, StringComparison.Ordinal))
+            if (dotted && legend is { } leg && r.Ink == RunInk.Dim && r.Text.EndsWith(leg.Text, StringComparison.Ordinal))
             {
                 var at = r.Text.Length - leg.Text.Length;
                 row.Add(new(r.Text[..at], Theme.Dim));

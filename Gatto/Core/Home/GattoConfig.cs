@@ -88,7 +88,9 @@ public sealed record GattoConfig(
     //false keeps the skills out of the prompt and leaves their commands and /skills as they are
     bool SkillsList = true,
     //true reads the skill folders of every folder above the launch folder too, nearest first
-    bool SkillsParents = false)
+    bool SkillsParents = false,
+    //the repositories the user added, each as lower-case owner and repo, read here for the launch and from disk by every command
+    IReadOnlyList<string>? ExtensionRepos = null)
 {
     //never null: Load resolves the section or its default, and the nullable field keeps test instances terse
     public SearchConfig Search => SearchOrNull ?? SearchConfig.Default;
@@ -111,7 +113,7 @@ public sealed record GattoConfig(
 
     //the one statement of what gatto.json accepts, asserted against the schema in both directions, so a key added here needs a schema entry
     internal static readonly string[] TopKeys =
-        { "$schema", "endpoints", "default_endpoint", "default_model", "defaults", "llama_server", "context_files", "theme", "glyphs", "reasoning", "regions", "search", "weights_root", "think", "alt_screen", "dump_on_exit", "stop_server_on_exit", "mouse", "wheel_lines", "copy_on_select", "auto_compact", "deny_reason", "memory", "update_check", "extensions_off", "default_role", "wild", "inbox", "inbox_pause", "sandbox", "sandbox_grants", "skills" };
+        { "$schema", "endpoints", "default_endpoint", "default_model", "defaults", "llama_server", "context_files", "theme", "glyphs", "reasoning", "regions", "search", "weights_root", "think", "alt_screen", "dump_on_exit", "stop_server_on_exit", "mouse", "wheel_lines", "copy_on_select", "auto_compact", "deny_reason", "memory", "update_check", "extensions_off", "extension_repos", "default_role", "wild", "inbox", "inbox_pause", "sandbox", "sandbox_grants", "skills" };
     internal static readonly string[] ValidThemes = { "dark", "light", "auto" };
     //the same three-value shape as theme: auto asks the host, the two names answer for it
     internal static readonly string[] ValidGlyphs = { "auto", "unicode", "ascii" };
@@ -511,7 +513,7 @@ public sealed record GattoConfig(
             }
         }
 
-        //a list of source names, the one extension key gatto.json keeps, since turning a script off is gatto's choice and not the script's
+        //a list of source names, since turning a script off is gatto's choice and not the script's
         var extensionsOff = new List<string>();
         if (root.TryGetProperty("extensions_off", out var eo))
         {
@@ -524,6 +526,8 @@ public sealed record GattoConfig(
                 extensionsOff.Add(off);
             }
         }
+
+        var extensionRepos = ReadExtensionRepos(root);
 
         //mouse capture and the lines per wheel notch, with no cross-validation: mouse true and alt_screen false is a silent no-mouse
         var mouse = true;
@@ -616,8 +620,24 @@ public sealed record GattoConfig(
             if (sk.TryGetProperty("parents", out var sparents)) skillsParents = Flag(sparents, "parents");
         }
 
-        return new GattoConfig(endpoints, defaultEp, defaults, llamaServer, contextCompat, contextHome, theme, glyphs, reasoning, search, weightsDir, think, altScreen, dumpOnExit, mouse, wheelLines, copyOnSelect, autoCompact, denyReason, memoryEnabled, memoryIndexBudget, updateCheck, stopServerOnExit, defaultRole, wildDefault, inbox, inboxPause, sandbox, sandboxGrants, extensionsOff, skillsList, skillsParents)
+        return new GattoConfig(endpoints, defaultEp, defaults, llamaServer, contextCompat, contextHome, theme, glyphs, reasoning, search, weightsDir, think, altScreen, dumpOnExit, mouse, wheelLines, copyOnSelect, autoCompact, denyReason, memoryEnabled, memoryIndexBudget, updateCheck, stopServerOnExit, defaultRole, wildDefault, inbox, inboxPause, sandbox, sandboxGrants, extensionsOff, skillsList, skillsParents, extensionRepos)
         { Raw = root };
+    }
+
+    //the short form alone and folded to lower case, so a url or a stray word is an error at launch and two spellings are one entry
+    public static IReadOnlyList<string> ReadExtensionRepos(JsonElement root)
+    {
+        var repos = new List<string>();
+        if (!root.TryGetProperty("extension_repos", out var er)) return repos;
+        if (er.ValueKind != JsonValueKind.Array)
+            throw new GattoConfigException("gatto.json has an \"extension_repos\" with the wrong type, it must be a list of repositories");
+        foreach (var entry in er.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.String || !Repos.RepoAddress.TryParseShort(entry.GetString(), out var a))
+                throw new GattoConfigException($"gatto.json has an \"extension_repos\" entry that is not <owner>/<repo>: {entry.GetRawText()}");
+            if (!repos.Contains(a.Text)) repos.Add(a.Text);
+        }
+        return repos;
     }
 
     //shapes only, since an entry may name an endpoint an extension contributes and the level names are parsed at launch

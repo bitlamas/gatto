@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text.Json;
 using Gatto.Core;
 using Gatto.Core.Home;
+using Gatto.Core.Repos;
 using Gatto.Extensions;
 using Gatto.Repl.Commands;
 using Gatto.Repl.Prompts;
@@ -11,22 +13,30 @@ namespace Gatto.Cli;
 //gatto extensions: the home's sources and their state, a panel at a console and plain rows anywhere else. it compiles nothing, so a script that hangs a launch is turned off here
 internal static class ExtensionsCommand
 {
-    internal const string Usage = "gatto extensions takes no argument";
-
     private static readonly FooterKey[] ToggleKeys = [new("Space", "on or off"), new("Esc", "close")];
 
-    internal static Task<int> RunAsync(ParsedArgs args, CommandContext? context = null)
+    //the repository functions bound to one home and the facts of this process, the client made at the first fetch so a session that never fetches holds none
+    internal static ExtensionCommands Bind(string home, TerminalFacts facts, Fetch? fetch = null)
     {
-        if (args.Rest is { Count: > 0 })
-        {
-            Console.Error.WriteLine(Usage);
-            return Task.FromResult(2);
-        }
+        RepoClient? client = null;
+        var get = fetch ?? ((uri, cap, ct) => (client ??= RepoClient.Create()).GetAsync(uri, cap, ct));
+        var api = int.Parse(GattoApi.HostApiVersion, CultureInfo.InvariantCulture);
+        return new(
+            ct => ExtensionRepos.List(home, get, api, facts.SessionVariable, facts.StdinRedirected, ct),
+            () => ExtensionRepos.RepoList(home),
+            (typed, ct) => ExtensionRepos.RepoAdd(home, typed, get, facts.SessionVariable, facts.StdinRedirected, ct),
+            typed => ExtensionRepos.RepoRemove(home, typed, facts.SessionVariable, facts.StdinRedirected),
+            () => InstalledRecord.Read(home).Unreadable ? InstalledRecord.NotRead : null);
+    }
 
+    internal static async Task<int> RunAsync(ParsedArgs args, CommandContext? context = null)
+    {
         var ctx = context ?? CommandContext.Production();
+        if (args.Rest is { Count: > 0 } words) return await RunWordsAsync(words, ctx);
+
         var glyphs = CommandBanner.GlyphsFor(ctx.Home);
         var dir = Path.Combine(ctx.Home, "extensions");
-        IReadOnlyList<ExtensionView> Views() => ExtensionRows.AtRest(dir, ShippedExtensions.VettedContentHashes, OffOnDisk(ctx.Home));
+        IReadOnlyList<ExtensionView> Views() => ExtensionRows.AtRest(dir, OriginFacts.At(ctx.Home, ShippedExtensions.VettedContentHashes), OffOnDisk(ctx.Home));
         var views = Views();
 
         CommandBanner.WriteHeader(ctx.Out, ctx.Theme, "extensions", glyphs, stamp: ctx.Stamp);
@@ -34,14 +44,16 @@ internal static class ExtensionsCommand
         if (!ctx.Interactive || views.Count == 0)
         {
             foreach (var line in ExtensionsPanel.PlainLines(views, glyphs)) cli.Say(line);
+            if (InstalledRecord.Read(ctx.Home).Unreadable) cli.Say(InstalledRecord.NotRead);
             cli.Close();
-            return Task.FromResult(0);
+            return 0;
         }
 
         var facts = ctx.Terminal ?? TerminalFacts.Read();
         var failed = new Dictionary<string, string>(StringComparer.Ordinal);
         IReadOnlyList<SelectOption> Rows() { views = Views(); return ExtensionsPanel.Extensions(views, glyphs); }
         var fields = new PanelFields("extensions", ToggleKeys, SearchWhenLong: false, Header: ExtensionsPanel.Header,
+            Subtitle: InstalledRecord.Read(ctx.Home).Unreadable ? InstalledRecord.NotRead : null,
             Under: new PanelUnder.Sentence(i => failed.GetValueOrDefault(views[i].Name)),
             OptionsNow: Rows,
             EmptyRows: [new DetailRow(ExtensionsPanel.EmptyLine, Dim: true)],
@@ -59,7 +71,25 @@ internal static class ExtensionsCommand
         var spec = new SelectSpec([], null, Rows(), FooterHint: null, Numbered: false, ControlKeys: [' '], Panel: fields);
         new SelectPrompt(ctx.Screen ?? new ConsoleSurface(), ctx.Theme ?? new Theme(TermCaps.Plain), ctx.Keys ?? new ConsoleKeySource(),
             pump: null, chrome: null, glyphs: glyphs).ShowPanel(spec, clear: true);   //the header and its blank row are what stays, since the file holds what changed
-        return Task.FromResult(0);
+        return 0;
+    }
+
+    //a usage, a refusal or a config error goes to stderr with exit 2, a failure prints its rows with exit 1
+    private static async Task<int> RunWordsAsync(IReadOnlyList<string> words, CommandContext ctx)
+    {
+        var glyphs = CommandBanner.GlyphsFor(ctx.Home);
+        var (lines, outcome) = await ExtensionVerbs.RunAsync(words, Bind(ctx.Home, ctx.Terminal ?? TerminalFacts.Read(), ctx.Fetch), glyphs,
+            ExtensionVerbs.CliCommand, CancellationToken.None);
+        if (outcome is RepoOutcome.Usage or RepoOutcome.Refused)
+        {
+            foreach (var line in lines) Console.Error.WriteLine(line);
+            return 2;
+        }
+        CommandBanner.WriteHeader(ctx.Out, ctx.Theme, "extensions", glyphs, stamp: ctx.Stamp);
+        var cli = ctx.Surface();
+        foreach (var line in lines) cli.Say(line);
+        cli.Close();
+        return outcome == RepoOutcome.Failed ? 1 : 0;
     }
 
     //the off list as gatto.json holds it, strict since this is the read a person acts on: no file is nothing off, a broken one is a config error

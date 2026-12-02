@@ -36,6 +36,8 @@ public class PathJoinCensusTests
         ("Gatto/Core/Acquire/HubClient.cs", @"var repoId = parts[0] + ""/"" + parts[1];"),   //a repo id
         ("Gatto/Core/Acquire/HubClient.cs", @"var named = string.Join('/', parts.Skip(4));"),   //a file inside a repo
         ("Gatto/Core/Loop/Permissions/WorkspaceBoundary.cs", @"return new Regex(@""(~|\$home|\$env:userprofile|%userprofile%)\\"" + Regex.Escape(tail) + @""(\\|$|[\s""""';)|])"", RegexOptions.IgnoreCase);"),   //a regex
+        ("Gatto/Core/Repos/RepoAddress.cs", @"public string Text => Owner + ""/"" + Repo;"),   //a repository id
+        ("Gatto/Core/Repos/RepoAddress.cs", @"public Uri Raw(string file) => new(RawRoot + Owner + ""/"" + Repo + ""/HEAD/"" + file);"),   //a raw file url
         ("Gatto/Core/Tools/SearchTools.cs", @"if (!globStr.Contains('/') && !globStr.Contains('\\')) globStr = ""**/"" + globStr;"),   //a glob
         ("Gatto/Repl/Commands/CommandText.cs", @": $""{Environment.NewLine}{Environment.NewLine}/model quant <name> to use another one"";"),   //a command named
         ("Gatto/Repl/Render/Chrome/ChromeTicker.cs", @"? "" "" + g.Dot + "" "" + K(streamed.PromptProcessed) + ""/"" + K(promptTotal)"),   //a count over a total

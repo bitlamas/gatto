@@ -14,6 +14,23 @@ public static class TermText
     //the ESC byte as a code point, so no raw control byte sits in this source file
     private static readonly char Esc = Convert.ToChar(0x1B);
 
+    //a field a stranger wrote, such as a repository's description: format characters out, then sanitized, trimmed and cut in cells
+    public static string Field(string text, int cells, GlyphSet glyphs)
+    {
+        var sb = new StringBuilder(text.Length);
+        foreach (var rune in text.EnumerateRunes())
+            if (!IsFormat(rune.Value)) sb.Append(rune.ToString());
+        return TruncateCells(Sanitize(sb.ToString()).Trim(), cells, glyphs);
+    }
+
+    //the bidi controls and isolates, the zero-width characters, the word joiner, the byte order mark, the line and paragraph separators and the tags
+    private static bool IsFormat(int v) =>
+        v is 0x200E or 0x200F or 0x2060 or 0xFEFF or 0x2028 or 0x2029
+        || v is >= 0x202A and <= 0x202E
+        || v is >= 0x2066 and <= 0x2069
+        || v is >= 0x200B and <= 0x200D
+        || v is >= 0xE0000 and <= 0xE007F;
+
     //cut to max visible cells, measure the ellipsis from the table since the ASCII mark is three cells wide, and copy escapes through whole
     public static string TruncateCells(string s, int max, GlyphSet? glyphs)
     {

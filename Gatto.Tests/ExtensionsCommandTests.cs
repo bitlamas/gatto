@@ -52,22 +52,103 @@ public sealed class ExtensionsCommandTests : IDisposable
         return (exit, output.ToString());
     }
 
-    [Theory]
-    [InlineData("list")]
-    [InlineData("--foo")]
-    public void ANY_WORD_EXITS_2_WITH_THE_USAGE_LINE_ON_STDERR(string word)
+    //the words on a home of their own and a fetch that never leaves the test, with what reached stdout and stderr
+    private (int Exit, string Out, string Err) Words(TerminalFacts facts, Gatto.Core.Repos.Fetch? fetch, params string[] rest)
     {
+        var output = new StringWriter();
         var err = new StringWriter();
         var was = Console.Error;
         Console.SetError(err);
         try
         {
-            var (exit, output) = Run(true, AtATerminal, rest: word);
-            Assert.Equal(2, exit);
-            Assert.Equal("", output);
+            var ctx = new CommandContext(output, _home, false, null, Terminal: facts, Fetch: fetch);
+            var exit = ExtensionsCommand.RunAsync(new ParsedArgs("extensions", null, null, null, false, false, Rest: rest), ctx).GetAwaiter().GetResult();
+            return (exit, output.ToString(), err.ToString());
         }
         finally { Console.SetError(was); }
-        Assert.Equal("gatto extensions takes no argument", err.ToString().Trim());
+    }
+
+    private static readonly Gatto.Core.Repos.Fetch NoFetch = (_, _, _) => throw new InvalidOperationException("no request belongs to this case");
+
+    private static Gatto.Core.Repos.Fetch Serving(string json) =>
+        (_, _, _) => Task.FromResult(Gatto.Core.Repos.FetchOutcome.Of(System.Text.Encoding.UTF8.GetBytes(json)));
+
+    [Theory]
+    [InlineData("--foo")]
+    [InlineData("wobble")]
+    [InlineData("list", "extra")]
+    [InlineData("repo")]
+    [InlineData("repo", "add")]
+    [InlineData("repo", "list", "extra")]
+    public void A_FORM_THIS_GATTO_LACKS_EXITS_2_WITH_THE_USAGE_ON_STDERR(params string[] rest)
+    {
+        var (exit, output, err) = Words(AtATerminal, NoFetch, rest);
+        Assert.Equal(2, exit);
+        Assert.Equal("", output);
+        Assert.Equal(["usage: gatto extensions list", "       gatto extensions repo [list | add <address> | remove <address>]"],
+            err.TrimEnd().Split(Environment.NewLine));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void LIST_UNDER_EITHER_FACT_EXITS_2_WITH_THE_REFUSAL(bool session, bool stdin)
+    {
+        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extension_repos":["someone/tools"]}""");
+        var (exit, output, err) = Words(new TerminalFacts(session, stdin), NoFetch, "list");
+        Assert.Equal(2, exit);
+        Assert.Equal("", output);
+        Assert.Equal("gatto extensions list runs only at a terminal", err.Trim());
+    }
+
+    [Fact]
+    public void REPO_ADD_AT_A_TERMINAL_WRITES_THE_KEY_AND_EXITS_0()
+    {
+        var (exit, output, _) = Words(AtATerminal, Serving("""{"format":1,"extensions":[]}"""), "repo", "add", "someone/tools");
+        Assert.Equal(0, exit);
+        Assert.Contains("added someone/tools, offers nothing", output);
+        Assert.Contains("extensions from someone/tools run inside gatto, with its access to this PC", output);
+        Assert.Contains("someone/tools", File.ReadAllText(Config));
+    }
+
+    [Fact]
+    public void A_REPOSITORY_THAT_DID_NOT_ANSWER_EXITS_1()
+    {
+        var (exit, output, _) = Words(AtATerminal, (_, _, _) => Task.FromResult(new Gatto.Core.Repos.FetchOutcome(Gatto.Core.Repos.FetchKind.NoAnswer)),
+            "repo", "add", "someone/tools");
+        Assert.Equal(1, exit);
+        Assert.Contains("someone/tools did not answer", output);
+        Assert.False(File.Exists(Config));
+    }
+
+    [Fact]
+    public void REPO_LIST_RUNS_UNDER_EITHER_FACT()
+    {
+        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extension_repos":["someone/tools"]}""");
+        var (exit, output, _) = Words(new TerminalFacts(true, true), NoFetch, "repo", "list");
+        Assert.Equal(0, exit);
+        Assert.Contains("someone/tools", output);
+    }
+
+    [Fact]
+    public void A_RECORD_THAT_DOES_NOT_READ_IS_SAID_UNDER_THE_ROWS()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_home, "extensions")).FullName;
+        File.WriteAllText(Path.Combine(dir, "cards.csx"), "var a = 1;\n");
+        File.WriteAllText(Path.Combine(dir, ".installed.json"), "not json");
+
+        var (exit, output) = Run(false, AtATerminal);
+
+        Assert.Equal(0, exit);
+        Assert.Equal(".installed.json was not read", output.TrimEnd().Split('\n')[^1].Trim());
+    }
+    [Fact]
+    public void A_BROKEN_KEY_IS_A_CONFIG_ERROR_ON_STDERR()
+    {
+        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extension_repos":"someone/tools"}""");
+        var (exit, _, err) = Words(AtATerminal, NoFetch, "repo", "list");
+        Assert.Equal(2, exit);
+        Assert.Contains("\"extension_repos\" with the wrong type", err);
     }
 
     [Fact]

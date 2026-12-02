@@ -128,6 +128,24 @@ public static class GattoConfigWriter
             else root["extensions_off"] = new JsonArray([.. names.Select(n => (JsonNode?)JsonValue.Create(n))]);
         }, "cannot record the extensions turned off");
 
+    public static void AddRepo(string homePath, string text) => SetRepo(homePath, text, added: true);
+
+    public static void RemoveRepo(string homePath, string text) => SetRepo(homePath, text, added: false);
+
+    //one repository in or out of the list the file holds, entries compared in lower case since the host folds it
+    private static void SetRepo(string homePath, string text, bool added) =>
+        Mutate(homePath, root =>
+        {
+            var repos = new SortedSet<string>(StringComparer.Ordinal);
+            if (root["extension_repos"] is JsonArray held)
+                foreach (var n in held)
+                    if (n is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0) repos.Add(s.ToLowerInvariant());
+            if (added) repos.Add(text.ToLowerInvariant());
+            else repos.Remove(text.ToLowerInvariant());
+            if (repos.Count == 0) root.Remove("extension_repos");
+            else root["extension_repos"] = new JsonArray([.. repos.Select(n => (JsonNode?)JsonValue.Create(n))]);
+        }, "cannot record the repositories added");
+
     //read, edit and write the config back atomically, preserving the target's ACL. one key is set, so keys this writer doesn't own survive untouched
     private static void Mutate(string homePath, Action<JsonObject> edit, string cannotDoWhat)
     {

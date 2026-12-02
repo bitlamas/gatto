@@ -25,6 +25,14 @@ public class QueueKindTests : IDisposable
         Assert.Equal(EntryKind.Command, Gatto.Repl.Repl.QueueKind("  /role coder ", Known(), pasted: false, _cwd));
     }
 
+    //a worded /extensions waits in the queue as a command, so a fetch never starts beside a running turn
+    [Fact]
+    public void A_WORDED_EXTENSIONS_FORM_IS_A_QUEUED_COMMAND()
+    {
+        Assert.Equal(EntryKind.Command, Gatto.Repl.Repl.QueueKind("/extensions repo add someone/tools", Known(), pasted: false, _cwd));
+        Assert.False(SlashCommands.BypassesQueue("/extensions list"));
+    }
+
     [Fact]
     public void A_REGISTERED_COMMAND_IS_A_COMMAND()
     {

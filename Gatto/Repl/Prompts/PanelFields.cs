@@ -27,7 +27,8 @@ public sealed record PanelFields(
     bool DigitsMove = false,   //a digit moves the cursor to its row and picks nothing, for a list with no Enter act or one that cannot be undone
     string? LabelHeader = null,   //the word over the label cell, beside the Header words over the columns, null leaves the cell blank
     bool DetailIsScreen = false,   //the detail it opens on is the whole screen, so Esc closes it instead of going back to a list
-    IReadOnlyList<DetailRow>? EmptyRows = null)   //what a panel with no tab and no option draws as text, as an empty tab does, null closes such a panel at once
+    IReadOnlyList<DetailRow>? EmptyRows = null,   //what a panel with no tab and no option draws as text, as an empty tab does, null closes such a panel at once
+    string? FootNote = null)   //dim words on the key row's right edge with no dot, for a panel whose foot names a command and marks nothing
 {
     //the tab's own row under the list, or the panel's when the tab sets none
     internal PanelUnder? UnderAt(int tab) => Tabs is { Count: > 0 } tabs && tab < tabs.Count ? tabs[tab].Under ?? Under : Under;

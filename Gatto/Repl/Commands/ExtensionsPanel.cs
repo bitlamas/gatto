@@ -13,6 +13,7 @@ internal static class ExtensionsPanel
     internal const string Gone = "gone from disk, runs until gatto closes";
     internal const string Changed = "changed on disk, runs as launched until gatto closes";
     internal static readonly IReadOnlyList<string> Header = ["origin"];
+    internal const string FootNote = "/extensions list";
 
     //one row per source in discovery order: on wears the tick, the origin under its heading, off and failed a word in their own ink, the names follow. no tick leaves its cells blank, so a toggle moves no column
     public static List<SelectOption> Extensions(IReadOnlyList<ExtensionView> views, GlyphSet g) =>

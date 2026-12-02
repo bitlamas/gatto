@@ -12,6 +12,7 @@ public sealed class OutboundHostCensusTests
         "github.com",
         "huggingface.co",
         "lite.duckduckgo.com",
+        "raw.githubusercontent.com",
     ];
 
     //the files whose literal is the bare scheme, a prefix tested or joined with a host the user typed, so it names no host of gatto's

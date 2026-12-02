@@ -23,6 +23,7 @@ public class InfoPanelTests
     [InlineData("/permissions revoke 1", false)]
     [InlineData("/extensions", true)]
     [InlineData("/extensions list", false)]
+    [InlineData("/extensions repo add someone/tools", false)]
     [InlineData("/model", false)]
     [InlineData("/effort high", false)]
     [InlineData("/compact", false)]

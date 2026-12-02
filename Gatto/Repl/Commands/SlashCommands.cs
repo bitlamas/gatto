@@ -69,7 +69,7 @@ public static class SlashCommands
         new("/tools", "", "list the tools armed this session", BypassesQueue: true),
         new("/skills", "", "list the skills found and the folders that are not one", BypassesQueue: true),
         //the bare list opens at once during a turn, read-only then, and a worded form waits in the queue
-        new("/extensions", "", "list the extensions in the home, turn one on or off"),
+        new("/extensions", "[verb] [name]", "list the extensions in the home, turn one on or off"),
         new("/context", "", "show what fills the context window", BypassesQueue: true),
         //with a reader it may read the provider first, so it waits in the queue, and the reader-less sentence answers at once during a turn
         new("/usage", "", "what the provider reports as left, and the session's cost"),

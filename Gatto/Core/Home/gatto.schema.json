@@ -280,6 +280,12 @@
       "items": { "type": "string" },
       "default": [],
       "description": "extensions turned off, by source name. an off extension is not compiled or run at launch. /extensions turns one on or off."
+    },
+    "extension_repos": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$" },
+      "default": [],
+      "description": "repositories extensions are added from, each as owner/repo. /extensions repo add writes one."
     }
   }
 }

@@ -1028,6 +1028,17 @@ public sealed partial class Repl
                 ct => RunTurnGuardedAsync(loop, convo, record, s.Renderer, sessions, ct, s.Painter.Model, serverGone, _takeQueued), appCt);
             return false;
         }
+        if (SlashGate.TryMatchCommand(trimmed, ExtensionVerbs.ReplCommand, out var extensionsArg) && extensionsArg.Trim().Length > 0)
+        {
+            //held like /usage, so Esc stops a repository that is slow to answer
+            lock (_ctsLock) { s.TurnCts = CancellationTokenSource.CreateLinkedTokenSource(appCt); }
+            try
+            {
+                foreach (var line in await ExtensionWordsAsync(trimmed, s.TurnCts!.Token) ?? []) s.Renderer.CommitSystem(line);
+            }
+            finally { lock (_ctsLock) { s.TurnCts?.Dispose(); s.TurnCts = null; } }
+            return false;
+        }
         //a declared command with an argument no branch above took is answered here, never sent as text
         if (SlashGate.UntakenArgumentLine(trimmed, KnownCommands()) is { } untaken)
         {

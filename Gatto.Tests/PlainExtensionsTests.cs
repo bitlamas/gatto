@@ -19,13 +19,15 @@ public sealed class PlainExtensionsTests : IDisposable
         try { Directory.Delete(_cwd, recursive: true); } catch (Exception) { }
     }
 
-    private (string Text, FakeChatClient Client) Run(string input, Func<IReadOnlyList<ExtensionView>>? listExtensions)
+    private (string Text, FakeChatClient Client) Run(string input, Func<IReadOnlyList<ExtensionView>>? listExtensions,
+        Gatto.Repl.Commands.ExtensionCommands? commands = null)
     {
         var client = new FakeChatClient();
         var loop = new AgentLoop(client, new ToolRegistry(), new HookBus(), new TestToolContext(_cwd), "m");
         var repl = new Gatto.Repl.Repl(
             loop, new Conversation("sys"), "generalist", "m", null, client, null, null, _cwd,
-            () => Composed.Text("sys"), _ => new RoleSwitchResult(false, "", null, null, "unused"), listExtensions: listExtensions);
+            () => Composed.Text("sys"), _ => new RoleSwitchResult(false, "", null, null, "unused"), listExtensions: listExtensions,
+            extensionCommands: commands);
         var priorIn = Console.In;
         var priorOut = Console.Out;
         var output = new StringWriter();
@@ -59,12 +61,40 @@ public sealed class PlainExtensionsTests : IDisposable
         Assert.Empty(client.Requests);
     }
 
-    [Fact]
-    public void A_WORDED_FORM_ANSWERS_THAT_THE_COMMAND_TAKES_NO_ARGUMENT()
-    {
-        var (text, client) = Run("/extensions list\n/quit\n", () => []);
+    private static readonly Gatto.Core.Repos.Fetch NoFetch = (_, _, _) => throw new InvalidOperationException("no request belongs to this case");
 
-        Assert.Contains("/extensions takes no argument", text);
+    [Theory]
+    [InlineData("/extensions wobble")]
+    [InlineData("/extensions list extra")]
+    [InlineData("/extensions repo add")]
+    public void A_FORM_THIS_GATTO_LACKS_ANSWERS_THE_USAGE(string line)
+    {
+        var commands = Gatto.Cli.ExtensionsCommand.Bind(_cwd, new Gatto.Cli.TerminalFacts(false, false), NoFetch);
+        var (text, client) = Run(line + "\n/quit\n", () => [], commands);
+
+        Assert.Contains("usage: /extensions list", text);
+        Assert.Contains("       /extensions repo [list | add <address> | remove <address>]", text);
         Assert.Empty(client.Requests);
+    }
+
+    [Fact]
+    public void A_REDIRECTED_STDIN_REFUSES_A_VERB_THAT_FETCHES()
+    {
+        var commands = Gatto.Cli.ExtensionsCommand.Bind(_cwd, new Gatto.Cli.TerminalFacts(false, true), NoFetch);
+        var (text, client) = Run("/extensions list\n/extensions repo add someone/tools\n/quit\n", () => [], commands);
+
+        Assert.Contains("/extensions list runs only at a terminal", text);
+        Assert.Contains("/extensions repo add runs only at a terminal", text);
+        Assert.False(File.Exists(Path.Combine(_cwd, "gatto.json")));
+        Assert.Empty(client.Requests);
+    }
+
+    [Fact]
+    public void REPO_LIST_ANSWERS_ON_THE_PLAIN_FACE()
+    {
+        var commands = Gatto.Cli.ExtensionsCommand.Bind(_cwd, new Gatto.Cli.TerminalFacts(false, true), NoFetch);
+        var (text, _) = Run("/extensions repo list\n/quit\n", () => [], commands);
+
+        Assert.Contains("no repository added", text);
     }
 }

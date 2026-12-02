@@ -47,7 +47,7 @@ public sealed class ExtensionRowsTests : IDisposable
 
     private IReadOnlyList<ExtensionView> Rows(ExtensionLedger ledger, List<LoadedExtension> committed, ArmedSources armed,
         IReadOnlySet<string>? vetted = null, IReadOnlySet<string>? offOnDisk = null) =>
-        ExtensionRows.Build(Dir, ledger, armed, committed, _ => [], _ => [], null, vetted ?? new HashSet<string>(),
+        ExtensionRows.Build(Dir, ledger, armed, committed, _ => [], _ => [], null, OriginFacts.Vetted(vetted ?? new HashSet<string>()),
             offOnDisk ?? new HashSet<string>());
 
     private static ExtensionView Row(IReadOnlyList<ExtensionView> rows, string name) => Assert.Single(rows, r => r.Name == name);
