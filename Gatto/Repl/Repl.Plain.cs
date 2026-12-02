@@ -252,7 +252,7 @@ public sealed partial class Repl
             if (invoked is { } named && FirstPathRow(named.Skill) is { } pathRow) Console.WriteLine($"{_glyphs.Notice} {pathRow}");
             if (await ExtensionWordsAsync(trimmedLine, appCt) is { } extensionRows)
             {
-                foreach (var row in extensionRows) Console.WriteLine(row);
+                foreach (var row in extensionRows.SelectMany(r => r.PlainRows(_glyphs, 0))) Console.WriteLine(row);
                 continue;
             }
             //a declared command with an argument no branch above took is answered here, never sent as text

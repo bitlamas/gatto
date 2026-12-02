@@ -17,9 +17,10 @@ public sealed class FocusController
 
     public int? Focused => _focused;
 
-    //a focus stop has something to open at this width: a thought, a letter or cited row past its fold, or a tool body taller than its row. an open block that no longer does is skipped
+    //a focus stop has something to open at this width: a thought, a letter, cited row or list past its fold, or a tool body taller than its row. an open block that no longer does is skipped
     private bool IsStop(TranscriptItem it, int width) =>
         it is ReasoningItem || it is LetterItem li && li.Opens(width) || it is CitedItem ci && ci.Opens(width)
+        || it is SystemLineItem { Opens: true }
         || it is ToolBlockItem tb && tb.Opens(width, _index.Theme, _index.Glyphs);
 
     //the one collapsible test the mouse uses, so a click never repeats the rule. an open tool block can always close, and an out-of-range index is false
@@ -62,6 +63,7 @@ public sealed class FocusController
         var item = _model.Items[itemIndex];
         item.Collapsed = !item.Collapsed;
         if (item is ToolBlockItem { Collapsed: true } closed) closed.ResetView();   //a closed tool block opens next time at the top of its window
+        if (item is SystemLineItem list) list.ResetTop();   //a list folds back to its first row
         if (item is ReasoningItem ri) ri.UserToggled = true;   //a manual toggle sticks, so the close leaves this block as the user left it
         _index.OnItemChanged(item, width);
         //expanding a streaming reasoning block re-attaches to the live bottom so new lines scroll in. any other toggle keeps the item's top visible

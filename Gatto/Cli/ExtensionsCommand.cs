@@ -79,7 +79,7 @@ internal static class ExtensionsCommand
     {
         var glyphs = CommandBanner.GlyphsFor(ctx.Home);
         var (lines, outcome) = await ExtensionVerbs.RunAsync(words, Bind(ctx.Home, ctx.Terminal ?? TerminalFacts.Read(), ctx.Fetch), glyphs,
-            ExtensionVerbs.CliCommand, CancellationToken.None);
+            ExtensionVerbs.CliCommand, CancellationToken.None, ctx.Interactive ? ConsoleWidth() : 0);
         if (outcome is RepoOutcome.Usage or RepoOutcome.Refused)
         {
             foreach (var line in lines) Console.Error.WriteLine(line);
@@ -90,6 +90,13 @@ internal static class ExtensionsCommand
         foreach (var line in lines) cli.Say(line);
         cli.Close();
         return outcome == RepoOutcome.Failed ? 1 : 0;
+    }
+
+    //zero when there is no window to ask, and a row is then never cut. the last cell stays free, since a row that fills it can break onto the next
+    private static int ConsoleWidth()
+    {
+        try { return Console.IsOutputRedirected ? 0 : Math.Max(0, Console.WindowWidth - 1); }
+        catch (IOException) { return 0; }
     }
 
     //the off list as gatto.json holds it, strict since this is the read a person acts on: no file is nothing off, a broken one is a config error

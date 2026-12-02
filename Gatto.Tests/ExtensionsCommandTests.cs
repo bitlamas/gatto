@@ -107,7 +107,7 @@ public sealed class ExtensionsCommandTests : IDisposable
         var (exit, output, _) = Words(AtATerminal, Serving("""{"format":1,"extensions":[]}"""), "repo", "add", "someone/tools");
         Assert.Equal(0, exit);
         Assert.Contains("added someone/tools, offers nothing", output);
-        Assert.Contains("extensions from someone/tools run inside gatto, with its access to this PC", output);
+        Assert.Contains("extensions run inside gatto and share the same access to your system", output);
         Assert.Contains("someone/tools", File.ReadAllText(Config));
     }
 

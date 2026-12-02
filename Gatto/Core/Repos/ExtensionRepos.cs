@@ -7,9 +7,10 @@ namespace Gatto.Core.Repos;
 public static class ExtensionRepos
 {
     public const string NoneAdded = "no repository added";
+    public const string AccessLine = "extensions run inside gatto and share the same access to your system";
     public const string AddForm = "repo add <owner>/<repo>";
 
-    //every added repository's index, read again at each call, one row per offered extension with what the home holds of it
+    //every added repository's index, read again at each call, one heading per repository carrying what it offers and what the home holds of it
     public static async Task<RepoResult> List(string home, Fetch fetch, int hostApi, bool sessionVariable, bool stdinRedirected, CancellationToken ct)
     {
         if (TerminalOnly.Refuses(sessionVariable, stdinRedirected)) return RepoResult.Refusal;
@@ -34,36 +35,35 @@ public static class ExtensionRepos
                 continue;
             }
             if (index.Entries.Count == 0 && index.NotRead.Count == 0) { lines.Add(RepoLine.Of(a.Text + " offers nothing", Tone.Dim)); continue; }
-            lines.Add(RepoLine.Of(a.Text));
-            var width = index.Entries.Count == 0 ? 0 : index.Entries.Max(e => e.Name.Length);
-            var marks = index.Entries.Select(e => Marks(e, a, record, disk, hostApi)).ToList();
-            var markWidth = marks.Max(m => (int?)m.Length) ?? 0;
-            for (var i = 0; i < index.Entries.Count; i++)
+            if (index.Entries.Count == 0)
             {
-                var e = index.Entries[i];
-                List<Part> parts = [new(e.Name, PartKind.Name), new(new string(' ', width - e.Name.Length + 2))];
-                if (markWidth > 0) parts.Add(new(marks[i].PadRight(markWidth + 2)));
-                parts.Add(new(e.Licence ?? "", PartKind.Licence));
-                lines.Add(new RepoLine(parts, Indent: 1));
-                if (e.Description.Length > 0) lines.Add(new RepoLine([new Part(e.Description, PartKind.Description)], Tone.Dim, Indent: 2));
+                lines.Add(RepoLine.Of(a.Text));
+                lines.Add(RepoLine.Of(a.Text + " offers nothing", Tone.Dim, 1));
             }
-            if (index.Entries.Count == 0) lines.Add(RepoLine.Of(a.Text + " offers nothing", Tone.Dim, 1));
+            else
+            {
+                //what is installed comes first, then by name
+                RepoEntry[] entries = [.. index.Entries.Select(e => Entry(e, a, record, disk, hostApi))
+                    .OrderByDescending(e => e.Installed).ThenBy(e => e.Name, StringComparer.Ordinal)];
+                lines.Add(new RepoLine([new Part(a.Text, PartKind.Repo),
+                    new Part($", {entries.Count(e => e.Installed)} of {entries.Length} installed", PartKind.Aside)]) { Entries = entries });
+            }
             lines.AddRange(NotReadLines(index, 1));
         }
         return new(failed ? RepoOutcome.Failed : RepoOutcome.Done, lines);
     }
 
     //installed from this repository with its file there, on disk otherwise, changed when the index moved past the record, and the api this gatto lacks
-    private static string Marks(IndexEntry e, RepoAddress a, InstalledRead record, (HashSet<string> Files, HashSet<string> Folders) disk, int hostApi)
+    private static RepoEntry Entry(IndexEntry e, RepoAddress a, InstalledRead record, (HashSet<string> Files, HashSet<string> Folders) disk, int hostApi)
     {
         var marks = new List<string>();
         var rec = record.Of(e.Name) is { } r && r.Repo == a.Text ? r : null;
         var file = disk.Files.Contains(e.Name + ".csx");
-        if (rec is not null && file) marks.Add("installed");
-        else if (file || disk.Folders.Contains(e.Name)) marks.Add("on disk");
-        if (rec is not null && file && rec.Sha256 != e.Sha256) marks.Add("changed");
+        var installed = rec is not null && file;
+        if (!installed && (file || disk.Folders.Contains(e.Name))) marks.Add("on disk");
+        if (installed && rec!.Sha256 != e.Sha256) marks.Add("changed");
         if (e.Api > hostApi) marks.Add("needs api " + e.Api);
-        return string.Join(", ", marks);
+        return new(e.Name, e.Description, installed, string.Join(", ", marks));
     }
 
     //the folder's top-level files and folders by name, letter case ignored, so a name on disk is seen however it is spelled
@@ -108,10 +108,11 @@ public static class ExtensionRepos
         GattoConfigWriter.AddRepo(home, a.Text);
         var lines = new List<RepoLine>
         {
-            RepoLine.Of(index.Entries.Count == 0 ? $"added {a.Text}, offers nothing" : $"added {a.Text}, {index.Entries.Count} offered"),
+            new([new Part("added "), new Part(a.Text, PartKind.Repo), new Part(index.Entries.Count == 0 ? ", offers nothing"
+                : $", {Plural.Of(index.Entries.Count, "extension")} available", PartKind.Aside)]),
         };
         lines.AddRange(NotReadLines(index, 0));
-        lines.Add(RepoLine.Of($"extensions from {a.Text} run inside gatto, with its access to this PC"));
+        lines.Add(RepoLine.Of(AccessLine, Tone.Dim));
         return new(RepoOutcome.Done, lines);
     }
 

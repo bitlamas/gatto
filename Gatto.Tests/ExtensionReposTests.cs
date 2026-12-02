@@ -190,7 +190,7 @@ public sealed class ExtensionReposTests : IDisposable
         WriteConfig();
         var r = await Add("https://github.com/Someone/Tools", Serving(Index("quill", "ink")));
         Assert.Equal(RepoOutcome.Done, r.Outcome);
-        Assert.Equal(["added someone/tools, 2 offered", "extensions from someone/tools run inside gatto, with its access to this PC"], Words(r));
+        Assert.Equal(["added someone/tools, 2 extensions available", "extensions run inside gatto and share the same access to your system"], Words(r));
         Assert.Equal(["someone/tools"], GattoConfig.Load(_home).ExtensionRepos);
     }
 
@@ -207,8 +207,8 @@ public sealed class ExtensionReposTests : IDisposable
     {
         WriteConfig();
         var r = await Add("someone/tools", Serving(Index("quill", "Bad")));
-        Assert.Equal(["added someone/tools, 1 offered", "1 entry not read", "Bad  " + RepoIndex.RuleName,
-            "extensions from someone/tools run inside gatto, with its access to this PC"], Words(r));
+        Assert.Equal(["added someone/tools, 1 extension available", "1 entry not read", "Bad  " + RepoIndex.RuleName,
+            "extensions run inside gatto and share the same access to your system"], Words(r));
         Assert.Equal(PartKind.Name, r.Lines[2].Parts[0].Kind);
     }
 

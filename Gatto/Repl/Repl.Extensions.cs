@@ -16,7 +16,7 @@ public sealed partial class Repl
     private async Task<IReadOnlyList<SystemLine>?> ExtensionWordsAsync(string trimmed, CancellationToken ct)
     {
         if (!SlashGate.TryMatchCommand(trimmed, ExtensionVerbs.ReplCommand, out var arg) || ExtensionVerbs.Words(arg) is not { Count: > 0 } words) return null;
-        if (extensionCommands is null) return [.. ExtensionVerbs.Usage(ExtensionVerbs.ReplCommand).Select(u => new SystemLine(u))];
+        if (extensionCommands is null) return ExtensionVerbs.UsageRows(ExtensionVerbs.ReplCommand);
         return (await ExtensionVerbs.RunRowsAsync(words, extensionCommands, _glyphs, ExtensionVerbs.ReplCommand, ct)).Rows;
     }
     //a throw out of the panel is said on a system line between blocks, and the composer keeps what it had

@@ -64,7 +64,8 @@ public sealed class StreamRenderer : ITurnObserver
     private List<HeldLine>? _pendingSystem;
 
     //a system line on its way to the transcript. a held one keeps all of it
-    private readonly record struct HeldLine(string Text, SystemTone Tone, bool Transient, bool Answer);
+    private readonly record struct HeldLine(string Text, SystemTone Tone, bool Transient, bool Answer,
+        IReadOnlyList<SystemSpan>? Spans = null, SystemList? List = null);
     //between BeginTurn and EndTurn, so a line typed at rest never waits for a turn
     private bool _inTurn;
 
@@ -501,7 +502,13 @@ public sealed class StreamRenderer : ITurnObserver
     //a row of the answer to the command typed above it
     public void CommitAnswer(string message) => CommitAnswer(message, SystemTone.Plain);
 
-    public void CommitAnswer(SystemLine line) => CommitAnswer(line.Text, line.Tone);
+    //a row in pieces takes its text from them once each is clean, so the two never differ
+    public void CommitAnswer(SystemLine line)
+    {
+        var spans = line.Spans?.Select(s => s with { Text = TermText.Sanitize(s.Text) }).ToList();
+        var text = spans is null ? TermText.Sanitize(line.Text) : string.Concat(spans.Select(s => s.Text));
+        CommitLine(new(text, line.Tone, Transient: false, Answer: true, spans, line.List));
+    }
 
     public void CommitAnswer(string message, SystemTone tone, bool transient = false) =>
         CommitLine(new(TermText.Sanitize(message), tone, transient, Answer: true));
@@ -516,7 +523,7 @@ public sealed class StreamRenderer : ITurnObserver
             }
             CommitSystemNow(line);
         },
-        () => _surface.Write("\n! " + line.Text + "\n"));
+        () => _surface.Write("\n! " + string.Join('\n', new SystemLine(line.Text) { List = line.List }.PlainRows(_glyphs, 0)) + "\n"));
 
     //a line a command answers from the composer while a turn may stream. it waits while a prose or reasoning block is open, so it never cuts the reply in two
     public void CommitSystemBetweenBlocks(string message, bool transient = false, SystemTone tone = SystemTone.Plain)
@@ -568,10 +575,10 @@ public sealed class StreamRenderer : ITurnObserver
             SystemLineItem { Place: not SystemPlace.Notice } row => (SystemPlace.AnswerRow, row.Command),
             _ => (SystemPlace.Notice, (string?)null),
         };
-        var item = new SystemLineItem(line.Text, After()) { Transient = line.Transient, Tone = line.Tone, Place = place, Command = command };
+        var item = new SystemLineItem(line.Text, After()) { Transient = line.Transient, Tone = line.Tone, Place = place, Command = command, Spans = line.Spans, List = line.List };
         _blankPending = _last != LastWrite.None && !(above is not null && item.Joins(above));
         _model?.Append(item);   //append before the paint
-        CommitRows(ItemRender.SystemRows(line.Text, _theme, _surface.Width, _glyphs, line.Tone, place));
+        CommitRows(item.Render(_surface.Width, _theme, _glyphs).Skip(item.LeadingBlank ? 1 : 0).ToList());
         _last = LastWrite.Text;
         _blockOpen = false;
         _blankPending = true;   //the system block has closed, so the next commit leads with a blank row

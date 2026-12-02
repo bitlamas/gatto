@@ -427,10 +427,11 @@ public static class ItemRender
 
     //a system row: a notice opens with its mark in the gutter, an answer hangs four cells in and only its first row draws the corner. sanitized since the text may come from the endpoint
     public static List<RenderedRow> SystemRowsTagged(string text, Theme theme, int width,
-        GlyphSet? glyphs, SystemTone tone = SystemTone.Plain, SystemPlace place = SystemPlace.Notice)
+        GlyphSet? glyphs, SystemTone tone = SystemTone.Plain, SystemPlace place = SystemPlace.Notice, IReadOnlyList<SystemSpan>? spans = null)
     {
         var g = glyphs ?? GlyphSet.Unicode;
-        var body = OwnDot(TermText.Sanitize(text), g);
+        var runs = spans?.Select(s => s with { Text = OwnDot(TermText.Sanitize(s.Text), g) }).ToList();
+        var body = runs is null ? OwnDot(TermText.Sanitize(text), g) : string.Concat(runs.Select(r => r.Text));
         string Ink(string s) => tone switch
         {
             SystemTone.Dim => theme.Paint(s, Theme.Dim),
@@ -444,14 +445,52 @@ public static class ItemRender
             SystemTone.Fail => Theme.Err,
             _ => place == SystemPlace.Notice ? Theme.Accent : Theme.Dim,
         };
+        //a wrapped row begins where the rows before it stopped in the body, so each piece keeps its ink
+        var at = 0;
+        string Inked(WrapSeg seg)
+        {
+            var from = at;
+            at += seg.SourceChars;
+            return runs is null ? Ink(seg.Text) : Runs(runs, from, seg.Text.Length, theme, Ink);
+        }
         if (place == SystemPlace.Notice)
-            return GutterWrap.RowsTagged(theme.Paint(g.Notice, mark) + " ", g.Notice + " ", body, width, Ink).ToList();
+        {
+            //the wrap paints each row once and in order, so a row in pieces finds its place by what came before
+            var segs = width <= 4 ? [new WrapSeg(body, body.Length)] : SoftWrap.Wrap(body, width - 2, width - 2);
+            var next = 0;
+            return GutterWrap.RowsTagged(theme.Paint(g.Notice, mark) + " ", g.Notice + " ", body, width, s => runs is null ? Ink(s) : Inked(segs[next++])).ToList();
+        }
         var lead = place == SystemPlace.AnswerHead ? GutterWrap.Hang + theme.Paint(g.Corner, mark) + " " : AnswerHang;
-        if (width <= AnswerHang.Length + 2) return [new RenderedRow(lead + Ink(body), false)];
+        if (width <= AnswerHang.Length + 2) return [new RenderedRow(lead + Inked(new(body, body.Length)), false)];
         var budget = width - AnswerHang.Length;
         return SoftWrap.Wrap(body, budget, budget)
-            .Select((seg, i) => new RenderedRow((i == 0 ? lead : AnswerHang) + Ink(seg.Text), i > 0, i > 0 ? AnswerHang.Length : 0, i == 0 ? AnswerHang.Length : 0))
+            .Select((seg, i) => new RenderedRow((i == 0 ? lead : AnswerHang) + Inked(seg), i > 0, i > 0 ? AnswerHang.Length : 0, i == 0 ? AnswerHang.Length : 0))
             .ToList();
+    }
+
+    //the piece of the runs that begins at from and is length chars long, each run in its own ink
+    private static string Runs(List<SystemSpan> runs, int from, int length, Theme theme, Func<string, string> tone)
+    {
+        var sb = new System.Text.StringBuilder();
+        var at = 0;
+        foreach (var run in runs)
+        {
+            var start = Math.Max(from, at);
+            var end = Math.Min(from + length, at + run.Text.Length);
+            if (end > start)
+            {
+                var s = run.Text[(start - at)..(end - at)];
+                sb.Append(run.Ink switch
+                {
+                    SystemInk.Bright => theme.Paint(s, Theme.Bright, bold: true),
+                    SystemInk.Dim => theme.Paint(s, Theme.Dim),
+                    SystemInk.Command => theme.Paint(s, Theme.Accent),
+                    _ => tone(s),
+                });
+            }
+            at += run.Text.Length;
+        }
+        return sb.ToString();
     }
 
     //the gutter and the corner's own two cells, where every row of an answer begins

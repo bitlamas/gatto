@@ -600,9 +600,23 @@ public sealed record ListingItem(TableSpec Spec, ChatMessage? After) : EventItem
 //what a row of gatto's own says about itself: plain, an aside, look at this, or it did not work
 public enum SystemTone { Plain, Dim, Warn, Fail }
 
+//the ink of a piece of a row, where the caller knows the pieces. a plain piece takes the row's tone
+public enum SystemInk { Plain, Bright, Dim, Command }
+
+public readonly record struct SystemSpan(string Text, SystemInk Ink);
+
 //a row and its tone, what a command's handler answers. a plain string is a plain row
 public readonly record struct SystemLine(string Text, SystemTone Tone = SystemTone.Plain)
 {
+    //the same text in inked pieces, null when the row has one ink
+    public IReadOnlyList<SystemSpan>? Spans { get; init; }
+
+    //the list this row heads
+    public SystemList? List { get; init; }
+
+    //the row and its list for a surface with no fold
+    public IEnumerable<string> PlainRows(GlyphSet g, int width) => List is { } list ? [Text, .. list.PlainRows(g, width)] : [Text];
+
     public static implicit operator SystemLine(string text) => new(text);
 
     public override string ToString() => Text;
@@ -623,6 +637,39 @@ public sealed record SystemLineItem(string Text, ChatMessage? After) : EventItem
     //the typed line this row answers, null on a notice. no chat record holds it, so the row carries it into the file
     public string? Command { get; init; }
 
+    public IReadOnlyList<SystemSpan>? Spans { get; init; }
+
+    private readonly SystemList? _list;
+
+    //the list under this row, folded from the start when it is longer than the window
+    public SystemList? List { get => _list; init { _list = value; Collapsed = Opens; } }
+
+    //the first row the folded window shows
+    public int Top { get; private set; }
+
+    public bool Opens => List is { } list && SystemListRender.Folds(list);
+
+    public void ResetTop() { if (Top != 0) { Top = 0; MarkContentChanged(); } }
+
+    //moves the folded window by n rows, a positive n toward the first, and returns the rows it used
+    public int ScrollWindow(int n)
+    {
+        if (List is not { } list || !Opens || !Collapsed) return 0;
+        var top = Math.Clamp(Top - n, 0, SystemListRender.MaxTop(list));
+        var used = Top - top;
+        if (used != 0) { Top = top; MarkContentChanged(); }
+        return used;
+    }
+
+    //the rows and their map, the one layout the paint, the mouse and the keys read
+    public SystemListLayout Layout(int width, Theme theme, GlyphSet? glyphs)
+    {
+        var head = ItemRender.SystemRowsTagged(Text, theme, width, glyphs, Tone, Place, Spans);
+        return List is { } list
+            ? SystemListRender.Layout(head, list, Collapsed, Top, width, theme, glyphs ?? GlyphSet.Unicode)
+            : new(head, head.Count, 0, -1, 0, 0, ShellAction.None);
+    }
+
     public override bool Joins(TranscriptItem above) => Place switch
     {
         SystemPlace.AnswerHead => above is UserEchoItem,
@@ -631,10 +678,10 @@ public sealed record SystemLineItem(string Text, ChatMessage? After) : EventItem
     };
 
     protected override IReadOnlyList<string> RenderBody(int width, Theme theme, GlyphSet? glyphs) =>
-        ItemRender.SystemRows(Text, theme, width, glyphs, Tone, Place);
+        Layout(width, theme, glyphs).Rows.Select(r => r.Text).ToList();
 
     protected override IReadOnlyList<RowWrap> RowWrapsBody(int width, Theme theme, GlyphSet? glyphs) =>
-        ItemRender.SystemRowsTagged(Text, theme, width, glyphs, Tone, Place).Select(r => new RowWrap(r.Continuation, r.PrefixCells, r.LeadCells)).ToList();
+        Layout(width, theme, glyphs).Rows.Select(r => new RowWrap(r.Continuation, r.PrefixCells, r.LeadCells)).ToList();
 }
 
 public sealed record CompletionItem(string Text, ChatMessage? After) : EventItem(After)

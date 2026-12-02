@@ -50,12 +50,14 @@ public sealed class ExtensionListTests : IDisposable
     private void Record(string name, string repo = "someone/tools", string? sha = null) =>
         InstalledRecord.Write(_home, e => e[name] = new Installed(repo, sha ?? BodySha));
 
-    //the mark column of the entry's row, the words between the name and the licence
+    //what the entry's row says of it, the tick's word first
     private static string MarkOf(RepoResult r, string name)
     {
-        var row = r.Lines.Single(l => l.Parts[0].Kind == PartKind.Name && l.Parts[0].Text == name && l.Indent == 1);
-        return row.Parts.Count == 4 ? row.Parts[2].Text.Trim() : "";
+        var e = r.Lines.SelectMany(l => l.Entries).Single(e => e.Name == name);
+        return string.Join(", ", new[] { e.Installed ? "installed" : "", e.Marks }.Where(m => m.Length > 0));
     }
+
+    private static string[] Names(RepoResult r) => [.. r.Lines.SelectMany(l => l.Entries).Select(e => e.Name)];
 
     [Fact]
     public async Task NO_REPOSITORY_SAYS_SO_AND_NAMES_THE_FORM_WITH_A_PLACEHOLDER()
@@ -67,15 +69,34 @@ public sealed class ExtensionListTests : IDisposable
     }
 
     [Fact]
-    public async Task AN_OFFERED_EXTENSION_HAS_ITS_NAME_LICENCE_AND_DESCRIPTION_UNDER_ITS_REPOSITORY()
+    public async Task AN_OFFERED_EXTENSION_HAS_ITS_NAME_AND_DESCRIPTION_UNDER_ITS_REPOSITORY()
     {
         Repos("someone/tools");
         var r = await One(Index(Entry("quill"), Entry("ink", licence: null, description: "draws")));
         Assert.Equal(RepoOutcome.Done, r.Outcome);
-        Assert.Equal(["someone/tools", "quill  MIT", "writes notes", "ink", "draws"], Words(r));
-        Assert.Equal([0, 1, 2, 1, 2], r.Lines.Select(l => l.Indent));
-        Assert.Equal(PartKind.Licence, r.Lines[3].Parts[^1].Kind);
-        Assert.Equal(PartKind.Description, r.Lines[2].Parts[0].Kind);
+        Assert.Equal(["someone/tools, 0 of 2 installed"], Words(r));
+        Assert.Equal([PartKind.Repo, PartKind.Aside], r.Lines[0].Parts.Select(p => p.Kind));
+        Assert.Equal([new RepoEntry("ink", "draws", false, ""), new RepoEntry("quill", "writes notes", false, "")], r.Lines[0].Entries);
+    }
+
+    [Fact]
+    public async Task WHAT_IS_INSTALLED_COMES_FIRST_AND_THE_HEADING_COUNTS_IT()
+    {
+        Repos("someone/tools");
+        PlantFile("quill");
+        Record("quill");
+        var r = await One(Index(Entry("ink"), Entry("ash"), Entry("quill")));
+        Assert.Equal(["someone/tools, 1 of 3 installed"], Words(r));
+        Assert.Equal(["quill", "ash", "ink"], Names(r));
+    }
+
+    [Fact]
+    public async Task TWO_REPOSITORIES_EACH_HAVE_THEIR_HEADING_AND_THEIR_OWN_LIST()
+    {
+        Repos("someone/tools", "other/x");
+        var r = await List(new() { ["someone/tools"] = () => Index(Entry("quill")), ["other/x"] = () => Index(Entry("ink"), Entry("ash")) });
+        Assert.Equal(["someone/tools, 0 of 1 installed", "other/x, 0 of 2 installed"], Words(r));
+        Assert.Equal([1, 2], r.Lines.Select(l => l.Entries.Count));
     }
 
     [Fact]
@@ -90,7 +111,7 @@ public sealed class ExtensionListTests : IDisposable
     {
         Repos("someone/tools");
         var r = await One(Index(Entry("quill"), Entry("con")));
-        Assert.Equal(["someone/tools", "quill  MIT", "writes notes", "1 entry not read", "con  " + RepoIndex.RuleDevice], Words(r));
+        Assert.Equal(["someone/tools, 0 of 1 installed", "1 entry not read", "con  " + RepoIndex.RuleDevice], Words(r));
         Assert.Equal(2, r.Lines[^1].Indent);
     }
 
@@ -100,7 +121,7 @@ public sealed class ExtensionListTests : IDisposable
         Repos("someone/tools", "other/x");
         var r = await List(new() { ["someone/tools"] = () => new FetchOutcome(FetchKind.NoAnswer), ["other/x"] = () => Index(Entry("ink")) });
         Assert.Equal(RepoOutcome.Failed, r.Outcome);
-        Assert.Equal(["someone/tools did not answer", "other/x", "ink  MIT", "writes notes"], Words(r));
+        Assert.Equal(["someone/tools did not answer", "other/x, 0 of 1 installed"], Words(r));
     }
 
     [Fact]
@@ -182,7 +203,7 @@ public sealed class ExtensionListTests : IDisposable
         PlantFile("quill");
         Record("quill");
         var r = await List(new() { ["other/x"] = () => Index(Entry("ink")) });
-        Assert.DoesNotContain(r.Lines, l => l.Raw.StartsWith("quill", StringComparison.Ordinal));
+        Assert.DoesNotContain("quill", Names(r));
     }
 
     [Fact]
@@ -191,7 +212,7 @@ public sealed class ExtensionListTests : IDisposable
         Repos("someone/tools");
         PlantFile("quill");
         Record("quill");
-        Assert.DoesNotContain((await One(Index(Entry("ink")))).Lines, l => l.Raw.StartsWith("quill", StringComparison.Ordinal));
+        Assert.DoesNotContain("quill", Names(await One(Index(Entry("ink")))));
     }
 
     [Theory]

@@ -21,11 +21,15 @@ public static class TranscriptStore
     {
         var byAnchor = new Dictionary<ChatMessage, List<EventItem>>(ReferenceEqualityComparer.Instance);
         var leading = new List<EventItem>();
+        var headLess = false;
         foreach (var it in model.Items)
         {
+            //an answer whose head is not saved gives the mark to its first row that is, so a resume ties the block to its own command
+            if (it is not SystemLineItem { Place: SystemPlace.AnswerRow }) headLess = it is SystemLineItem { Place: SystemPlace.AnswerHead, Transient: true };
             if (it is CommandEchoItem { Transient: true } or SystemLineItem { Transient: true }) continue;   //session-local chrome, so it is never saved
             if (it is EventItem ev)
             {
+                if (headLess && ev is SystemLineItem first) { ev = first with { Place = SystemPlace.AnswerHead }; headLess = false; }
                 //an event anchored to the system record is written leading, since the system record is never displayed and a leading event survives ReplaceSystem swapping it
                 if (ev.After is null || ev.After.Role == "system") leading.Add(ev);
                 else (byAnchor.TryGetValue(ev.After, out var l) ? l : byAnchor[ev.After] = new List<EventItem>()).Add(ev);
@@ -190,6 +194,35 @@ public static class TranscriptStore
                         w.WriteString("command", command);
                         if (s.Place == SystemPlace.AnswerHead) w.WriteBoolean("head", true);
                     }
+                    if (s.Spans is { } spans)
+                    {
+                        w.WriteStartArray("spans");
+                        foreach (var span in spans)
+                        {
+                            w.WriteStartArray();
+                            w.WriteStringValue(span.Ink.ToString().ToLowerInvariant());
+                            w.WriteStringValue(span.Text);
+                            w.WriteEndArray();
+                        }
+                        w.WriteEndArray();
+                    }
+                    if (s.List is { } list)
+                    {
+                        w.WriteStartObject("list");
+                        w.WriteString("unit", list.Unit);
+                        w.WriteStartArray("rows");
+                        foreach (var r in list.Rows)
+                        {
+                            w.WriteStartObject();
+                            w.WriteString("name", r.Name);
+                            if (r.Ticked) w.WriteBoolean("ticked", true);
+                            if (r.Note.Length > 0) w.WriteString("note", r.Note);
+                            if (r.Text.Length > 0) w.WriteString("text", r.Text);
+                            w.WriteEndObject();
+                        }
+                        w.WriteEndArray();
+                        w.WriteEndObject();
+                    }
                     break;
                 case ListingItem li:
                     //a listing saves its spec so it is measured again at whatever width it is replayed into
@@ -262,9 +295,32 @@ public static class TranscriptStore
             {
                 Tone = Str("tone") switch { "dim" => SystemTone.Dim, "warn" => SystemTone.Warn, "fail" => SystemTone.Fail, _ => SystemTone.Plain },
                 Command = command,
+                Spans = ParsedSpans(),
+                List = ParsedList(),
                 Place = command is null ? SystemPlace.Notice
                     : el.TryGetProperty("head", out var h) && h.ValueKind == JsonValueKind.True ? SystemPlace.AnswerHead : SystemPlace.AnswerRow,
             };
+        }
+        //pieces that are not the row's own text are dropped, so a damaged record draws its text
+        IReadOnlyList<SystemSpan>? ParsedSpans()
+        {
+            if (!el.TryGetProperty("spans", out var arr) || arr.ValueKind != JsonValueKind.Array) return null;
+            var spans = new List<SystemSpan>();
+            foreach (var s in arr.EnumerateArray())
+                if (s.ValueKind == JsonValueKind.Array && s.GetArrayLength() == 2 && s[0].ValueKind == JsonValueKind.String && s[1].ValueKind == JsonValueKind.String)
+                    spans.Add(new(s[1].GetString()!, s[0].GetString() switch { "bright" => SystemInk.Bright, "dim" => SystemInk.Dim, "command" => SystemInk.Command, _ => SystemInk.Plain }));
+            return string.Concat(spans.Select(s => s.Text)) == Text() ? spans : null;
+        }
+        SystemList? ParsedList()
+        {
+            if (!el.TryGetProperty("list", out var l) || l.ValueKind != JsonValueKind.Object
+                || !l.TryGetProperty("rows", out var arr) || arr.ValueKind != JsonValueKind.Array) return null;
+            static string Str(JsonElement o, string prop) => o.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+            var rows = new List<SystemListRow>();
+            foreach (var r in arr.EnumerateArray())
+                if (r.ValueKind == JsonValueKind.Object && Str(r, "name") is { Length: > 0 } name)
+                    rows.Add(new(r.TryGetProperty("ticked", out var t) && t.ValueKind == JsonValueKind.True, name, Str(r, "note"), Str(r, "text")));
+            return rows.Count > 0 ? new(rows, Str(l, "unit")) : null;
         }
         TableSpec ParsedSpec()
         {

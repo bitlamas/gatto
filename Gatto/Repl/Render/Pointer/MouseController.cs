@@ -135,7 +135,7 @@ public sealed class MouseController(
             case ItemTarget(var i, var headerRow, var lastRow) when focus.IsCollapsible(i, width):
                 //a gutter click toggles an open block or a collapsed thinking block. it selects on the rows under a collapsed tool header, and on the rail of an open window (copy from column zero)
                 var railClick = e.X < GutterCols && (!model.Items[i].Collapsed || model.Items[i] is ReasoningItem)
-                    && model.Items[i] is not ToolBlockItem;
+                    && model.Items[i] is not (ToolBlockItem or SystemLineItem);
                 //the affordance click takes a streaming collapsed thought and the link row of a letter or cited row. a collapsed tool block's last row is real content
                 var affordanceClick = lastRow && model.Items[i] is ReasoningItem { Streaming: true, Collapsed: true } or LetterItem or CitedItem;
                 if (headerRow || railClick || affordanceClick)
@@ -145,7 +145,7 @@ public sealed class MouseController(
                     return;
                 }
                 //a press on an open window gives it the focus, so the wheel reaches the window again, and the press still starts a copy
-                if (!model.Items[i].Collapsed && model.Items[i] is ToolBlockItem)
+                if (model.Items[i] is ToolBlockItem { Collapsed: false } or SystemLineItem)
                     focus.Focus(i, width, height, reveal: false);
                 break;   //a header row always toggles, a body row goes to StartDrag below
             case ChromeTarget ct:
@@ -176,6 +176,12 @@ public sealed class MouseController(
     //a notch moves a window of the focused block only. the part it cannot use goes to the transcript, so a window never traps the wheel
     private int ScrollWindow(MouseEvent e, int n, int width)
     {
+        if (ListAt(e) is (int at, SystemLineItem list) && focus.Focused == at)
+        {
+            var listRow = RowIn(list, at, e);
+            var l = list.Layout(width, theme, _glyphs);
+            return listRow >= l.HeadRows && listRow < l.HeadRows + l.Shown ? n - list.ScrollWindow(n) : n;
+        }
         if (ToolBlockAt(e) is not (int index, ToolBlockItem tb) || focus.Focused != index)
             return n;
         var row = RowIn(tb, index, e);
@@ -192,9 +198,17 @@ public sealed class MouseController(
         return n;
     }
 
-    //a press on a tool block's link or footer action changes its view, any other press goes on to the usual routes
+    //a press on a tool block's link or on a footer's action changes its view, any other press goes on to the usual routes
     private bool WindowPress(MouseEvent e, int width, int height)
     {
+        if (ListAt(e) is (int at, SystemLineItem list))
+        {
+            var l = list.Layout(width, theme, _glyphs);
+            if (RowIn(list, at, e) != l.FooterRow || e.X < l.ActionStart || e.X >= l.ActionEnd) return false;
+            focus.Focus(at, width, height, reveal: false);
+            focus.Toggle(at, width, height);
+            return true;
+        }
         if (ToolBlockAt(e) is not (int index, ToolBlockItem tb))
             return false;
         var row = RowIn(tb, index, e);
@@ -220,9 +234,15 @@ public sealed class MouseController(
             && model.Items[cell.ItemIndex] is ToolBlockItem tb
             ? (cell.ItemIndex, tb) : null;
 
-    //the row under the pointer counted from the block's first row, the blank above it left out
-    private int RowIn(ToolBlockItem tb, int index, MouseEvent e) =>
-        compositor.CellAt(e.X, e.Y) is { } cell && cell.ItemIndex == index ? cell.Rel - (tb.LeadingBlank ? 1 : 0) : -1;
+    //the list under the pointer that has more rows than its window
+    private (int Index, SystemLineItem List)? ListAt(MouseEvent e) =>
+        compositor.CellAt(e.X, e.Y) is { } cell && cell.ItemIndex >= 0 && cell.ItemIndex < model.Items.Count
+            && model.Items[cell.ItemIndex] is SystemLineItem { Opens: true } list
+            ? (cell.ItemIndex, list) : null;
+
+    //the row under the pointer counted from the item's first row, the blank above it left out
+    private int RowIn(TranscriptItem item, int index, MouseEvent e) =>
+        compositor.CellAt(e.X, e.Y) is { } cell && cell.ItemIndex == index ? cell.Rel - (item.LeadingBlank ? 1 : 0) : -1;
 
     private void StartDrag(MouseEvent e, int width)
     {
