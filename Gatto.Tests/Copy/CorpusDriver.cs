@@ -62,7 +62,7 @@ internal sealed class CorpusDriver : IDisposable
 
     public CommandContext Context(CorpusMode mode, TextWriter output) =>
         //a command that would ask a question refuses instead, so Interactive false turns refusals into a surface the corpus pins
-        new(output, _home, Interactive: false, ThemeFor(mode), Stamp: CorpusFacts.Stamp);
+        new(output, _home, Interactive: false, ThemeFor(mode), Stamp: CorpusFacts.Stamp, Terminal: new TerminalFacts(false, true));
 
     //the whole funnel for one argv, with stdout and stderr captured apart so a golden shows which stream a line arrives on
     public Rendered Run(CorpusMode mode, params string[] argv)

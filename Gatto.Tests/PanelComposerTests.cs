@@ -42,6 +42,51 @@ public class PanelComposerTests
         Assert.Equal(8, rows.Count);   //three rows fit, so no box and no marks
     }
 
+    private static PanelFields Extensions() =>
+        new("extensions", [new("Space", "on or off"), new("Esc", "close")], Header: Gatto.Repl.Commands.ExtensionsPanel.Header, SearchWhenLong: false);
+
+    private static List<SelectOption> ExtensionRows(params ExtensionView[] views) =>
+        Gatto.Repl.Commands.ExtensionsPanel.Extensions(views, GlyphSet.Unicode);
+
+    private static ExtensionView Ext(string name, bool on = true, bool loaded = true, string? origin = null, string[]? tools = null, string? error = null) =>
+        new(name, on, loaded, false, error, false, tools ?? [], [], [], Origin: origin);
+
+    //every origin blank still sits under its heading, and the mark and the names follow the column on every row
+    [Theory]
+    [InlineData(80)]
+    [InlineData(60)]
+    [InlineData(120)]
+    public void The_origin_heading_stands_over_blank_and_vetted_rows_with_the_marks_and_names_after(int w)
+    {
+        var options = ExtensionRows(
+            Ext("cards", origin: "gatto", tools: ["card"]),
+            Ext("late", on: false, loaded: false),
+            Ext("broken", loaded: false, error: "line 1"),
+            Ext("web_search", tools: ["web_search", "web_fetch"]));
+        var rows = Plain(Compose(Extensions(), options, View(4), w: w, numbered: false));
+
+        var head = rows.FindIndex(r => r.TrimStart() == "origin");
+        Assert.True(head >= 0, string.Join("\n", rows));
+        var at = rows[head].IndexOf("origin", StringComparison.Ordinal);
+        Assert.Equal(at, rows[head + 1].IndexOf("gatto", StringComparison.Ordinal));
+        Assert.Contains("tool card", rows[head + 1]);
+        Assert.Equal(at + "origin".Length + 2, rows[head + 2].IndexOf("off", StringComparison.Ordinal));
+        Assert.Equal(at + "origin".Length + 2, rows[head + 3].IndexOf("failed", StringComparison.Ordinal));
+        Assert.Equal(at + "origin".Length + 2, rows[head + 4].IndexOf("tools web_search", StringComparison.Ordinal));
+        Assert.All(rows, r => Assert.True(UnicodeWidth.Of(r) <= w, $"a row passed {w} cells: {r}"));
+    }
+
+    [Fact]
+    public void All_blank_origins_keep_the_column_its_heading_s_width()
+    {
+        var rows = Plain(Compose(Extensions(), ExtensionRows(Ext("cards", tools: ["card"]), Ext("late", on: false)), View(2), numbered: false));
+
+        var head = rows.FindIndex(r => r.TrimStart() == "origin");
+        var at = rows[head].IndexOf("origin", StringComparison.Ordinal);
+        Assert.Equal(at + "origin".Length + 2, rows[head + 1].IndexOf("tool card", StringComparison.Ordinal));
+        Assert.Equal(at + "origin".Length + 2, rows[head + 2].IndexOf("off", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_header_stands_over_its_columns()
     {

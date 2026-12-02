@@ -50,6 +50,25 @@ public class ArgRouterTests
         Assert.Equal("doctor", ArgRouter.Parse(new[] { "doctor" }).Command);
     }
 
+    //the command checks its own words, so every word after it reaches Rest in order and none throws here, where the whole help would print
+    [Theory]
+    [InlineData("")]
+    [InlineData("list")]
+    [InlineData("--foo")]
+    [InlineData("add gatto cards")]
+    [InlineData("remove --yes cards extra")]
+    public void EXTENSIONS_IS_RESERVED_AND_CARRIES_EVERY_WORD_IN_REST(string typed)
+    {
+        var words = typed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var p = ArgRouter.Parse(["extensions", .. words]);
+        Assert.Equal("extensions", p.Command);
+        Assert.Null(p.Role);
+        Assert.Equal(words, p.Rest);
+    }
+
+    [Fact]
+    public void EXTENSIONS_HELP_IS_HELP() => Assert.Equal("help", ArgRouter.Parse(["extensions", "--help"]).Command);
+
     //the hook is what the other harness runs and open and off are what its skill runs, so the three subcommands parse and a bare inbox is a usage error
     [Theory]
     [InlineData("hook")]

@@ -80,7 +80,7 @@ internal static class PanelComposer
         if (box) rows.Add(BoxPieces(view, options.Count, inside, theme, glyphs, tint));
         if (blankTop) rows.Add([]);
 
-        var table = Table.Of(options, numbered, inside, panel.LabelWhole);
+        var table = Table.Of(options, numbered, inside, panel.LabelWhole, hasHeader ? panel.Header : null);
         if (hasHeader) rows.Add(HeaderPieces(panel.LabelHeader, panel.Header ?? [], table, glyphs));
 
         var (offset, up, down, count) = Window(view.Shown.Count, view.Cursor, view.Offset, bodyRows);
@@ -338,34 +338,38 @@ internal static class PanelComposer
         var trail = o.Trail ?? [];
         var trailCells = trail.Sum(t => UnicodeWidth.Of(t.Text));
         //the state word keeps its own ink on the cursor row too, it is a fact of the row and not the cursor's
-        var mark = o.Mark is { } m && cols.Count == 0 ? m with { Text = TermText.Sanitize(m.Text) } : null;
+        var mark = o.Mark is { } m ? m with { Text = TermText.Sanitize(m.Text) } : null;
         var markCells = mark is null ? 0 : UnicodeWidth.Of(mark.Text) + ColumnGap;
-        //the description takes the inside width the label, the mark and the trail leave, and under one cell and the ellipsis it goes with its gap
+        var shownCols = Math.Min(cols.Count, table.Columns.Length);
+        //columns that a mark or a description follows keep their full cells and a gap each
+        var colsCells = table.Columns.Take(shownCols).Sum() + ColumnGap * shownCols;
+        //the description takes the inside width the label, the columns, the mark and the trail leave, and under one cell and the ellipsis it goes with its gap
         string? desc = null;
-        if (cols.Count == 0 && o.Description is { } said)
+        if (o.Description is { } said)
         {
-            var budget = inside - table.LabelStart - table.LabelWidth - ColumnGap - markCells - (trailCells > 0 ? trailCells + ColumnGap : 0);
+            var budget = inside - table.LabelStart - table.LabelWidth - ColumnGap - colsCells - markCells - (trailCells > 0 ? trailCells + ColumnGap : 0);
             var text = TermText.Sanitize(said);
             if (budget >= 2) desc = UnicodeWidth.Of(text) > budget ? TermText.TruncateCells(text, budget, glyphs) : text;
         }
-        if (cols.Count > 0 || mark is not null || desc is not null || trail.Count > 0)
+        var follows = mark is not null || desc is not null;
+        if (cols.Count > 0 || follows || trail.Count > 0)
             row.Add(new(new string(' ', Math.Max(0, table.LabelWidth - labelCells) + ColumnGap), Hit: hit));
+        for (var c = 0; c < shownCols; c++)
+        {
+            var cell = TermText.Sanitize(cols[c]);
+            if (UnicodeWidth.Of(cell) > table.Columns[c]) cell = TermText.TruncateCells(cell, table.Columns[c], glyphs);
+            var last = c == shownCols - 1 && !follows;
+            row.Add(new(last ? cell : Pad(cell, table.Columns[c] + ColumnGap), Hit: hit));
+        }
         if (mark is not null)
         {
             row.Add(new(mark.Text, mark.Ink == Theme.Accent ? tint : mark.Ink, Hit: hit));
             if (desc is not null) row.Add(new(new string(' ', ColumnGap), Hit: hit));
         }
-        for (var c = 0; c < cols.Count && c < table.Columns.Length; c++)
-        {
-            var cell = TermText.Sanitize(cols[c]);
-            if (UnicodeWidth.Of(cell) > table.Columns[c]) cell = TermText.TruncateCells(cell, table.Columns[c], glyphs);
-            var last = c == cols.Count - 1 || c == table.Columns.Length - 1;
-            row.Add(new(last ? cell : Pad(cell, table.Columns[c] + ColumnGap), Hit: hit));
-        }
         if (desc is not null) row.Add(new(desc, Theme.Dim, Hit: hit));
         if (trail.Count > 0)
         {
-            if (cols.Count > 0 || mark is not null || desc is not null) row.Add(new(new string(' ', ColumnGap), Hit: hit));
+            if (cols.Count > 0 || follows) row.Add(new(new string(' ', ColumnGap), Hit: hit));
             foreach (var t in trail) row.Add(new(t.Text, t.Ink == Theme.Accent ? tint : t.Ink, Hit: hit));
         }
         return row;
@@ -429,7 +433,7 @@ internal static class PanelComposer
     //the label column and the column widths, measured over every option so a filter never moves a column
     private sealed record Table(int LabelStart, int LabelWidth, int[] Columns)
     {
-        internal static Table Of(IReadOnlyList<SelectOption> options, bool numbered, int inside, bool whole)
+        internal static Table Of(IReadOnlyList<SelectOption> options, bool numbered, int inside, bool whole, IReadOnlyList<string>? header = null)
         {
             var labelStart = Indent.Length + (numbered ? 3 : 0);
             var cap = Math.Max(4, inside / 2 - labelStart);
@@ -442,6 +446,9 @@ internal static class PanelComposer
             foreach (var o in options)
                 for (var c = 0; c < (o.Columns?.Count ?? 0); c++)
                     cols[c] = Math.Max(cols[c], UnicodeWidth.Of(TermText.Sanitize(o.Columns![c])));
+            //a heading wider than every cell under it sets the column, so a blank column still sits under its word
+            for (var c = 0; c < n && c < (header?.Count ?? 0); c++)
+                cols[c] = Math.Max(cols[c], UnicodeWidth.Of(TermText.Sanitize(header![c])));
 
             //the widest trail keeps its cells and its gap, so a word after the columns never passes the margin
             var trail = options.Count == 0 ? 0 : options.Max(o => o.Trail is { Count: > 0 } t ? t.Sum(r => UnicodeWidth.Of(r.Text)) + ColumnGap : 0);

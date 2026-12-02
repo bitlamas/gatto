@@ -324,6 +324,14 @@ public sealed partial class Repl
                         rejected = skillSeed ?? carry;
                         continue;
                     }
+                    //the extensions panel opens here too, read-only while a turn runs, and a worded form waits in the queue
+                    if (text.Trim() == "/extensions")
+                    {
+                        OpenExtensionsOrSay(s);
+                        lock (s.Gate) { if (!stopped) RedrawLocked(idleView); }
+                        rejected = carry;
+                        continue;
+                    }
                     //help opens here too, and Enter on a command hands its text back to the composer to finish, never to run
                     if (text.Trim() == "/help")
                     {

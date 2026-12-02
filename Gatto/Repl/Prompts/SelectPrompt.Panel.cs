@@ -10,8 +10,8 @@ public sealed partial class SelectPrompt
     internal readonly record struct PanelResult(SelectOutcome Outcome, string? Setting, bool Moved,
         string? Detail = null, int DetailOffset = PanelState.End);
 
-    //blocks like Show. the mouse route rides with the factory, so a prompt published over it inherits none
-    internal PanelResult ShowPanel(SelectSpec spec, bool wait = true, string? detail = null, int detailOffset = PanelState.End)
+    //blocks like Show. the mouse route rides with the factory, so a prompt published over it inherits none. clear erases an inline panel on exit
+    internal PanelResult ShowPanel(SelectSpec spec, bool wait = true, string? detail = null, int detailOffset = PanelState.End, bool clear = false)
     {
         var panel = spec.Panel!;
         //the contract has no watch row, so a panel's poll is a repaint key alone
@@ -71,7 +71,7 @@ public sealed partial class SelectPrompt
         finally
         {
             painter?.ClearPanel(published);   //the factory and its route go together, and only this panel's own
-            if (painter is null) surface.Write(Ansi.ShowCursor);
+            if (painter is null) surface.Write((clear ? Ansi.Up(painted) + "\r" + Ansi.ClearBelow : "") + Ansi.ShowCursor);
         }
 
         PanelResult Result(SelectOutcome outcome) => new(outcome, state.SettingValue, state.SettingMoved, state.Detail, state.DetailOffset);

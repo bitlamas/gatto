@@ -8,7 +8,7 @@ using Gatto.Tests.Fakes;
 
 namespace Gatto.Tests.Repl;
 
-//the /help panel through the rich face: its three tabs, Enter compose, the toggle and what it leaves behind, the same panel while a turn runs
+//the /help and /extensions panels through the rich face: two tabs, Enter compose, the toggle and what it leaves behind, the same panel while a turn runs
 [Collection("e2e")]
 public sealed class HelpPanelReplTests : IDisposable
 {
@@ -33,7 +33,6 @@ public sealed class HelpPanelReplTests : IDisposable
     private static readonly ConsoleKeyInfo EnterKey = new('\r', ConsoleKey.Enter, false, false, false);
     private static readonly ConsoleKeyInfo Down = new('\0', ConsoleKey.DownArrow, false, false, false);
     private static readonly ConsoleKeyInfo Right = new('\0', ConsoleKey.RightArrow, false, false, false);
-    private static readonly ConsoleKeyInfo Left = new('\0', ConsoleKey.LeftArrow, false, false, false);
     private static readonly ConsoleKeyInfo Space = new(' ', ConsoleKey.Spacebar, false, false, false);
     private static readonly ConsoleKeyInfo Backspace = new('\b', ConsoleKey.Backspace, false, false, false);
 
@@ -45,6 +44,7 @@ public sealed class HelpPanelReplTests : IDisposable
         public readonly ToolRegistry Tools;
         public readonly CommandRegistry Commands;
         public readonly List<(string Name, bool On)> Sets = [];
+        public Gatto.Cli.TerminalFacts Facts = new(SessionVariable: false, StdinRedirected: false);
 
         public Home(string path)
         {
@@ -57,18 +57,22 @@ public sealed class HelpPanelReplTests : IDisposable
             Commands.Add(CommandRow.OfText("/card", "", "draw a card", (_, _) => Task.FromResult("a card"), "cards.csx", "cards"));
         }
 
+        //a source a test plants while the panel is open, as a file dropped into the folder would read
+        public volatile string? Planted;
+
         public IReadOnlyList<ExtensionView> Views() =>
         [
-            new("cards", Armed.IsOn("cards"), true, false, null, false, [], ["/card"], []),
+            new("cards", Armed.IsOn("cards"), true, false, null, false, [], ["/card"], [], RemovedHere: Armed.IsRemoved("cards")),
             new("late", Armed.IsOn("late"), false, true, null, false, [], [], []),
             new("lumo", Armed.IsOn("lumo"), true, false, null, true, [], [], ["lumo"]),
             new("web_search", Armed.IsOn("web_search"), true, false, null, false, ["web_search", "web_fetch"], [], []),
+            .. Planted is { } p ? [new ExtensionView(p, true, false, false, null, false, [], [], [])] : Array.Empty<ExtensionView>(),
         ];
 
         public string? Set(string name, bool on)
         {
             Sets.Add((name, on));
-            return Gatto.Cli.ExtensionToggle.Set(Armed, _path, name, on);
+            return Gatto.Cli.ExtensionToggle.Set(Armed, _path, name, on, Facts);
         }
     }
 
@@ -135,33 +139,32 @@ public sealed class HelpPanelReplTests : IDisposable
 
     private static async Task ToExtensions(RichReplHarness h)
     {
-        h.Keys.Line("/help");
-        await Shows(h, s => s.Contains("Enter compose"), "the panel never opened on the commands tab");
-        await Press(h, Right);
-        await Press(h, Right);
-        await Shows(h, s => s.Contains("web_search") && s.Contains("lumo"), "the extensions tab never showed its rows");
+        h.Keys.Line("/extensions");
+        await Shows(h, s => s.Contains("web_search") && s.Contains("lumo"), "the extensions panel never showed its rows");
     }
 
     [Fact]
-    public async Task HELP_AT_REST_SHOWS_THREE_TABS_AND_EACH_TAB_ITS_ROWS_AND_KEYS()
+    public async Task HELP_AT_REST_SHOWS_TWO_TABS_AND_EXTENSIONS_ITS_OWN_PANEL()
     {
         var home = new Home(_home);
         var h = Harness(home);
         var run = h.RunAsync(60_000);
 
         h.Keys.Line("/help");
-        await Shows(h, s => s.Contains("help    commands    shortcuts    extensions") && s.Contains("this screen") && s.Contains("↓ 6 more"),
+        await Shows(h, s => s.Contains("help    commands    shortcuts") && !s.Contains("shortcuts    extensions") && s.Contains("this screen") && s.Contains("↓ 7 more"),
             "the commands tab never listed the built-ins and the registered row under the tabbed title");
         await Shows(h, s => s.Contains("↑↓ move   Enter compose   ←→ tabs   Esc close"), "the commands tab's key row");
         await Press(h, Right);
         await Shows(h, s => s.Contains(Gatto.Terminal.WildKeys.KeyName) && s.Contains("wild mode on or off") && s.Contains("←→ tabs   Esc close")
             && !s.Contains("Enter compose"), "the shortcuts tab never showed its rows and its two keys");
-        await Press(h, Right);
-        await Shows(h, s => s.Contains("tools web_search, web_fetch") && s.Contains("command /card"), "the extensions tab never named what each source holds");
-        await Shows(h, s => s.Contains("Space on or off"), "the extensions tab's key row never named Space on a loaded source");
         await Press(h, Esc);
         await Release(h);
         await Shows(h, s => !s.Contains("Enter compose") && !s.Contains("wild mode on or off"), "the panel never closed");
+        await ToExtensions(h);
+        await Shows(h, s => s.Contains("tools web_search, web_fetch") && s.Contains("command /card"), "the extensions panel never named what each source holds");
+        await Shows(h, s => s.Contains("Space on or off"), "the extensions panel's key row never named Space on a loaded source");
+        await Press(h, Esc);
+        await Release(h);
         h.Keys.Line("/quit");
         await run;
     }
@@ -294,8 +297,9 @@ public sealed class HelpPanelReplTests : IDisposable
         await ToExtensions(h);
         await Press(h, Space);
         await Shows(h, s => s.Contains("off  command /card"), "cards never turned off");
-        await Press(h, Left);
-        await Press(h, Left);
+        await Press(h, Esc);
+        await Release(h);
+        h.Keys.Line("/help");
         await Shows(h, s => s.Contains("Enter compose") && !s.Contains("cards.csx") && !s.Contains("draw a card"), "the commands tab still listed /card");
         await Press(h, Esc);
         await Release(h);
@@ -317,7 +321,7 @@ public sealed class HelpPanelReplTests : IDisposable
         h.Keys.Line("go");
         Assert.True(await h.UntilAsync(() => h.Client.Requests.Count == 1, Waits.Bound), "the turn never started");
         await ToExtensions(h);
-        await Shows(h, s => s.Contains("↑↓ move   ←→ tabs   Esc close") && !s.Contains("Space on or off"), "the mid-turn row named Space");
+        await Shows(h, s => s.Contains("↑↓ move   Esc close") && !s.Contains("Space on or off"), "the mid-turn row named Space");
         await Press(h, Space);
         Assert.Empty(home.Sets);
 
@@ -328,6 +332,88 @@ public sealed class HelpPanelReplTests : IDisposable
         await Press(h, Esc);
         await Release(h);
         await Shows(h, s => s.Contains("the answer"), "the turn's text never landed behind the panel");
+        h.Keys.Line("/quit");
+        await run;
+    }
+
+    //a Space that reached the setter would take the name out of extensions_off on disk, so the removed row refuses it before
+    [Fact]
+    public async Task SPACE_ON_A_REMOVED_ROW_CHANGES_NEITHER_THE_FLAG_NOR_THE_FILE()
+    {
+        var home = new Home(_home);
+        home.Armed.Remove("cards");
+        var before = File.ReadAllBytes(Path.Combine(_home, "gatto.json"));
+        var h = Harness(home);
+        var run = h.RunAsync(60_000);
+
+        await ToExtensions(h);
+        await Shows(h, s => s.Contains("removed, off until gatto closes") && !s.Contains("Space on or off"), "the removed row named Space or never said it was removed");
+        await Press(h, Space);
+        await Task.Delay(200);
+        Assert.Empty(home.Sets);
+        Assert.False(home.Armed.IsOn("cards"));
+        Assert.Equal(before, File.ReadAllBytes(Path.Combine(_home, "gatto.json")));
+        await Press(h, Esc);
+        await Release(h);
+        h.Keys.Line("/quit");
+        await run;
+    }
+
+    //a session that inherited gatto's variable is a model's shell call away, so the toggle says the refusal under its row and moves nothing
+    [Fact]
+    public async Task UNDER_THE_REFUSAL_SPACE_SAYS_IT_UNDER_THE_ROW_AND_MOVES_NOTHING()
+    {
+        var home = new Home(_home) { Facts = new(SessionVariable: true, StdinRedirected: false) };
+        var before = File.ReadAllBytes(Path.Combine(_home, "gatto.json"));
+        var h = Harness(home);
+        var run = h.RunAsync(60_000);
+
+        await ToExtensions(h);
+        await Press(h, Space);
+        await Shows(h, s => s.Contains("turning a source on or off runs only at a terminal"), "the refusal never showed under the row");
+        Assert.True(home.Armed.IsOn("cards"));
+        Assert.Equal(before, File.ReadAllBytes(Path.Combine(_home, "gatto.json")));
+        await Press(h, Esc);
+        await Release(h);
+        h.Keys.Line("/quit");
+        await run;
+    }
+
+    //no row of the panel names Enter, and the panel returns no chosen row a caller could read as a command
+    [Fact]
+    public async Task ENTER_ON_A_ROW_LEAVES_THE_PANEL_OPEN()
+    {
+        var home = new Home(_home);
+        var h = Harness(home);
+        var run = h.RunAsync(60_000);
+
+        await ToExtensions(h);
+        await Press(h, EnterKey);
+        await Task.Delay(200);
+        await Shows(h, s => s.Contains("web_search") && s.Contains("Esc close"), "Enter closed the panel");
+        Assert.Empty(home.Sets);
+        await Press(h, Esc);
+        await Release(h);
+        Assert.Empty(h.Client.Requests);
+        h.Keys.Line("/quit");
+        await run;
+    }
+
+    //a source that joins the folder under the open panel re-enters it with its row, a one-row move or none included
+    [Fact]
+    public async Task A_SOURCE_PLANTED_WHILE_THE_PANEL_IS_OPEN_SHOWS_AS_A_ROW()
+    {
+        var home = new Home(_home);
+        var h = Harness(home);
+        var run = h.RunAsync(60_000);
+
+        await ToExtensions(h);
+        home.Planted = "zz_new";
+        await Shows(h, s => s.Contains("zz_new") && s.Contains("Esc close"), "the planted source never showed under the open panel");
+        await Press(h, Down);
+        await Shows(h, s => s.Contains("zz_new") && s.Contains("Esc close"), "the panel closed on the key after the source arrived");
+        await Press(h, Esc);
+        await Release(h);
         h.Keys.Line("/quit");
         await run;
     }

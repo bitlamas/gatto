@@ -1,0 +1,12 @@
+--- stdout ---
+
+(^· ·^)Ⳋ  gatto extensions · v0.5.1 · build f22c6ea
+
+cards  on
+late   off
+
+
+--- stderr ---
+
+--- exit ---
+0

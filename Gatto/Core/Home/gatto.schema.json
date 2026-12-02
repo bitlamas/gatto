@@ -279,7 +279,7 @@
       "type": "array",
       "items": { "type": "string" },
       "default": [],
-      "description": "extensions turned off, by source name. an off extension is not compiled or run at launch. /help turns one on or off."
+      "description": "extensions turned off, by source name. an off extension is not compiled or run at launch. /extensions turns one on or off."
     }
   }
 }

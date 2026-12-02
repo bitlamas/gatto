@@ -5,6 +5,7 @@ public sealed class ArmedSources
 {
     private readonly object _lock = new();
     private readonly HashSet<string> _off = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _removed = new(StringComparer.Ordinal);
 
     public ArmedSources(IEnumerable<string>? off = null)
     {
@@ -15,9 +16,10 @@ public sealed class ArmedSources
     public bool IsOn(string? origin)
     {
         if (origin is null) return true;
-        lock (_lock) return !_off.Contains(origin);
+        lock (_lock) return !_off.Contains(origin) && !_removed.Contains(origin);
     }
 
+    //on lifts the off flag alone, so a removed source stays out whatever a toggle asks
     public void Set(string name, bool on)
     {
         lock (_lock)
@@ -25,5 +27,16 @@ public sealed class ArmedSources
             if (on) _off.Remove(name);
             else _off.Add(name);
         }
+    }
+
+    //a source whose script was deleted in this process stays out until the process ends, and nothing writes the state
+    public void Remove(string name)
+    {
+        lock (_lock) _removed.Add(name);
+    }
+
+    public bool IsRemoved(string name)
+    {
+        lock (_lock) return _removed.Contains(name);
     }
 }

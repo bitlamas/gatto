@@ -72,6 +72,28 @@ public class CommandCorpusTests : IDisposable
         CopyGolden.Check("usage-serve-subcommand",
             CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "serve", "wobble")));
 
+    //gatto extensions without a terminal: the header, one plain row per source, and no ink on the rows a pipe reads
+    [Theory]
+    [InlineData(CorpusMode.Dark)]
+    [InlineData(CorpusMode.Plain)]
+    public void EXTENSIONS_ROWS(CorpusMode mode)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_d.Home, "extensions")).FullName;
+        File.WriteAllText(Path.Combine(dir, "cards.csx"), "var a = 1;\n");
+        File.WriteAllText(Path.Combine(dir, "late.csx"), "var b = 2;\n");
+        File.WriteAllText(Path.Combine(_d.Home, "gatto.json"),
+            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","glyphs":"unicode","extensions_off":["late"]}""");
+        CopyGolden.Check($"extensions-rows-{mode}", CorpusDriver.Frame(_d.Run(mode, "extensions")));
+    }
+
+    [Fact]
+    public void EXTENSIONS_ON_AN_EMPTY_HOME() =>
+        CopyGolden.Check("extensions-empty", CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions")));
+
+    [Fact]
+    public void EXTENSIONS_TAKES_NO_ARGUMENT() =>
+        CopyGolden.Check("usage-extensions-argument", CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions", "list")));
+
     //the header, at the composition point both forms share
 
     [Theory]
@@ -340,6 +362,7 @@ public class CommandCorpusTests : IDisposable
         "refusal-model-argument", "refusal-model-no-terminal",
         "refusal-setup", "refusal-uninstall",
         "usage-serve-subcommand",
+        "extensions-rows-Dark", "extensions-rows-Plain", "extensions-empty", "usage-extensions-argument",
         "header-oneliner-Dark", "header-oneliner-Light", "header-oneliner-Plain",
         "header-banner-Dark", "header-banner-Light", "header-banner-Plain",
         "writer-rows-Dark", "writer-rows-Light", "writer-rows-Plain",

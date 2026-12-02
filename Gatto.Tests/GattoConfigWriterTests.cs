@@ -386,7 +386,7 @@ public class GattoConfigWriterTests : IDisposable
         Write("""{"endpoints":{},"default_endpoint":"local","extensions_off":["a"]}""");
         var armed = new Gatto.Core.Tools.ArmedSources(["a", "b"]);
 
-        Assert.Null(Gatto.Cli.ExtensionToggle.Set(armed, _home, "c", on: false));
+        Assert.Null(Gatto.Cli.ExtensionToggle.Set(armed, _home, "c", on: false, AtATerminal));
 
         Assert.Equal(["a", "c"], OffOnDisk());
         Assert.False(armed.IsOn("c"));
@@ -399,12 +399,14 @@ public class GattoConfigWriterTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_home, "gatto.json.tmp"));
         var armed = new Gatto.Core.Tools.ArmedSources();
 
-        var line = Gatto.Cli.ExtensionToggle.Set(armed, _home, "c", on: false);
+        var line = Gatto.Cli.ExtensionToggle.Set(armed, _home, "c", on: false, AtATerminal);
 
         Assert.StartsWith("could not write ", line);
         Assert.False(armed.IsOn("c"));
         Assert.Empty(OffOnDisk());
     }
+
+    private static readonly Gatto.Cli.TerminalFacts AtATerminal = new(SessionVariable: false, StdinRedirected: false);
 
     private string LockPath => Path.Combine(_home, "gatto.json.lock");
 

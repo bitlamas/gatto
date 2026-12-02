@@ -6,13 +6,18 @@ public sealed class ExtensionLedger
     private readonly List<string> _names = new();
     private readonly HashSet<string> _off = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _errors = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _hashes = new(StringComparer.Ordinal);
 
     public IReadOnlyList<string> Names => _names;
 
-    public void Seen(string name)
+    //the content hash vetting reads, kept for the first entry of a name so a file and a folder of one name keep the file's
+    public void Seen(string name, string? contentHash = null)
     {
         if (!_names.Contains(name, StringComparer.Ordinal)) _names.Add(name);
+        if (contentHash is not null) _hashes.TryAdd(name, contentHash);
     }
+
+    public string? HashOf(string name) => _hashes.GetValueOrDefault(name);
 
     public void Off(string name) => _off.Add(name);
 

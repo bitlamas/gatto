@@ -176,6 +176,11 @@ public sealed partial class Repl
                 foreach (var row in SkillsLines()) Console.WriteLine(row);
                 continue;
             }
+            if (trimmedLine == "/extensions")
+            {
+                foreach (var row in ExtensionsPanel.PlainLines(listExtensions?.Invoke() ?? [], _glyphs)) Console.WriteLine(row);
+                continue;
+            }
             if (SlashGate.TryMatchCommand(trimmedLine, "/permissions", out var permArg))
             {
                 //sanitizing drops newlines, so split the rows first, and the listing re-emits stored grant text from model-authored arguments

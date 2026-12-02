@@ -9,13 +9,15 @@ public sealed record ParsedArgs(
     bool Json = false,
     string? Endpoint = null,
     Gatto.Roles.Models.ThinkingLevel? Effort = null,
-    bool Sandbox = false);
+    bool Sandbox = false,
+    //every word after the command, for a command that checks its own words and their count, null for every other command
+    IReadOnlyList<string>? Rest = null);
 
 public static class ArgRouter
 {
     //a word gatto acts on must never read as a role name, and the child word comes from HardwareProbe.ChildWord so it has one home
     private static readonly string[] Reserved =
-        { "serve", "doctor", "status", "audition", "model", "setup", "uninstall", "update", "sessions", "inbox",
+        { "serve", "doctor", "status", "audition", "model", "setup", "uninstall", "update", "sessions", "inbox", "extensions",
           Gatto.Core.Hardware.HardwareProbe.ChildWord };
     private static readonly string[] ServeSubcommands = { "start", "stop", "status" };
     private static readonly string[] InboxSubcommands = { "hook", "open", "off" };
@@ -109,6 +111,8 @@ public static class ArgRouter
         if (argv.Any(a => a is "-h" or "--help")) return new ParsedArgs("help", role, null, null, false, false);
 
         var command = argv[0];
+        //extensions reads its words by position, a dash word and a count past three included, so nothing is dropped before it checks them
+        if (command == "extensions") return new ParsedArgs(command, role, null, null, false, false, Rest: argv[1..]);
         string? sub = argv.Length > 1 && !argv[1].StartsWith('-') ? argv[1] : null;
         string? target = argv.Length > 2 && !argv[2].StartsWith('-') ? argv[2] : null;
 

@@ -8,7 +8,8 @@ namespace Gatto.Cli;
 internal sealed record CommandContext(
     TextWriter Out, string Home, bool Interactive, Theme? Theme,
     ITermSurface? Screen = null, IKeySource? Keys = null,
-    Func<string>? ProbeMachine = null, VersionStamp? Stamp = null)
+    Func<string>? ProbeMachine = null, VersionStamp? Stamp = null,
+    TerminalFacts? Terminal = null)   //null reads the process once, a harness sets the two facts the refusal reads
 {
     //resolves the home, the interactivity and the chrome from the process, nothing new decided here
     public static CommandContext Production()

@@ -159,7 +159,7 @@ public sealed partial class Repl(
     string? firstMessage = null,
     //hands the shell tool the session's background tasks, called by the rich face alone, so every other face runs the flag in the foreground
     Action<Gatto.Core.Tools.BackgroundTasks?>? armTasks = null,
-    //every source in the home as the launch and the off flag left it, read at each view of the help panel. null shows the extensions tab empty
+    //every source in the home as the launch and the off flag left it, read at each view of the /extensions panel. null shows the panel empty
     Func<IReadOnlyList<Prompts.ExtensionView>>? listExtensions = null,
     //turns a source on or off for this session and writes the off list, returning the line of a failed write. null names no Space
     Func<string, bool, string?>? setExtension = null,

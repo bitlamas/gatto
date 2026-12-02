@@ -19,7 +19,7 @@ public static class SlashCommands
         return true;
     }
 
-    //a command that reads state and changes nothing the running turn uses answers mid-turn instead of waiting in the queue. /permissions and /tasks only in their list views
+    //a command that reads state and changes nothing the running turn uses answers mid-turn instead of waiting in the queue. /permissions, /tasks and /extensions only in their list views
     public static bool BypassesQueue(string input)
     {
         var trimmed = input.Trim();
@@ -29,6 +29,7 @@ public static class SlashCommands
                 {
                     "/permissions" => IsPermissionsList(trimmed),
                     "/tasks" => arg.Trim() == "",
+                    "/extensions" => arg.Trim() == "",
                     _ => cmd.BypassesQueue,
                 };
         return false;
@@ -67,6 +68,8 @@ public static class SlashCommands
         new("/permissions", "[all|revoke <n>]", "review + revoke standing permission grants"),
         new("/tools", "", "list the tools armed this session", BypassesQueue: true),
         new("/skills", "", "list the skills found and the folders that are not one", BypassesQueue: true),
+        //the bare list opens at once during a turn, read-only then, and a worded form waits in the queue
+        new("/extensions", "", "list the extensions in the home, turn one on or off"),
         new("/context", "", "show what fills the context window", BypassesQueue: true),
         //with a reader it may read the provider first, so it waits in the queue, and the reader-less sentence answers at once during a turn
         new("/usage", "", "what the provider reports as left, and the session's cost"),

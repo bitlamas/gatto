@@ -21,6 +21,8 @@ public class InfoPanelTests
     [InlineData("/permissions", true)]
     [InlineData("/permissions all", true)]
     [InlineData("/permissions revoke 1", false)]
+    [InlineData("/extensions", true)]
+    [InlineData("/extensions list", false)]
     [InlineData("/model", false)]
     [InlineData("/effort high", false)]
     [InlineData("/compact", false)]

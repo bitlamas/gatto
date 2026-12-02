@@ -499,6 +499,20 @@ public sealed class ExtensionHostTests : IClassFixture<RoslynWarmupFixture>, IDi
         Assert.False(ledger.IsOff("broken"));
     }
 
+    //the hash the rows compare is the one vetting reads, kept for a loaded source and for an off one alike
+    [Fact]
+    public void THE_LEDGER_KEEPS_EACH_SOURCE_S_CONTENT_HASH()
+    {
+        WriteFile("kept.csx", "var a = 1;");
+        WriteFile("cards.csx", "var b = 2;");
+        var ledger = new ExtensionLedger();
+
+        ExtensionHost.LoadAll(_dir, NewApi(), _ => { }, new HashSet<string> { "cards" }, ledger);
+
+        foreach (var src in ExtensionDiscovery.Discover(_dir))
+            Assert.Equal(ExtensionDiscovery.ContentHash(src), ledger.HashOf(src.Name));
+    }
+
     [Fact]
     public void A_CLASH_AT_SURVIVORS_AND_AT_COMMIT_LANDS_IN_THE_LEDGER()
     {

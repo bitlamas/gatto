@@ -98,7 +98,7 @@ public static class GattoApp
         gatto, a terminal assistant that runs AI models on your own computer
         usage: gatto [role|command] [options]
           roles:    {roles}
-          commands: setup | serve start [model] [--detach] | serve stop|status | doctor | status | audition | model new [gguf] [id] | sessions sweep <date> | update | uninstall | inbox open|off
+          commands: setup | serve start [model] [--detach] | serve stop|status | doctor | status | audition | model new [gguf] [id] | sessions sweep <date> | extensions | update | uninstall | inbox open|off
           options:  -m <model>  -p <prompt>  -e <endpoint>  --effort <level>  --continue[ <id>]  --yes  --sandbox  --version  -h
         """;
 
@@ -299,6 +299,7 @@ public static class GattoApp
         if (args.Command == "audition") return await AuditionCommand.RunAuditionAsync(args);
         if (args.Command == "uninstall") return UninstallCommand.RunUninstall(ctx);
         if (args.Command == "sessions") return await SessionsCommand.RunAsync(args, ctx);
+        if (args.Command == "extensions") return await ExtensionsCommand.RunAsync(args, ctx);
         if (args.Command == "update")
             return await UpdateCommand.RunAsync(ctx ?? CommandContext.Production(), CancellationToken.None);
         //the wizard falls through to the launch path instead of returning, so the setup screen's start option really starts gatto
@@ -339,7 +340,7 @@ public static class GattoApp
             launchAfterSetup = true;
         }
 
-        using var launch = new SessionLaunch(args, home, glyphs, launchedAt);
+        using var launch = new SessionLaunch(args, home, glyphs, launchedAt, terminal: ctx?.Terminal ?? TerminalFacts.Read());
         return await launch.RunAsync();
     }
 
@@ -359,8 +360,12 @@ public static class GattoApp
 
     //the launch of a session, one step per stage with what a later stage reads held in a field, so no stage reaches into another through a captured local
     private sealed class SessionLaunch(ParsedArgs args, string home, GlyphSet glyphs, long launchedAt,
-        bool bare = false) : IDisposable   //true runs the steps a prefix needs and writes nothing, to the home, the screen or the environment
+        bool bare = false,   //true runs the steps a prefix needs and writes nothing, to the home, the screen or the environment
+        TerminalFacts? terminal = null) : IDisposable
     {
+        //read once when the launch starts, so a toggle answers from the process gatto was started as
+        private readonly TerminalFacts _terminal = terminal ?? TerminalFacts.Read();
+
         //a bare run says nothing, its caller owns the screen and reads a failure as no prefix
         private TextWriter err => bare ? TextWriter.Null : Console.Error;
 
@@ -399,7 +404,7 @@ public static class GattoApp
         private CitationGate citationGate = null!;
         private IReadOnlyList<LoadedExtension> loadedExtensions = [];
         private IReadOnlyList<LoadedExtension> committedExtensions = [];
-        //every source discovery found, in its order, and what became of each, read by the help panel's extensions tab
+        //every source discovery found, in its order, and what became of each, read by the /extensions panel
         private readonly ExtensionLedger extLedger = new();
         private Dictionary<string, EndpointConfig> endpoints = null!;
         private LaunchState state = null!;
@@ -1409,19 +1414,16 @@ public static class GattoApp
                 .ToList();
             //the running seat's lines by the filter the prompt was composed with, read at each view so a /role moves them too
             Func<IReadOnlyList<(string Extension, string Line)>> listPolicy = () => state.PolicyFor(state.Role);
-            //every source discovery found, read at each view so a toggle shows at once, with the names its committed registrations hold
+            //the folder at each view joined with the launch's ledger, so a toggle and a file that came or went show at once
             var servingSource = state.Endpoint.Owner;
-            Func<IReadOnlyList<Gatto.Repl.Prompts.ExtensionView>> listExtensions = () => [.. extLedger.Names.Select(name =>
-            {
-                var committed = committedExtensions.FirstOrDefault(e => e.Name == name);
-                return new Gatto.Repl.Prompts.ExtensionView(name, state.Armed.IsOn(name), committed is not null, extLedger.IsOff(name),
-                    extLedger.ErrorOf(name), servingSource == name,
-                    [.. committedExt.Where(c => c.Extension.Name == name).Select(c => c.Name)],
-                    [.. commands.RowsAll.Where(r => r.Origin == name).Select(r => r.Name)],
-                    [.. committed?.Registrations.Endpoints.Select(e => e.Name) ?? []]);
-            })];
+            var extensionsFolder = Path.Combine(home, "extensions");
+            Func<IReadOnlyList<Gatto.Repl.Prompts.ExtensionView>> listExtensions = () => ExtensionRows.Build(
+                extensionsFolder, extLedger, state.Armed, committedExtensions,
+                name => [.. committedExt.Where(c => c.Extension.Name == name).Select(c => c.Name)],
+                name => [.. commands.RowsAll.Where(r => r.Origin == name).Select(r => r.Name)],
+                servingSource, ShippedExtensions.VettedContentHashes, ExtensionRows.OffOnDisk(home));
             //the flag moves first, so the session follows the key whatever the file does, and a failed write comes back as its line
-            Func<string, bool, string?> setExtension = (name, on) => ExtensionToggle.Set(state.Armed, home, name, on);
+            Func<string, bool, string?> setExtension = (name, on) => ExtensionToggle.Set(state.Armed, home, name, on, _terminal);
 
             //said the first time this home runs an interactive session on a cloud endpoint, and the marker file is what makes it once
             string? cloudNotice = null;

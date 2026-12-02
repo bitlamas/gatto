@@ -72,7 +72,7 @@ public static class ExtensionHost
 
         foreach (var src in sources)
         {
-            ledger?.Seen(src.Name);
+            if (ledger is not null) ledger.Seen(src.Name, HashOrNull(src));
             if (off?.Contains(src.Name) == true)
             {
                 ledger?.Off(src.Name);
@@ -349,6 +349,13 @@ public static class ExtensionHost
                     TryDelete(dll);   //a DLL another running gatto maps is left for a later launch
         }
         catch { }
+    }
+
+    //a file deleted or locked since discovery hashes to null, which the rows read as not changed, never as a failed launch
+    public static string? HashOrNull(ExtensionSource src)
+    {
+        try { return ExtensionDiscovery.ContentHash(src); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static void TryDelete(string path)
