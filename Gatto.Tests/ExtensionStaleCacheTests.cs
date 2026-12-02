@@ -107,4 +107,91 @@ public sealed class ExtensionStaleCacheTests : IClassFixture<RoslynWarmupFixture
         Assert.Equal(start + 1, ExtensionHost.CompileCount);
         Assert.False(File.Exists(stale));
     }
+
+    private const string Quiet = "var unused = 1;";
+
+    private string Plant(string fileName)
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(_dir, ".cache")).FullName;
+        var path = Path.Combine(cache, fileName);
+        File.WriteAllBytes(path, [0x4d, 0x5a]);
+        return path;
+    }
+
+    private List<string> Load(IReadOnlySet<string>? off = null, bool writeCache = true)
+    {
+        var diags = new List<string>();
+        ExtensionHost.LoadAll(_dir, ExtensionHostTests.NewApi(out _, out _), diags.Add, off: off, writeCache: writeCache);
+        return diags;
+    }
+
+    [Fact]
+    public void A_launch_deletes_the_dll_of_a_name_with_no_source_beside_other_sources()
+    {
+        File.WriteAllText(Path.Combine(_dir, "kept.csx"), Quiet);
+        var orphan = Plant("ghost-0123456789ab.dll");
+        Assert.Empty(Load());
+        Assert.False(File.Exists(orphan));
+    }
+
+    [Fact]
+    public void A_launch_with_no_source_left_deletes_every_dll()
+    {
+        var orphan = Plant("ghost-0123456789ab.dll");
+        Load();
+        Assert.False(File.Exists(orphan));
+    }
+
+    [Fact]
+    public void The_dll_of_a_dropped_name_with_a_dash_goes_while_the_shorter_name_is_a_source()
+    {
+        File.WriteAllText(Path.Combine(_dir, "a.csx"), Quiet);
+        var dropped = Plant("a-b-0123456789ab.dll");
+        Load();
+        Assert.False(File.Exists(dropped));
+    }
+
+    //a compile of a once swept every a-*.dll and took the DLL of a live a-b, which is off here so no load maps its file and hides the delete
+    [Fact]
+    public void A_compile_of_a_leaves_the_dll_of_a_live_a_b()
+    {
+        File.WriteAllText(Path.Combine(_dir, "a.csx"), Quiet);
+        File.WriteAllText(Path.Combine(_dir, "a-b.csx"), Quiet);
+        var ab = Plant("a-b-0123456789ab.dll");
+        var start = ExtensionHost.CompileCount;
+
+        Load(off: new HashSet<string> { "a-b" });
+
+        Assert.True(ExtensionHost.CompileCount > start, "a never compiled, so nothing was tested");
+        Assert.True(File.Exists(ab));
+    }
+
+    [Fact]
+    public void The_dll_of_a_source_that_exists_stays_while_it_is_off()
+    {
+        File.WriteAllText(Path.Combine(_dir, "kept.csx"), Quiet);
+        var dll = Plant("kept-0123456789ab.dll");
+        Load(off: new HashSet<string> { "kept" });
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
+    public void A_launch_that_writes_no_cache_deletes_nothing()
+    {
+        var orphan = Plant("ghost-0123456789ab.dll");
+        Load(writeCache: false);
+        Assert.True(File.Exists(orphan));
+    }
+
+    [Theory]
+    [InlineData("a-0123456789ab.dll", "a", true)]
+    [InlineData("A-0123456789ab.dll", "a", true)]
+    [InlineData("a-b-0123456789ab.dll", "a", false)]
+    [InlineData("a-b-0123456789ab.dll", "a-b", true)]
+    [InlineData("a-0123456789AB.dll", "a", false)]
+    [InlineData("a-0123456789a.dll", "a", false)]
+    [InlineData("a-0123456789ab.dll.1f.tmp", "a", false)]
+    [InlineData("ab0123456789ab.dll", "a", false)]
+    public void A_cache_file_name_is_of_a_source_only_in_the_shape_the_host_writes(string file, string name, bool of) =>
+        Assert.Equal(of, Gatto.Core.Repos.CacheName.IsOf(file, name));
 }

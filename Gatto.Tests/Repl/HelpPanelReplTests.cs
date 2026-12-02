@@ -19,7 +19,7 @@ public sealed class HelpPanelReplTests : IDisposable
     {
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         _cwd = Directory.CreateDirectory(Path.Combine(_home, "project")).FullName;
-        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{},"default_endpoint":"local"}""");
+        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{},"default_endpoint":"local","extensions_off":["late"]}""");
     }
 
     public void Dispose()
@@ -45,7 +45,6 @@ public sealed class HelpPanelReplTests : IDisposable
         public readonly ToolRegistry Tools;
         public readonly CommandRegistry Commands;
         public readonly List<(string Name, bool On)> Sets = [];
-        public string? FailWith;
 
         public Home(string path)
         {
@@ -69,10 +68,7 @@ public sealed class HelpPanelReplTests : IDisposable
         public string? Set(string name, bool on)
         {
             Sets.Add((name, on));
-            Armed.Set(name, on);
-            if (FailWith is { } line) return line;
-            GattoConfigWriter.SetExtensionsOff(_path, Armed.Off);
-            return null;
+            return Gatto.Cli.ExtensionToggle.Set(Armed, _path, name, on);
         }
     }
 
@@ -271,13 +267,14 @@ public sealed class HelpPanelReplTests : IDisposable
     [Fact]
     public async Task A_WRITE_THAT_FAILS_LEAVES_THE_ROW_TOGGLED_WITH_ITS_LINE_UNDER_IT_AND_THE_PANEL_UP()
     {
-        var home = new Home(_home) { FailWith = "could not write gatto.json: held by another program" };
+        var home = new Home(_home);
+        Directory.CreateDirectory(Path.Combine(_home, "gatto.json.tmp"));
         var h = Harness(home);
         var run = h.RunAsync(60_000);
 
         await ToExtensions(h);
         await Press(h, Space);
-        await Shows(h, s => s.Contains("off  command /card") && s.Contains("could not write gatto.json: held by another program") && s.Contains("Space on or off"),
+        await Shows(h, s => s.Contains("off  command /card") && s.Contains("could not write") && s.Contains("Space on or off"),
             "the row never turned off with the write's line under it");
         Assert.False(home.Armed.IsOn("cards"));
         await Press(h, Esc);

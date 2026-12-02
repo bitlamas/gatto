@@ -26,9 +26,4 @@ public sealed class ArmedSources
             else _off.Add(name);
         }
     }
-
-    public IReadOnlyList<string> Off
-    {
-        get { lock (_lock) return [.. _off.Order(StringComparer.Ordinal)]; }
-    }
 }

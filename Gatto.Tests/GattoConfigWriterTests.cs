@@ -342,24 +342,132 @@ public class GattoConfigWriterTests : IDisposable
 
         using (new FileStream(p, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            var ex = Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetExtensionsOff(_home, ["cards"]));
+            var ex = Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetExtensionOff(_home, "cards", off: true));
             Assert.StartsWith("could not write ", ex.Message);
         }
     }
 
+    private string[] OffOnDisk()
+    {
+        var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement;
+        return root.TryGetProperty("extensions_off", out var off) ? [.. off.EnumerateArray().Select(e => e.GetString()!)] : [];
+    }
+
     [Fact]
-    public void SetExtensionsOff_writes_the_list_and_removes_the_key_when_it_empties()
+    public void SetExtensionOff_writes_the_list_sorted_and_removes_the_key_when_it_empties()
     {
         Write("""{"endpoints":{},"default_endpoint":"local","search":{"providers":["ddg"]}}""");
 
-        GattoConfigWriter.SetExtensionsOff(_home, ["cards", "web_search"]);
-        var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement;
-        Assert.Equal(["cards", "web_search"], root.GetProperty("extensions_off").EnumerateArray().Select(e => e.GetString()));
-        Assert.True(root.GetProperty("search").TryGetProperty("providers", out _));
+        GattoConfigWriter.SetExtensionOff(_home, "web_search", off: true);
+        GattoConfigWriter.SetExtensionOff(_home, "cards", off: true);
+        Assert.Equal(["cards", "web_search"], OffOnDisk());
+        Assert.True(JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement
+            .GetProperty("search").TryGetProperty("providers", out _));
 
-        GattoConfigWriter.SetExtensionsOff(_home, []);
-        root = JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement;
+        GattoConfigWriter.SetExtensionOff(_home, "cards", off: false);
+        GattoConfigWriter.SetExtensionOff(_home, "web_search", off: false);
+        var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement;
         Assert.False(root.TryGetProperty("extensions_off", out _));
         Assert.Equal("local", root.GetProperty("default_endpoint").GetString());
+    }
+
+    [Fact]
+    public void SetExtensionOff_moves_its_one_name_and_keeps_the_others_the_file_holds()
+    {
+        Write("""{"endpoints":{},"default_endpoint":"local","extensions_off":["a"]}""");
+        GattoConfigWriter.SetExtensionOff(_home, "c", off: true);
+        Assert.Equal(["a", "c"], OffOnDisk());
+    }
+
+    //the session was launched with a and b off and another process turned b on since, so a toggle of c must not write b back
+    [Fact]
+    public void A_toggle_writes_its_one_name_and_never_the_session_s_launch_set()
+    {
+        Write("""{"endpoints":{},"default_endpoint":"local","extensions_off":["a"]}""");
+        var armed = new Gatto.Core.Tools.ArmedSources(["a", "b"]);
+
+        Assert.Null(Gatto.Cli.ExtensionToggle.Set(armed, _home, "c", on: false));
+
+        Assert.Equal(["a", "c"], OffOnDisk());
+        Assert.False(armed.IsOn("c"));
+    }
+
+    [Fact]
+    public void A_toggle_whose_write_fails_returns_its_line_and_the_flag_still_moves()
+    {
+        Write("""{"endpoints":{},"default_endpoint":"local"}""");
+        Directory.CreateDirectory(Path.Combine(_home, "gatto.json.tmp"));
+        var armed = new Gatto.Core.Tools.ArmedSources();
+
+        var line = Gatto.Cli.ExtensionToggle.Set(armed, _home, "c", on: false);
+
+        Assert.StartsWith("could not write ", line);
+        Assert.False(armed.IsOn("c"));
+        Assert.Empty(OffOnDisk());
+    }
+
+    private string LockPath => Path.Combine(_home, "gatto.json.lock");
+
+    //two writers of two keys at once: each keeps its last value, since the lock orders the read, edit and move of each
+    [Fact]
+    public async Task Two_writers_at_once_lose_no_edit()
+    {
+        var p = Write("""{"endpoints":{},"default_endpoint":"local"}""");
+
+        for (var i = 0; i < 50; i++)
+        {
+            var n = i;
+            await Task.WhenAll(
+                Task.Run(() => GattoConfigWriter.SetEndpointDefaultModel(_home, "a", $"m{n}")),
+                Task.Run(() => GattoConfigWriter.SetEndpointDefaultModel(_home, "b", $"m{n}")));
+            var root = JsonDocument.Parse(File.ReadAllText(p)).RootElement.GetProperty("defaults");
+            Assert.Equal($"m{n}", root.GetProperty("a").GetProperty("model").GetString());
+            Assert.Equal($"m{n}", root.GetProperty("b").GetProperty("model").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task A_lock_held_briefly_delays_the_write_and_one_held_past_the_bound_fails_it()
+    {
+        const string original = """{"endpoints":{},"default_endpoint":"local"}""";
+        var p = Write(original);
+
+        var held = new FileStream(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var release = Task.Run(async () => { await Task.Delay(300); held.Dispose(); });
+        GattoConfigWriter.SetConsentKey(_home, "consent_x", true);
+        await release;
+        Assert.True(JsonDocument.Parse(File.ReadAllText(p)).RootElement.GetProperty("consent_x").GetBoolean());
+
+        var before = File.ReadAllBytes(p);
+        using (new FileStream(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            var ex = Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetConsentKey(_home, "consent_x", false));
+            Assert.StartsWith("could not write ", ex.Message);
+        }
+        Assert.Equal(before, File.ReadAllBytes(p));
+    }
+
+    [Fact]
+    public void No_lock_and_no_temp_file_is_left_after_a_write_or_after_an_edit_that_threw()
+    {
+        Write("""{"endpoints":{},"default_endpoint":"local"}""");
+        GattoConfigWriter.SetConsentKey(_home, "consent_x", true);
+        Assert.False(File.Exists(LockPath));
+        Assert.Empty(Directory.GetFiles(_home, "*.tmp"));
+
+        Write("""{"endpoints":{},"default_endpoint":"local","default_model":"x","defaults":{"local":{"model":"y"}}}""");
+        Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetConsentKey(_home, "consent_x", false));
+        Assert.False(File.Exists(LockPath));
+        Assert.Empty(Directory.GetFiles(_home, "*.tmp"));
+    }
+
+    [Fact]
+    public void A_reader_does_not_take_the_lock()
+    {
+        Write("""{"endpoints":{"local":{"base_url":"http://x"}},"default_endpoint":"local"}""");
+        using (new FileStream(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal("local", GattoConfig.Load(_home).DefaultEndpoint);
+        }
     }
 }

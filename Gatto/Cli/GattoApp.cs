@@ -1421,12 +1421,7 @@ public static class GattoApp
                     [.. committed?.Registrations.Endpoints.Select(e => e.Name) ?? []]);
             })];
             //the flag moves first, so the session follows the key whatever the file does, and a failed write comes back as its line
-            Func<string, bool, string?> setExtension = (name, on) =>
-            {
-                state.Armed.Set(name, on);
-                try { GattoConfigWriter.SetExtensionsOff(home, state.Armed.Off); return null; }
-                catch (Exception ex) when (ex is not OperationCanceledException) { return TermText.Sanitize(ex.Message); }
-            };
+            Func<string, bool, string?> setExtension = (name, on) => ExtensionToggle.Set(state.Armed, home, name, on);
 
             //said the first time this home runs an interactive session on a cloud endpoint, and the marker file is what makes it once
             string? cloudNotice = null;

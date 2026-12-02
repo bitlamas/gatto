@@ -114,10 +114,16 @@ public static class GattoConfigWriter
         Mutate(homePath, root => root[key] = value, $"cannot record consent for '{key}'");
     }
 
-    //the off list as the session holds it, the key removed when nothing is off so a home that never turned one off keeps no key
-    public static void SetExtensionsOff(string homePath, IReadOnlyList<string> names) =>
+    //one name in or out of the list the file holds, so a session launched before another process's write never writes its names back
+    public static void SetExtensionOff(string homePath, string name, bool off) =>
         Mutate(homePath, root =>
         {
+            var names = new SortedSet<string>(StringComparer.Ordinal);
+            if (root["extensions_off"] is JsonArray held)
+                foreach (var n in held)
+                    if (n is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0) names.Add(s);
+            if (off) names.Add(name);
+            else names.Remove(name);
             if (names.Count == 0) root.Remove("extensions_off");
             else root["extensions_off"] = new JsonArray([.. names.Select(n => (JsonNode?)JsonValue.Create(n))]);
         }, "cannot record the extensions turned off");
@@ -128,6 +134,9 @@ public static class GattoConfigWriter
         var path = Path.Combine(homePath, "gatto.json");
         if (!File.Exists(path))
             throw new GattoConfigException($"no gatto.json at {path} — {cannotDoWhat}");
+
+        //held from the read to past the move, so two writers neither collide on the temp file nor lose an edit
+        using var held = LockFor(homePath, path);
 
         JsonObject root;
         try
@@ -171,6 +180,18 @@ public static class GattoConfigWriter
         {
             //delete the temp file on the throw path too, since a stray copy of the secrets in gatto.json is not tidiness
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { } //best effort, so a failed delete can't replace the write error
+        }
+    }
+
+    private static IDisposable LockFor(string homePath, string path)
+    {
+        try
+        {
+            return HomeLock.Acquire(Path.Combine(homePath, "gatto.json.lock"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new GattoConfigException($"could not write {path}: {ex.Message}");
         }
     }
 

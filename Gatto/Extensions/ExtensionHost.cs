@@ -2,6 +2,7 @@ using System.Net;
 using System.Reflection;
 using Gatto.Core.Home;
 using Gatto.Core.Loop;
+using Gatto.Core.Repos;
 using Gatto.Core.Tools;
 using Gatto.Core.Web;
 using Microsoft.CodeAnalysis;
@@ -64,10 +65,10 @@ public static class ExtensionHost
     {
         var loaded = new List<LoadedExtension>();
         var sources = ExtensionDiscovery.Discover(extensionsDir, diagnostic);
-        if (sources.Count == 0) return loaded;
-
         var extRoot = Path.GetFullPath(extensionsDir);
         var cacheDir = Path.Combine(extRoot, CacheDirName);
+        if (writeCache) DeleteOrphans(cacheDir, sources);
+        if (sources.Count == 0) return loaded;
 
         foreach (var src in sources)
         {
@@ -329,9 +330,23 @@ public static class ExtensionHost
     {
         try
         {
-            foreach (var dll in Directory.EnumerateFiles(cacheDir, $"{name}-*.dll"))
-                if (!string.Equals(Path.GetFileName(dll), keep, StringComparison.OrdinalIgnoreCase))
+            foreach (var dll in Directory.EnumerateFiles(cacheDir, "*.dll"))
+                if (CacheName.IsOf(Path.GetFileName(dll), name)
+                    && !string.Equals(Path.GetFileName(dll), keep, StringComparison.OrdinalIgnoreCase))
                     TryDelete(dll);   //a locked or in-use stale dll is left alone
+        }
+        catch { }
+    }
+
+    //a DLL no discovered source claims has lost its source, so no later compile would ever replace it
+    private static void DeleteOrphans(string cacheDir, IReadOnlyList<ExtensionSource> sources)
+    {
+        try
+        {
+            if (!Directory.Exists(cacheDir)) return;
+            foreach (var dll in Directory.EnumerateFiles(cacheDir, "*.dll"))
+                if (!sources.Any(s => CacheName.IsOf(Path.GetFileName(dll), s.Name)))
+                    TryDelete(dll);   //a DLL another running gatto maps is left for a later launch
         }
         catch { }
     }

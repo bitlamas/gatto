@@ -14,14 +14,15 @@ public class ArmedSourcesTests
     }
 
     [Fact]
-    public void OFF_THEN_ON_AND_THE_OFF_LIST_IS_SORTED()
+    public void OFF_THEN_ON_MOVES_ONE_SOURCE_ALONE()
     {
         var armed = new ArmedSources();
         armed.Set("web_search", on: false);
         armed.Set("cards", on: false);
-        Assert.Equal(["cards", "web_search"], armed.Off);
+        Assert.False(armed.IsOn("cards"));
+        Assert.False(armed.IsOn("web_search"));
         armed.Set("web_search", on: true);
         Assert.True(armed.IsOn("web_search"));
-        Assert.Equal(["cards"], armed.Off);
+        Assert.False(armed.IsOn("cards"));
     }
 }
