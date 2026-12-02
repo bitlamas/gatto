@@ -122,6 +122,9 @@ public sealed class TraceLaunchTests : IDisposable
             var resume = resumed.Single(s => s.GetProperty("s").GetString() == "resume");
             Assert.True(resume.GetProperty("records").GetInt32() >= 4);
             Assert.True(resume.GetProperty("est_tokens").GetInt32() > 0);
+            //each step's time is named, and the steps fit inside the span
+            var steps = new[] { "load_us", "decide_us", "ledger_us", "chain_us" }.Sum(k => resume.GetProperty(k).GetInt64());
+            Assert.InRange(steps, 0, resume.GetProperty("d").GetInt64());
             var request = resumed.Single(s => s.GetProperty("s").GetString() == "request");
             Assert.Equal(1, request.GetProperty("after_resume").GetInt32());
         }

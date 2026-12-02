@@ -894,6 +894,41 @@ public class CompactorTests
         finally { Directory.Delete(home, true); Directory.Delete(cwd, true); }
     }
 
+    //a refused summary request reads on the /compact line in the server's own words, the way auto-compaction tells it
+    [Fact]
+    public async Task CompactAsync_failure_line_names_the_servers_reason()
+    {
+        var client = new FakeChatClient();
+        client.EnqueueThrow(new GattoConnectionException("endpoint x: Our servers are currently overloaded."));
+        var convo = new Conversation("sys");
+        convo.AddUser("q");
+        convo.AddAssistant("a");
+        var obs = new RecordingObserver();
+
+        Assert.Null(await Gatto.Repl.Repl.CompactAsync(new Compactor(client, "m"), convo, null, () => Composed.Text("FRESH"), obs, default));
+
+        var line = Assert.Single(obs.Warnings, w => w.Contains("compact failed"));
+        Assert.Equal("compact failed: the server dropped the request: endpoint x: Our servers are currently overloaded. — session unchanged", line);
+    }
+
+    [Fact]
+    public async Task CompactAsync_stopped_says_stopped()
+    {
+        using var cts = new CancellationTokenSource();
+        var client = new FakeChatClient();
+        client.EnqueueThrow(new OperationCanceledException());
+        var convo = new Conversation("sys");
+        convo.AddUser("q");
+        convo.AddAssistant("a");
+        var obs = new RecordingObserver();
+        cts.Cancel();
+
+        Assert.Null(await Gatto.Repl.Repl.CompactAsync(new Compactor(client, "m"), convo, null, () => Composed.Text("FRESH"), obs, cts.Token));
+
+        Assert.Contains("compact stopped — session unchanged", obs.Warnings);
+        Assert.DoesNotContain(obs.Warnings, w => w.Contains("compact failed"));
+    }
+
     //a manual /compact rejection keeps every rejected reply beside the session, and the failure line repeats no path an earlier warning of that compaction named
     [Fact]
     public async Task CompactAsync_rejection_keeps_the_replies_without_repeating_the_path()

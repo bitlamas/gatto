@@ -396,8 +396,10 @@ public sealed partial class Repl
             convo, observer, ct, windowTokens: contextBudget, doNotRepeat: doNotRepeat, usage: usage, memorySection: memorySection);
         if (rawSummary is null)
         {
-            //a rejected reply is kept beside the session file by the compactor itself, and this line names where when no earlier line of this compaction did
-            observer.OnWarning("compact failed — session unchanged" + compactor.KeepLocationOnce());
+            //the compactor's reason, which carries the kept replies' path when no earlier line of this compaction named it
+            var why = ct.IsCancellationRequested ? null : compactor.LastFailure;
+            var head = ct.IsCancellationRequested ? "compact stopped" : why is null ? "compact failed" : $"compact failed: {why}";
+            observer.OnWarning(head + " — session unchanged" + (why is null ? compactor.KeepLocationOnce() : ""));
             return null;                              //null tells the caller to abort, the old session stays live
         }
         //project memory banks here because the user chose this boundary, and the stripped text is what the rest of the method sees
@@ -673,11 +675,11 @@ public sealed partial class Repl
         if (_lastCompactImagesDropped > 0)
             line += $" {_glyphs.Dot} {_lastCompactImagesDropped} image{(_lastCompactImagesDropped == 1 ? "" : "s")} dropped";
         var (appended, dropped) = _lastCompactBanked;
-        if (appended > 0) line += $" {_glyphs.Dot} {appended} memory candidates banked";
+        if (appended > 0) line += $" {_glyphs.Dot} {Plural.Of(appended, "memory candidate")} banked";
         if (dropped > 0)
             line += appended > 0
                 ? $", {dropped} dropped over cap"
-                : $" {_glyphs.Dot} {dropped} memory candidates dropped over cap";
+                : $" {_glyphs.Dot} {Plural.Of(dropped, "memory candidate")} dropped over cap";
         //a partial suppression is never silent, the line says how many facts were not fed
         if (_lastSuppressionUnfed > 0)
             line += $" {_glyphs.Dot} {Plural.Of(_lastSuppressionUnfed, "fact")} over budget not fed to the summarizer";

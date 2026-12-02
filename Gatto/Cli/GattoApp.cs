@@ -1257,8 +1257,10 @@ public static class GattoApp
             convo.SetGattoRole(state.Role.Name);   //the launch role name, so messages from before a /role replay with their own tint
             resumedFrom = null;
             var resumeSpan = continuePath is null ? default : trace.Open(Gatto.Core.Trace.Resume);
+            var resumeStart = Stopwatch.GetTimestamp();
             if (continuePath is { } contPath && sessions.LoadPath(contPath) is { } prior)
             {
+                var loaded = Stopwatch.GetTimestamp();
                 //a resume is the same session, so its next file and its shell children carry the resumed one's identity
                 if (SessionStore.IdentityOf(contPath) is { } resumed) sessions.Adopt(resumed, contPath);
                 //reload the prior transcript without its stored system message, the decision below picks the one that leads
@@ -1291,8 +1293,10 @@ public static class GattoApp
                     convo.ReplaceSystem(idx >= 0 ? composed.Text + "\n\n" + priorSystem![idx..] : composed.Text, fresh);
                 }
 
+                var decided = Stopwatch.GetTimestamp();
                 //restore from the sidecar beside the resumed file, they stay in memory and a new save writes its own
                 ledger.RestoreFrom(SessionFiles.Sidecar(contPath, SessionFiles.Ledger));
+                var restored = Stopwatch.GetTimestamp();
                 //what the session was shown, from every file of its chain, so a reply after the resume is read as one before it
                 var chain = SessionStore.IdentityOf(contPath) is { } chainOf ? sessions.ChainOf(chainOf.Id) : [];
                 citationGate.Reset();
@@ -1301,7 +1305,13 @@ public static class GattoApp
                     var folder = SessionStore.CwdOf(f) ?? cwd;
                     return ((IReadOnlyList<ChatMessage>)sessions.LoadPath(f), (Func<string, string>)(p => Gatto.Core.Tools.ToolArgs.Resolve(folder, p)));
                 }));
+                var chained = Stopwatch.GetTimestamp();
                 resumedFrom = sessions.Identity.Name is { } resumedName ? $"{resumedName} ({SessionStamp(contPath)})" : SessionStamp(contPath);   //a named session is resumed by its name
+                //each step's share, so a slow resume names the step that took the time
+                resumeSpan.Set("load_us", (loaded - resumeStart) * 1_000_000 / Stopwatch.Frequency);
+                resumeSpan.Set("decide_us", (decided - loaded) * 1_000_000 / Stopwatch.Frequency);
+                resumeSpan.Set("ledger_us", (restored - decided) * 1_000_000 / Stopwatch.Frequency);
+                resumeSpan.Set("chain_us", (chained - restored) * 1_000_000 / Stopwatch.Frequency);
                 //the count is gatto's estimate, the server's own arrives on the first request after this mark
                 resumeSpan.Set("records", prior.Count);
                 if (trace.Enabled) resumeSpan.Set("est_tokens", ContextBudget.Estimate(convo.Messages));

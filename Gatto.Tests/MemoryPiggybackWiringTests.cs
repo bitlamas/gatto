@@ -200,6 +200,18 @@ public sealed class MemoryPiggybackWiringTests : IDisposable
         Assert.Contains("2 dropped over cap", line);
     }
 
+    [Fact]
+    public async Task One_banked_candidate_is_counted_in_the_singular()
+    {
+        var fx = NewFixture(SummaryWith("- fact 1"));
+
+        Assert.True(await fx.Repl.HandleCompactAsync(new RecordingObserver(), CancellationToken.None));
+
+        var line = fx.Repl.CompactedLine();
+        Assert.Contains("1 memory candidate banked", line);
+        Assert.DoesNotContain("candidates", line);
+    }
+
     //the line must report a transition as well as an after-figure, since a correct destination alone reads as broken when the drop is large
     [Fact]
     public async Task CompactedLine_reports_before_and_after_not_just_after()
