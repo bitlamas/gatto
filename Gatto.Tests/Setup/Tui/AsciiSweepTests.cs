@@ -27,8 +27,9 @@ public class AsciiSweepTests
             {
                 var uu = (IReadOnlyList<string>)p.GetValue(u)!;
                 var aa = (IReadOnlyList<string>)p.GetValue(a)!;
-                Assert.Equal(uu.Count, aa.Count);
-                for (var i = 0; i < uu.Count; i++) pairs.Add((uu[i].Trim(), aa[i].Trim()));
+                //the unicode cat is the taller one, and its extra rows have no twin
+                Assert.True(aa.Count <= uu.Count);
+                for (var i = 0; i < uu.Count; i++) pairs.Add((uu[i].Trim(), i < aa.Count ? aa[i].Trim() : ""));
             }
             else if (p.PropertyType == typeof(BoxSet))
             {

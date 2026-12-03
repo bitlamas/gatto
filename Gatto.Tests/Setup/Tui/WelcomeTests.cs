@@ -46,6 +46,22 @@ public class WelcomeTests
         var welcome = Assert.IsType<SetupScreen.Choice>(Flow().Start());
         Golden.AssertEquals("s2", "welcome-80", 80, WalkRender.Choice(welcome, 80).Rows);
     }
+    //the question and the machine line sit beside the cat where they fit and under it where they don't, once either way
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(52, true)]
+    [InlineData(40, false)]
+    public void THE_QUESTION_SITS_BESIDE_THE_CAT_WHERE_IT_FITS(int width, bool beside)
+    {
+        var welcome = Assert.IsType<SetupScreen.Choice>(Flow().Start());
+        var rows = WalkRender.Choice(welcome, width).Rows;
+
+        var question = Assert.Single(rows, r => r.Contains("Ready to set gatto up?", StringComparison.Ordinal));
+        Assert.Equal(beside, question.Any(ch => ch is >= '⠁' and <= '⣿'));
+        Assert.Single(rows, r => r.Contains("This machine:", StringComparison.Ordinal));
+        Assert.All(rows, r => Assert.True(Gatto.Terminal.UnicodeWidth.Of(r) <= width, r));
+    }
+
     //the second sentence of the welcome folds to one clause, the first one is left alone
     [Fact]
     public void THE_WELCOME_SENTENCE_IS_ONE_CLAUSE()

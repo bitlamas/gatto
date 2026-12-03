@@ -50,14 +50,14 @@ public class InkTests
         Assert.True(Wears(screen, "Esc", Theme.Bright), "the footer's Esc is not bright");
 
         //the title is bright, the closing asides dim
-        Assert.True(Wears(screen, "  Ready to set gatto up?", Theme.Bright), "the question is not bright");
+        Assert.True(Wears(screen, "Ready to set gatto up?", Theme.Bright), "the question is not bright");
         //match the whole run, a painted span is bracketed by its reset so a partial match never fires. the accented mark splits this row into three runs
         Assert.True(
             Wears(screen, "  Inside, Tab moves between the parts of a screen, ", Theme.Dim),
             "the closing aside is not dim");
 
         //the cat is painted accent, like the REPL's banner
-        Assert.True(Wears(screen, "    /l、", Theme.Accent), "the cat is not accented");
+        Assert.True(Wears(screen, "  " + GlyphSet.Unicode.Cat[0], Theme.Accent), "the cat is not accented");
 
         //the ❯ is accent inside a dim row, the highlight a single ink per row could not express
         Assert.True(Wears(screen, "❯", Theme.Accent), "the highlighted glyph is not accented");

@@ -134,7 +134,7 @@ internal sealed record SetupRow(string Text, RowTone Tone = RowTone.Body,
     IReadOnlyList<string>? Highlight = null, int Indent = 0, int Hang = 0, RowGlyph? Glyph = null,
     IReadOnlyList<string>? Lift = null, IReadOnlyList<string>? Keys = null, string? Tail = null,
     IReadOnlyList<string>? Items = null,
-    bool Wide = false, bool Optional = false)
+    bool Wide = false, bool Optional = false, bool Beside = false)
 {
     public static implicit operator SetupRow(string text) => new(text);
 

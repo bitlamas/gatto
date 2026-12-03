@@ -836,7 +836,7 @@ public sealed partial class Repl
                     s.Ctx?.RecordUsedTokens(null);         //the same for the context figure
                     s.Refresh();                           //a fresh conversation, so the ctx estimate resets too
                 },
-                s.Painter.Model, s.Renderer, BannerItem(s.Theme, DisplayRole(), roleAvatar, modelName, versionLine, s.Glyphs),
+                s.Painter.Model, s.Renderer, BannerItem(s.Theme, DisplayRole(), roleAvatar, modelName, versionLine, s.Glyphs, roleName),
                 null, carry);
             //said after the rotation, which would erase it, and never saved, since the tasks were this process's
             if (_endedAtNew > 0) s.Renderer.CommitSystem($"ended {Gatto.Core.Plural.Of(_endedAtNew, "background task")}", transient: true);

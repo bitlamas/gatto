@@ -843,7 +843,7 @@ public sealed class StreamRenderer : ITurnObserver
         {
             //text lives at column 2, so lay out at width − 2 and prefix the hang. otherwise the grid starts at column 0, two cells out of line with the prose rows
             var rows = TableLayout.Rows(spec, _theme,
-                Math.Max(1, _surface.Width - GutterWrap.Hang.Length), _glyphs);
+                Math.Max(1, _surface.Width - GutterWrap.Hang.Length), _glyphs, _theme.RoleTint(_role));
             CommitRows(rows.Select(r => GutterWrap.Hang + r.Text).ToList());
             _blockOpen = true;
         }

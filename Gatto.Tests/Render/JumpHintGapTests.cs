@@ -28,6 +28,24 @@ public class JumpHintGapTests
         return (s, comp);
     }
 
+    //the hint takes the running role's colour, a theme told another role paints it in the accent
+    [Theory]
+    [InlineData("coder", true)]
+    [InlineData("default", false)]
+    public void The_hint_takes_the_running_roles_colour(string running, bool tinted)
+    {
+        var told = new Theme(new TermCaps(true, true));
+        told.SetRoleTint("coder", Theme.ParseTint("#4BBECD"), null);
+        var s = new RecordingSurface { Width = 40, Height = 14 };
+        var model = new TranscriptModel(running);
+        for (var i = 0; i < Lines; i++) model.Append(new AssistantBlockItem(new[] { $"line {i}" }, "other"));
+        var comp = new ViewportCompositor(s, new LineIndex(model, told, glyphs: GlyphSet.Unicode), new object(), glyphs: GlyphSet.Unicode)
+            { ComposeChrome = (_, _) => ChromeBlock.FromText(new[] { "> " }, caretRow: 0, caretCol: 2), RoleForTint = running };
+        comp.Paint(bottomOffset: 5, following: false);
+        var ink = Ansi.Fg(tinted ? Theme.ParseTint("#4BBECD") : Theme.Accent, true);
+        Assert.Contains(ink + GlyphSet.Unicode.Down, s.Text, StringComparison.Ordinal);
+    }
+
     private static int HintRow(ViewportCompositor comp, int h) =>
         Enumerable.Range(0, h).FirstOrDefault(y => comp.HitTest(y) is JumpHintTarget, -1);
 

@@ -22,6 +22,9 @@ public sealed class ViewportCompositor(ITermSurface surface, LineIndex index, ob
     //the Repl sets this at wire time, until then the chrome is empty and the transcript fills the whole frame
     public Func<int, int, ChromeBlock>? ComposeChrome { get; set; }
 
+    //the running role, whose colour the jump hint takes, set by the painter with its own
+    public string RoleForTint { get; set; } = "default";
+
     //the model-item index focused for expand and collapse, or null, and its rows get a reverse-video marker while it is in the window
     public int? FocusedItemIndex { get; set; }
 
@@ -284,7 +287,7 @@ public sealed class ViewportCompositor(ITermSurface surface, LineIndex index, ob
     {
         var text = $"{_glyphs.Down} {rowsBelow} more {_glyphs.Dot} Ctrl+End or click";
         var fit = width > 0 ? TermText.TruncateCells(text, width, glyphs: _glyphs) : text;
-        return ThemeOf().Paint(fit, Theme.Accent);
+        return ThemeOf().Paint(fit, ThemeOf().RoleTint(RoleForTint));
     }
 
     //the row that says a prompt waits below the window and how to reach it

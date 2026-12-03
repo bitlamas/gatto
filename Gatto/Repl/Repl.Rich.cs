@@ -272,7 +272,7 @@ public sealed partial class Repl
         if (sessionName is { } resumedName) altScreen.Name(TerminalTitle.Named(resumedName));   //a resumed session opens with its own name on the tab
 
         //the banner is the transcript's first item
-        model.Append(BannerItem(theme, DisplayRole(), roleAvatar, modelName, versionLine, _glyphs));
+        model.Append(BannerItem(theme, DisplayRole(), roleAvatar, modelName, versionLine, _glyphs, roleName));
 
         //the memory-truncation notice, a system row right after the banner and above any resumed transcript
         if (memoryWarning is not null) renderer.CommitSystem(memoryWarning, SystemTone.Warn);

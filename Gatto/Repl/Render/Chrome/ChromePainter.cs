@@ -871,8 +871,8 @@ public sealed class ChromePainter
         return (built, caretUp, caretRowsFromEnd, frame.CursorCol, caretInWindow);
     }
 
-    //the role name that tints the blinking dot, set once by the Repl
-    public string RoleForTint { get; set; } = "default";
+    //the role name that tints the blinking dot and the jump hint, set by the Repl at launch and at each switch
+    public string RoleForTint { get => _compositor.RoleForTint; set => _compositor.RoleForTint = value; }
 
     //the glyph set comes in as an argument, since a static that resolved its own would undo the one glyph table
     private static string ChromeTrunc(string s, int width, GlyphSet g) =>

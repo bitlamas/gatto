@@ -57,11 +57,12 @@ public class GlyphSetTests
         Assert.Contains(Members(GlyphSet.Unicode), m => m.Text.Any(ch => ch > 0x7F));
     }
 
-    //both cats have the same line count, so the face stays on the same row. the ascii row is never wider, so a frame fits either cat
+    //the ascii cat is never taller or wider, so a frame that fits the unicode cat fits either
     [Fact]
-    public void THE_TWO_CATS_ARE_THE_SAME_SHAPE()
+    public void THE_ASCII_CAT_FITS_WHERE_THE_UNICODE_ONE_DOES()
     {
-        Assert.Equal(GlyphSet.Unicode.Cat.Count, GlyphSet.Ascii.Cat.Count);
+        Assert.Equal(6, GlyphSet.Unicode.Cat.Count);
+        Assert.Equal(4, GlyphSet.Ascii.Cat.Count);
 
         foreach (var (u, a) in GlyphSet.Unicode.Cat.Zip(GlyphSet.Ascii.Cat))
             Assert.True(UnicodeWidth.Of(a) <= UnicodeWidth.Of(u),

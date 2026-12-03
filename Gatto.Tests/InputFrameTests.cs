@@ -92,7 +92,7 @@ public class InputFrameTests
     {
         var told = Told("coder", "#4BBECD");
         var rule = InputFrame.BuildTopRule("coder", width: 40, told);
-        Assert.Contains(told.Paint("gatto", Theme.Accent, bold: true), rule);
+        Assert.Contains(told.Paint("gatto", Theme.ParseTint("#4BBECD"), bold: true), rule);
         Assert.Contains(told.Paint("coder", Theme.ParseTint("#4BBECD")), rule);
         Assert.EndsWith(told.Paint("──", Theme.Rule), rule);
     }
@@ -195,7 +195,7 @@ public class InputFrameTests
         var rule = InputFrame.BuildTopRule("coder", 80, told, wild: true, hint: null);
         var visible = StripSgr(rule);
         Assert.Contains("gatto · coder · wild", visible);
-        Assert.Contains(told.Paint("gatto", Theme.Accent, bold: true), rule);
+        Assert.Contains(told.Paint("gatto", Theme.ParseTint("#4BBECD"), bold: true), rule);
         Assert.Contains(told.Paint("coder", Theme.ParseTint("#4BBECD")), rule);
         Assert.Contains(told.Paint("wild", Theme.Err), rule);
         Assert.Equal(InputFrame.BuildTopRule("coder", 80, told, wild: true), rule);

@@ -120,6 +120,23 @@ public class RoleHeaderTests
         Assert.Contains("（▀､▀ ７", h.Written(), StringComparison.Ordinal);
     }
 
+    //the cat and the word gatto take the running role's colour, even when its name is hidden
+    [Theory]
+    [InlineData("coder", null)]
+    [InlineData(null, "coder")]
+    public void THE_BANNERS_CAT_AND_WORD_TAKE_THE_RUNNING_ROLES_COLOUR(string? shown, string? running)
+    {
+        var told = new Theme(new TermCaps(true, true));
+        var teal = Theme.ParseTint("#4BBECD");
+        told.SetRoleTint("coder", teal, null);
+        string Banner(string? s, string? r) => string.Join("\n",
+            Gatto.Repl.Repl.BannerItem(told, s, Visor, "m", "v", GlyphSet.Unicode, r).Render(100, told, glyphs: GlyphSet.Unicode));
+
+        Assert.Contains(told.Paint("gatto", teal, bold: true), Banner(shown, running), StringComparison.Ordinal);
+        Assert.Contains(told.Paint(Visor[1], teal), Banner(shown, running), StringComparison.Ordinal);
+        Assert.Contains(told.Paint("gatto", Theme.Accent, bold: true), Banner(null, "other"), StringComparison.Ordinal);
+    }
+
     //the rich banner hides the starting seat at launch and when /new rebuilds it, and names a role switched to
     [Fact]
     public async Task THE_RICH_BANNER_HIDES_THE_STARTING_SEAT_AND_NAMES_A_SWITCHED_ROLE()

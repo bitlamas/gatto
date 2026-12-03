@@ -179,6 +179,36 @@ public class TableGridTests
     }
 }
 
+public class TableAccentTests
+{
+    private static readonly RgbColor Teal = Theme.ParseTint("#4BBECD");
+    private static readonly Theme Told = new(new TermCaps(true, true));
+
+    private static string Painted(int width, RgbColor? accent)
+    {
+        TableParse.TryParse(new[] { "| Feature | Example |", "| --- | --- |", "| Link | `code` and [label](https://example.com) |" }, 0, out var spec, out _);
+        return string.Join("\n", TableLayout.Rows(spec!, Told, width, GlyphSet.Unicode, accent).Select(r => r.Text));
+    }
+
+    //a cell paints code and links as the prose beside it does
+    [Fact]
+    public void A_CELL_TAKES_THE_ACCENT_IT_IS_GIVEN()
+    {
+        var prose = Told.Paint(InlineStyler.Parse("`code`"), accent: Teal);
+        Assert.Contains(prose, Painted(60, Teal), StringComparison.Ordinal);
+        Assert.Contains(Ansi.Fg(Teal, true) + Ansi.Underline + "label", Painted(60, Teal), StringComparison.Ordinal);
+        Assert.DoesNotContain(prose, Painted(60, null), StringComparison.Ordinal);
+    }
+
+    //the record form a narrow window falls back to paints its labels in it too
+    [Fact]
+    public void A_RECORD_LABEL_TAKES_THE_ACCENT_IT_IS_GIVEN()
+    {
+        Assert.Contains(Told.Paint("Feature: ", Teal), Painted(6, Teal), StringComparison.Ordinal);
+        Assert.Contains(Told.Paint("Feature: ", Theme.Accent), Painted(6, null), StringComparison.Ordinal);
+    }
+}
+
 public class TableWrapTests
 {
     private static readonly Theme Plain = new(TermCaps.Plain);

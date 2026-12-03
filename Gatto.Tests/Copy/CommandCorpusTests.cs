@@ -121,7 +121,7 @@ public class CommandCorpusTests : IDisposable
 
     [Theory]
     [MemberData(nameof(PaintedAndPlain))]
-    public void THE_FOUR_LINE_BANNER(CorpusMode mode)
+    public void THE_FULL_BANNER(CorpusMode mode)
     {
         var w = new StringWriter();
         CommandBanner.Write(w, CorpusDriver.ThemeFor(mode), "uninstall",

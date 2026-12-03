@@ -119,14 +119,14 @@ public class CommandBannerTests
         var theme = RichTheme();
         var text = Render(theme, "doctor");
 
-        Assert.Contains(theme.Paint("  /l、", Theme.Accent), text, StringComparison.Ordinal);
+        Assert.Contains(theme.Paint(GlyphSet.Unicode.Cat[0], Theme.Accent), text, StringComparison.Ordinal);
         Assert.Contains(theme.Paint("gatto", Theme.Accent, bold: true), text, StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_banner_carries_NO_EMOJI_only_the_terminal_glyph_vocabulary()
     {
-        //the kaomoji stays inside the BMP, so the surrogate check is what keeps an emoji out
+        //the cat stays inside the BMP, so the surrogate check is what keeps an emoji out
         Assert.DoesNotContain(Render(null, "audition"), char.IsSurrogate);
     }
 
@@ -240,7 +240,8 @@ public class BannerNeverBreaksAParserTests : IDisposable
         Assert.Equal(0, exit);
         var doc = System.Text.Json.JsonDocument.Parse(text);   //the parse throws if anything precedes the json.
         Assert.Equal(System.Text.Json.JsonValueKind.Object, doc.RootElement.ValueKind);
-        Assert.DoesNotContain("/l、", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(GlyphSet.Unicode.Cat[0], text, StringComparison.Ordinal);
+        Assert.DoesNotContain(GlyphSet.Ascii.Cat[0], text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -252,7 +253,8 @@ public class BannerNeverBreaksAParserTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Single(text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
         Assert.StartsWith("gatto " + Gatto.Core.GattoVersion.String, text.Trim(), StringComparison.Ordinal);
-        Assert.DoesNotContain("/l、", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(GlyphSet.Unicode.Cat[0], text, StringComparison.Ordinal);
+        Assert.DoesNotContain(GlyphSet.Ascii.Cat[0], text, StringComparison.Ordinal);
     }
 
     //the header is reachable, so the checks above catch an unwanted one. read the glyph set through GlyphsFor, since a harness without WT_SESSION is ascii

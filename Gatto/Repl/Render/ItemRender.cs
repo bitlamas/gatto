@@ -116,7 +116,7 @@ public static class ItemRender
                 var marker = blockOpen ? GutterWrap.Hang : theme.Paint(ProseMarkerOf(glyphs), theme.RoleTint(role)) + " ";
                 var first = true;
                 //the table sits under the block's hang, so it lays out at the width minus the two-cell gutter
-                foreach (var r in TableLayout.Rows(spec, theme, width - GutterWrap.Hang.Length, glyphs))
+                foreach (var r in TableLayout.Rows(spec, theme, width - GutterWrap.Hang.Length, glyphs, theme.RoleTint(role)))
                 {
                     rows.Add(new RenderedRow(
                         (first ? marker : GutterWrap.Hang) + r.Text,

@@ -51,7 +51,7 @@ internal static class CommandBanner
     public static Theme? ForSession(TermCaps caps, ThemeMode mode) =>
         caps.Rich ? new Theme(caps, mode) : null;
 
-    //the four-line banner, the same art and the same single blank row between art and text as the REPL's launch
+    //the full banner, the same art and the same single blank row between art and text as the REPL's launch
     public static void Write(TextWriter output, Theme? theme, string command,
         Gatto.Terminal.GlyphSet? glyphs = null, VersionStamp? stamp = null)
     {

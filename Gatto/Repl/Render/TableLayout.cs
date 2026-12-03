@@ -72,22 +72,22 @@ public static class TableLayout
 
     //renders the table as a grid when every laid-out row fits in MaxRowLines, and as key/value records otherwise
     public static IReadOnlyList<RenderedRow> Rows(TableSpec spec, Theme theme, int width,
-        GlyphSet? glyphs)
+        GlyphSet? glyphs, RgbColor? accent = null)
     {
         var g = glyphs ?? GlyphSet.Unicode;
         var n = spec.Headers.Count;
         if (n == 0) return Array.Empty<RenderedRow>();
 
         var budget = width - Chrome(n);
-        if (budget < n) return RecordRows(spec, theme, width, g);
+        if (budget < n) return RecordRows(spec, theme, width, g, accent);
 
         var w = Allocate(Natural(spec), budget, Floors(spec));
-        if (w.Sum() > budget) return RecordRows(spec, theme, width, g);   //the floors of the wide columns don't fit
-        var blocks = new List<List<string>> { RowLines(spec.Headers, w, spec.Alignments, true, theme, g) };
-        foreach (var row in spec.Rows) blocks.Add(RowLines(row, w, spec.Alignments, false, theme, g));
+        if (w.Sum() > budget) return RecordRows(spec, theme, width, g, accent);   //the floors of the wide columns don't fit
+        var blocks = new List<List<string>> { RowLines(spec.Headers, w, spec.Alignments, true, theme, g, accent) };
+        foreach (var row in spec.Rows) blocks.Add(RowLines(row, w, spec.Alignments, false, theme, g, accent));
 
         //the check runs on the laid-out grid after wrapping, so it sees what the user sees, and the header counts like any other row
-        if (blocks.Any(b => b.Count > MaxRowLines)) return RecordRows(spec, theme, width, g);
+        if (blocks.Any(b => b.Count > MaxRowLines)) return RecordRows(spec, theme, width, g, accent);
 
         var rows = new List<RenderedRow>
             { new(Rule(g, w, g.Box.TopLeft, g.Box.TopMid, g.Box.TopRight), false) };
@@ -116,7 +116,7 @@ public static class TableLayout
     //turn one logical row into its visual lines, SpanWrap does the wrapping and the spans are sliced per row so link flags survive
     private static List<string> RowLines(
         IReadOnlyList<string> cells, int[] w, IReadOnlyList<ColumnAlign> aligns, bool header, Theme theme,
-        GlyphSet g)
+        GlyphSet g, RgbColor? accent)
     {
         var wrapped = new List<IReadOnlyList<IReadOnlyList<StyledSpan>>>();
         for (var c = 0; c < w.Length; c++)
@@ -145,7 +145,7 @@ public static class TableLayout
                     _ => (0, pad),
                 };
                 sb.Append(' ').Append(new string(' ', Math.Max(0, left)))
-                  .Append(theme.Paint(line))
+                  .Append(theme.Paint(line, accent: accent))
                   .Append(new string(' ', Math.Max(0, right))).Append(' ').Append(g.Box.Vertical);
             }
             lines.Add(sb.ToString());
@@ -155,7 +155,7 @@ public static class TableLayout
 
     //the key/value form a table falls back to when the grid is too tall. one header: value line per column, label emphasised, value wrapped at the full width
     private static IReadOnlyList<RenderedRow> RecordRows(TableSpec spec, Theme theme, int width,
-        GlyphSet g)
+        GlyphSet g, RgbColor? accent)
     {
         var rows = new List<RenderedRow>();
 
@@ -163,7 +163,7 @@ public static class TableLayout
         if (spec.Rows.Count == 0)
         {
             foreach (var h in spec.Headers)
-                rows.Add(new RenderedRow(theme.Paint(TermText.Sanitize(h) + ":", Theme.Accent), false));
+                rows.Add(new RenderedRow(theme.Paint(TermText.Sanitize(h) + ":", accent ?? Theme.Accent), false));
             return rows;
         }
 
@@ -176,7 +176,7 @@ public static class TableLayout
             {
                 //the plain label is measured and the painted one emitted, or the ANSI bytes count as display cells
                 var labelText = TermText.Sanitize(spec.Headers[c]) + ": ";
-                var label = theme.Paint(labelText, Theme.Accent);
+                var label = theme.Paint(labelText, accent ?? Theme.Accent);
                 var value = CellSpans(c < spec.Rows[r].Count ? spec.Rows[r][c] : "");
                 var budget = Math.Max(1, width - UnicodeWidth.Of(labelText));
                 var wrapped = value.Count == 0
@@ -184,7 +184,7 @@ public static class TableLayout
                     : SpanWrap.Wrap(value, budget, Math.Max(1, width));
                 for (var l = 0; l < Math.Max(1, wrapped.Count); l++)
                 {
-                    var line = l < wrapped.Count ? theme.Paint(wrapped[l]) : "";
+                    var line = l < wrapped.Count ? theme.Paint(wrapped[l], accent: accent) : "";
                     rows.Add(new RenderedRow(l == 0 ? label + line : line, l > 0));
                 }
             }

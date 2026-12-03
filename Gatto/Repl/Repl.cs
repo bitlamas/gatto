@@ -568,18 +568,19 @@ public sealed partial class Repl(
 
     //transient and never serialized (it would stack on every resume), rebuilt on launch and /new, built here so the wording can't drift. internal for the test seam, a guard on the banner must render the banner rather than the cat on its own
     internal static CommandEchoItem BannerItem(Theme theme, string? roleName, IReadOnlyList<string>? roleAvatar, string modelName, string? versionLine,
-        Gatto.Terminal.GlyphSet? glyphs)
+        Gatto.Terminal.GlyphSet? glyphs, string? runningRole = null)
     {
         var g = glyphs ?? Gatto.Terminal.GlyphSet.Unicode;
         var rows = new List<string>();
         //the cat comes from the glyph set too, so it is a call rather than a literal. a legacy console can't draw it, and a census can't see the call
-        foreach (var catLine in Cats.For(roleAvatar, g).Split('\n')) rows.Add(theme.Paint(catLine, Theme.Accent));
+        var tint = (runningRole ?? roleName) is { } running ? theme.RoleTint(running) : Theme.Accent;   //a default role hides its name and keeps its colour
+        foreach (var catLine in Cats.For(roleAvatar, g).Split('\n')) rows.Add(theme.Paint(catLine, tint));
         rows.Add("");   //blank row between the cat art and the info lines
         //the caller builds the version tail, Repl cannot see Gatto.Cli where the dev-build definition lives, so GattoApp resolves it once and passes the string down
         var ver = versionLine ?? ("v" + Gatto.Core.GattoVersion.String
             + (Gatto.Core.GattoVersion.Build is { Length: > 0 } b ? " " + g.Dot + " build " + b : ""));
         var sep = " " + g.Dot + " ";
-        rows.Add(theme.Paint("gatto", Theme.Accent, bold: true) + theme.Paint(sep, Theme.Dim)
+        rows.Add(theme.Paint("gatto", tint, bold: true) + theme.Paint(sep, Theme.Dim)
             + (roleName is null ? "" : theme.Paint(roleName, theme.RoleTint(roleName)) + theme.Paint(sep, Theme.Dim))
             + Gatto.Core.Models.ServedModelName.Display(modelName)
             + theme.Paint(sep, Theme.Dim) + theme.Paint(ver, Theme.Dim));

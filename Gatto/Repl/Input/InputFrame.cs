@@ -90,7 +90,7 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
 
         if (framed)
         {
-            var (topR, topV) = TopRuleCore(role, status.Wild, width, theme, status.ChordHint, _glyphs, status.SessionName, status.Safe);
+            var (topR, topV) = TopRuleCore(role, status.Wild, width, theme, status.ChordHint, _glyphs, status.SessionName, status.Safe, status.Role);
             rendered.Add(topR);
             visibleRows.Add(topV);
             screenRows.Add(UnicodeWidth.Rows(topV, width));
@@ -271,7 +271,7 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
 
     //one place builds the top rule. the live hint borrows the label slot so the chrome block keeps its height, and a wide label truncates rather than wrapping
     private static (string rendered, string visible) TopRuleCore(string? role, bool wild, int width, Theme theme,
-        string? hint = null, GlyphSet? glyphs = null, string? name = null, bool safe = false)
+        string? hint = null, GlyphSet? glyphs = null, string? name = null, bool safe = false, string? runningRole = null)
     {
         var g = glyphs ?? GlyphSet.Unicode;
         var sep = SepOf(g);
@@ -286,7 +286,7 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
         var dashStr = RuleOf(g, dashes);
         var labelRendered = hint is not null
             ? theme.Paint(hint, Theme.Accent)
-            : mark + theme.Paint(lead, Theme.Accent, bold: true)
+            : mark + theme.Paint(lead, (runningRole ?? role) is { } running ? theme.RoleTint(running) : Theme.Accent, bold: true)
                 + (role is null ? "" : theme.Paint(sep, Theme.Dim) + theme.Paint(role, theme.RoleTint(role)))
                 + (mode is null ? "" : theme.Paint(sep, Theme.Dim) + theme.Paint(mode, wild ? Theme.Err : Theme.Ok));
         var rendered = theme.Paint(dashStr, Theme.Rule) + " " + labelRendered + " " + theme.Paint(RuleOf(g, 2), Theme.Rule);

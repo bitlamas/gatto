@@ -9,10 +9,13 @@ public class CatsTests
     private static readonly IReadOnlyList<string> Oracle = RoleFixtures.Load("oracle").Avatar!;
 
     [Fact]
-    public void THE_DEFAULT_CAT_HAS_CARET_EYES()
+    public void THE_DEFAULT_CAT_IS_SIX_FULL_ROWS_OF_DOTS()
     {
-        //put no space before the ７. the fullwidth ＾ has wide side bearing, so a space makes a larger gap than the coder cat has in MS Gothic
-        Assert.Contains("（＾､＾７", Cats.For(null, GlyphSet.Unicode));
+        var rows = Cats.For(null, GlyphSet.Unicode).Split('\n');
+        Assert.Equal(6, rows.Length);
+        //a row ending in the blank braille cell survives a trim, which a space would not
+        Assert.All(rows, r => Assert.Equal(12, UnicodeWidth.Of(r.Trim())));
+        Assert.All(string.Concat(rows), ch => Assert.InRange(ch, '\u2800', '\u28FF'));
     }
 
     [Fact]
@@ -22,28 +25,10 @@ public class CatsTests
         Assert.Contains("╱☆╲", Cats.For(Oracle, GlyphSet.Unicode));
     }
 
-    //the eyes of the coder and the hat of the oracle are the only differences. a separate body for one role would look like three mascots
-    [Fact]
-    public void ALL_THREE_SHARE_ONE_BODY()
-    {
-        foreach (var cat in new[] { null, Coder, Oracle })
-        {
-            var drawn = Cats.For(cat, GlyphSet.Unicode);
-            Assert.Contains("l  ~ヽ", drawn, StringComparison.Ordinal);
-            Assert.Contains("じしf_,)ノ", drawn, StringComparison.Ordinal);
-        }
-        var general = Cats.For(null, GlyphSet.Unicode).Split('\n');
-        var coder = Cats.For(Coder, GlyphSet.Unicode).Split('\n');
-        Assert.Equal(general.Length, coder.Length);
-        for (var i = 0; i < general.Length; i++)
-            if (i != 1) Assert.Equal(general[i], coder[i]);
-    }
-
     //every banner call site splits on the newlines and must not assume a height
     [Fact]
-    public void THE_ORACLE_IS_SIX_ROWS_AND_THE_OTHERS_FOUR()
+    public void THE_CATS_DIFFER_IN_HEIGHT()
     {
-        Assert.Equal(4, Cats.For(null, GlyphSet.Unicode).Split('\n').Length);
         Assert.Equal(4, Cats.For(Coder, GlyphSet.Unicode).Split('\n').Length);
         Assert.Equal(6, Cats.For(Oracle, GlyphSet.Unicode).Split('\n').Length);
     }

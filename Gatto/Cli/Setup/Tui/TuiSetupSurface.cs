@@ -1559,7 +1559,41 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
     //four cells between the cat and the lines beside it
     private const string CatGap = "    ";
 
-    //the start-up screen: the cat, and beside its last rows the purr, the screen's words and the step line, the strip blank and Esc the one key
+    //the fewest cells the words beside the cat wrap in, a narrower window stacks them under it
+    private const int BesideMin = 24;
+
+    private static int CatColumn(IReadOnlyList<string> cat) => cat.Max(l => Gatto.Terminal.UnicodeWidth.Of(l));
+
+    private static bool BesideCat(SetupScreen.Choice c, int width) =>
+        c.Hero is { Count: > 0 } cat && (c.BodyRows ?? []).Any(r => r.Beside)
+        && Margins.Inside(width) - CatColumn(cat) - CatGap.Length >= BesideMin;
+
+    //the cat, and beside it the question with the rows the flow marked, level with its last rows
+    private IReadOnlyList<PaintedRow> HeroWithWords(SetupScreen.Choice c, int width)
+    {
+        var cat = c.Hero!;
+        var column = CatColumn(cat);
+        var words = Rows([.. c.BodyRows!.Where(r => r.Beside && r.Text.Length > 0)], width - column - CatGap.Length)
+            .Select(r => r.Text.TrimStart()).ToList();
+        List<Run> beside = [new Run(c.Question, RunInk.Bright)];
+        if (words.Count + 2 <= cat.Count) beside.Add(new Run(""));
+        beside.AddRange(words.Select(w => new Run(w)));
+
+        var rows = Math.Max(cat.Count, beside.Count);
+        var skip = rows - beside.Count;
+        return
+        [
+            .. Enumerable.Range(0, rows).Select(i =>
+            {
+                var left = i < cat.Count ? cat[i] : "";
+                if (i < skip || beside[i - skip].Text.Length == 0) return PaintedRow.Of(left, RunInk.Accent);
+                var pad = new string(' ', column - Gatto.Terminal.UnicodeWidth.Of(left));
+                return new PaintedRow([new Run(left, RunInk.Accent), new Run(pad + CatGap), beside[i - skip]]);
+            }),
+        ];
+    }
+
+    //the start-up screen: the cat, and beside it the purr, the screen's words and the step line, the strip blank and Esc the one key
     private Screen StartFor(SetupScreen.Choice c, long elapsedMs, ShelfLoadTick? load)
     {
         var cat = c.Hero ?? [];
@@ -1572,15 +1606,15 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
             [new Run(step + ChromeTicker.FormatElapsed(elapsedMs), RunInk.Dim)],
         ];
 
-        //the lines sit beside the cat's last rows, so the purr is level with the face
-        var column = cat.Count == 0 ? 0 : cat.Max(l => Gatto.Terminal.UnicodeWidth.Of(l));
+        //the purr is level with the cat's eyes, the second row of both drawings
+        var column = cat.Count == 0 ? 0 : CatColumn(cat);
         var rows = Math.Max(cat.Count, beside.Count);
-        var skip = rows - beside.Count;
+        var skip = Math.Min(1, rows - beside.Count);
         var hero = new List<PaintedRow> { PaintedRow.Of("", fit: RowFit.Structural) };
         for (var i = 0; i < rows; i++)
         {
             var left = i < cat.Count ? cat[i] : "";
-            if (i < skip) { hero.Add(PaintedRow.Of(left, RunInk.Accent)); continue; }
+            if (i < skip || i - skip >= beside.Count) { hero.Add(PaintedRow.Of(left, RunInk.Accent)); continue; }
             var pad = new string(' ', column - Gatto.Terminal.UnicodeWidth.Of(left));
             hero.Add(new PaintedRow([new Run(left, RunInk.Accent), new Run(pad + CatGap), .. beside[i - skip]]));
         }
@@ -1616,7 +1650,7 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
         StripAt: stripAt,
         Sections: c.Strip,
         Focused: ring.Current,
-        Title: c.Question,
+        Title: BesideCat(c, width) ? null : c.Question,
         //the prose rows come first, since the options alone leave a screen with its questions and none of its words
         Body: [
             .. BodyAbove(c, t, k, width, load),
@@ -1659,7 +1693,8 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
             Chord.Leave => ForCtrlC(Price(c, t)),
             _ => null,
         },
-        Hero: c.Hero is { Count: > 0 } cat ? [.. cat.Select(l => PaintedRow.Of(l, RunInk.Accent))] : null,
+        Hero: BesideCat(c, width) ? HeroWithWords(c, width)
+            : c.Hero is { Count: > 0 } cat ? [.. cat.Select(l => PaintedRow.Of(l, RunInk.Accent))] : null,
         //the purr in its four states: a live tick wins, a bare watch times on the face's clock, then the two settled forms
         Working: t is { } working ? Widget.Purr(working, _glyphs)
             //the frame set is the screen's, since it says how long the wait can run. a loading shelf purrs in its list instead
@@ -1685,7 +1720,7 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
     [
         //the notice sits where the shelf's own notices sit, above its body, and the row window counts it once
         .. c.Notice is { Length: > 0 } said ? Rows([new SetupRow(said, RowTone.Aside), ""], width) : (IReadOnlyList<PaintedRow>)[],
-        .. Rows(c.BodyRows, width),
+        .. Rows(BesideCat(c, width) ? [.. (c.BodyRows ?? []).Where(r => !r.Beside)] : c.BodyRows, width),
         //the loading shelf's line about this machine, in the place the discovery line takes once the shelf lands
         .. c.Shelf is { Loading: true } && load?.Local is { Length: > 0 } local
             ? Rows([new SetupRow(local, RowTone.Aside), ""], width)

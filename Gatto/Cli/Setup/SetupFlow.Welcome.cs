@@ -21,6 +21,9 @@ internal sealed partial class SetupFlow
             ],
             BodyRows:
             [
+                //the machine line sits beside the cat (the nothing-fits screen shouldn't be where the user first sees it)
+                new SetupRow(HardwareLine(probes.Hardware()), Beside: true),
+                new SetupRow("", Beside: true),
                 //keep the second body sentence as one clause, examples inside it read as a list that turns out to be an aside
                 new SetupRow("gatto is an AI assistant that lives in your terminal. Describe a job "
                     + "in plain words and it does the work itself: reading, writing and running "
@@ -28,9 +31,6 @@ internal sealed partial class SetupFlow
                 new SetupRow(""),
                 new SetupRow("The thinking happens on this machine too: the model is a file on your "
                     + "own disk, so your words and your files never have to leave it."),
-                new SetupRow(""),
-                //machine line on the welcome, the nothing-fits screen shouldn't be where the user first sees it
-                new SetupRow(HardwareLine(probes.Hardware())),
                 new SetupRow(""),
                 new SetupRow("Setting up takes a few minutes:"),
                 new SetupRow(""),

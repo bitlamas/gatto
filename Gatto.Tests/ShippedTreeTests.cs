@@ -27,14 +27,14 @@ public class ShippedTreeTests
                 ("ca3121440f2b159c3e9f633dfc675995e470e11c1831b7b921e6b640090b4c41",
                  16, "02cf45d5dc440c228801dcf7378a19136ed3e7315a6fd291ff34bff644d957ee"),
             ["roles/reader.json"] =
-                ("b0314dbe3c1214caf97193734272762d12c4908f2aa61f64b4bfa1da0566cd7b",
-                 353, "9fb05617a880b841a30f3c599f29dc3b5e3d83415e32dae65eca6ace1ff96bfb"),
+                ("595e32a5df999400d1f04e5767013d3beb09f42eba62fc218f804ec3bfcdd527",
+                 558, "8bad37e2bfdfc3e8a5df9069d5767b02adc8f85dfa502cb33364aa3c80b2e6b2"),
             ["roles/researcher.json"] =
-                ("434532ada74e8f4a9b1f7f8bfeed16b533defb94f74642606414d968b8671a50",
-                 435, "370219d022359f3bdd12f971f486987cf6c16e0e11772122c3531987d3c97628"),
+                ("0d02f5185c3af1c343d91cfc76c2f1661fbb58dfb781bf7769795b01dcbf0b94",
+                 641, "bcc1c8e042b482052054da6bfe8d69178e9a15416e74dc9b378889adbb713cf3"),
             ["roles/reviewer.json"] =
-                ("f113c3b3f6248b3e52f852900928a93cf3d077190d3f5d27970345c6bdc47889",
-                 752, "4a4130a182455e1dd860b180c8b74b907334fe4123d1bbcca5167f1d72430b0c"),
+                ("e063a2a68f49702002b7ee673384d5b41f7660a2ad327a9d4d894a350235124f",
+                 958, "11437337e2717c14b11cba33f47d364b913767f8f65da582d747269280390276"),
         };
 
     [Fact]

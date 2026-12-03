@@ -1,12 +1,12 @@
   gatto setup                                           v0.5.0 · build 1a2b3c4
   machine · engine · model · check · done
 ────────────────────────────────────────────────────────────────────────────────
-    /l、
-  （＾､＾７
-    l  ~ヽ
-    じしf_,)ノ
-
-  Ready to set gatto up?
+  ⢰⠒⢄⣀⣀⠔⠉⡆⠀⠀⠀⠀
+  ⢠⢃⠤⡀⠀⡠⢄⢣⠀⠀⠀⠀
+  ⠙⢄⠐⠤⠢⠔⢀⠜⠁⢰⠉⡆    Ready to set gatto up?
+  ⠀⠀⢹⠉⠉⠉⠑⠢⡀⠈⢆⢱
+  ⢀⣔⢹⠀⡔⠉⠉⠂⠘⣄⠜⡸    This machine: 128 GB of memory shared with the graphics
+  ⢇⣰⣉⡱⢏⣱⣀⣀⣀⡗⠊⠀    chip, a model can use about 88 GB of it.
 
   gatto is an AI assistant that lives in your terminal. Describe a job in
   plain words and it does the work itself: reading, writing and running things
@@ -14,9 +14,6 @@
 
   The thinking happens on this machine too: the model is a file on your own
   disk, so your words and your files never have to leave it.
-
-  This machine: 128 GB of memory shared with the graphics chip, a model can
-  use about 88 GB of it.
 
   Setting up takes a few minutes:
 

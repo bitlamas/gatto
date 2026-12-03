@@ -2,7 +2,14 @@
   "description": "Reads, searches and explains. Cannot write a file or run a command.",
   "tools": ["read_file", "glob", "grep", "recall_memory", "web_search", "web_fetch", "ask_user", "run_agent"],
   "gates": ["citations"],
-  "avatar": ["  /l、", "（▀､▀ ７", "  l  ~ヽ", "  じしf_,)ノ"],
+  "avatar": [
+    "⢰⠒⢄⣀⣀⠔⠉⡆⠀⠀⠀⠀",
+    "⢠⠳⣶⡖⠒⢶⣶⢣⠀⠀⠀⠀",
+    "⠙⢄⠐⠤⠢⠔⢀⠜⠁⢰⠉⡆",
+    "⠀⠀⢹⠉⠉⠉⠑⠢⡀⠈⢆⢱",
+    "⢀⣔⢹⠀⡔⠉⠉⠂⠘⣄⠜⡸",
+    "⢇⣰⣉⡱⢏⣱⣀⣀⣀⡗⠊⠀"
+  ],
   "tint": "#4BBECD",
   "tint_light": "#0E7C86"
 }

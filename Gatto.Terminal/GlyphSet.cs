@@ -27,13 +27,15 @@ public sealed class GlyphSet
         @" UUf_,)/"
     ];
 
-    //the banner cat, the one this table keeps an ASCII twin for. role cats stay in Cats
+    //the banner cat in braille dots (the blank braille cell pads it, a trim would eat spaces). role cats live in role files
     private static readonly string[] UnicodeCat =
     [
-        "  /l\u3001",
-        "\uff08\uff3e\uff64\uff3e\uff17",
-        "  l  ~\u30fd",
-        "  \u3058\u3057f_,)\u30ce",
+        "\u28b0\u2812\u2884\u28c0\u28c0\u2814\u2809\u2846\u2800\u2800\u2800\u2800",
+        "\u28a0\u2883\u2824\u2840\u2800\u2860\u2884\u28a3\u2800\u2800\u2800\u2800",
+        "\u2819\u2884\u2810\u2824\u2822\u2814\u2880\u281c\u2801\u28b0\u2809\u2846",
+        "\u2800\u2800\u28b9\u2809\u2809\u2809\u2811\u2822\u2840\u2808\u2886\u28b1",
+        "\u2880\u28d4\u28b9\u2800\u2854\u2809\u2809\u2802\u2818\u28c4\u281c\u2878",
+        "\u2887\u28f0\u28c9\u2871\u288f\u28f1\u28c0\u28c0\u28c0\u2857\u280a\u2800",
     ];
 
     //ascii purr face, kept as ruled even though the Unicode side moved on (w mouth where Unicode has a space)

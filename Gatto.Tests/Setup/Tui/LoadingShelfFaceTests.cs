@@ -105,7 +105,7 @@ public class LoadingShelfFaceTests
         Assert.StartsWith("  gatto ", frame[0]);
         Assert.Contains("v0.5.0", frame[0]);
         Assert.Equal("", frame[1].Trim());
-        var at = frame.ToList().FindIndex(r => r.Contains("（＾､＾７"));
+        var at = frame.ToList().FindIndex(r => r.Contains(Gatto.Terminal.GlyphSet.Unicode.Cat[1]));
         Assert.True(at > 0, string.Join(Environment.NewLine, frame));
         Assert.Contains(Face + " purr", frame[at]);
         Assert.EndsWith(Wait, frame[at + 1]);
