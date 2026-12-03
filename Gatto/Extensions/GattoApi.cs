@@ -160,7 +160,8 @@ public sealed class GattoApi
         Func<CancellationToken, Task<ModelCatalogue>>? catalogue = null,
         Func<CancellationToken, Task<IReadOnlyList<Allowance>>>? usage = null,
         Func<JsonElement, decimal?>? cost = null,
-        string wire = "chat")
+        string wire = "chat",
+        Func<int, string, int, Resend?>? resend = null)
     {
         if (name is null || !NameRx.IsMatch(name))
             throw new InvalidOperationException($"endpoint name '{name}' must match [a-z0-9_]+");
@@ -187,7 +188,7 @@ public sealed class GattoApi
             throw new InvalidOperationException($"endpoint '{name}' models must be a list of distinct names, the first one the default");
         _endpoints.Add((name, new EndpointConfig(baseUrl, Context: context, Thinking: ParseThinkingMap(name, thinking), Headers: headers, Quota: quota,
             Models: models?.ToList(), Login: login, LoggedIn: loggedIn, Logout: logout, Retry: retry, Catalogue: catalogue,
-            Usage: usage, Cost: cost, Wire: spoken)));
+            Usage: usage, Cost: cost, Resend: resend, Wire: spoken)));
     }
 
     //stage a slash command. the name rule is checked now so a bad name fails at load, the collision check waits for commit where the other files are known

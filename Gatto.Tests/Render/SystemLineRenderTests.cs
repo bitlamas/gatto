@@ -105,6 +105,20 @@ public sealed class SystemLineRenderTests
         Assert.All(model.Items.OfType<SystemLineItem>(), i => Assert.Equal("/effort", i.Command));
     }
 
+    //an aside keeps the mark of a notice and takes grey text, so it never reads as the model's words
+    [Fact]
+    public void AN_ASIDE_IS_A_NOTICE_IN_GREY()
+    {
+        var (r, model) = Wire();
+        r.BeginTurn();
+        ((Gatto.Core.Loop.ITurnObserver)r).OnAside("server hiccup, replied on retry 1/10");
+        r.EndTurn();
+
+        var row = model.Items.OfType<SystemLineItem>().Single();
+        Assert.Equal((SystemTone.Dim, SystemPlace.Notice), (row.Tone, row.Place));
+        Assert.Contains("⟆ server hiccup, replied on retry 1/10", Shown(model));
+    }
+
     [Fact]
     public void NOTICES_STAND_TOGETHER_AND_APART_FROM_WHAT_IS_NOT_ONE()
     {

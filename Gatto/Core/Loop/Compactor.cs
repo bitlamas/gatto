@@ -256,6 +256,7 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
             {
                 switch (ev)
                 {
+                    case StreamEvent.Waiting w: observer.OnResendWait(w.Tried, w.Of, w.Wait, w.Said); break;
                     //only the content is kept as the summary, thinking goes to the reasoning channel so the REPL dims it
                     case StreamEvent.TextDelta t: text.Append(t.Text); Show(observer, shown.Push(t.Text)); break;
                     case StreamEvent.ReasoningDelta r: reasoning.Append(r.Text); Show(observer, thought.Push(r.Text)); break;

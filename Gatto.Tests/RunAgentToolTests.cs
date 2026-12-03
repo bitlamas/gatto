@@ -236,6 +236,22 @@ public sealed class RunAgentToolTests : IDisposable
         Assert.StartsWith("[run_agent: response truncated — partial result]\nendpoint x: busy\n", result.Text);
     }
 
+    //a reply cut part way is continued, so the report is whole and the resend is no turn of its own
+    [Fact]
+    public async Task A_childs_cut_reply_is_continued_and_the_resend_is_not_a_turn()
+    {
+        var client = new FakeChatClient();
+        client.EnqueueTurn(new StreamEvent.TextDelta("first half, "),
+            new StreamEvent.Truncated("endpoint x: busy") { Again = new Resend(TimeSpan.Zero, 10) });
+        client.EnqueueTurn(new StreamEvent.TextDelta("second half"), new StreamEvent.Finished("stop", null));
+
+        var result = await RunHelper(client, turns: 1);
+
+        Assert.Equal("first half, second half", result.Text);
+        Assert.Contains("1 turn", result.Gloss);
+        Assert.DoesNotContain("2 turns", result.Gloss);
+    }
+
     //a child on the fake client whose first rounds each ask for read_file, ids r1 and on, and the closing turn is the test's
     private static FakeChatClient CallRounds(int count)
     {

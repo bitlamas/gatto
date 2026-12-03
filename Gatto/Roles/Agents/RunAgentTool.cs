@@ -131,7 +131,7 @@ public sealed class RunAgentTool : ITool
             samplingOverrides: sampling, bodyOverrides: body, budgetTokens: _contextBudget, maxRounds: role.Turns, promptSuffix: suffix,
             reasoningHistory: _reasoningHistory, trace: ctx.Trace);
 
-        var observer = new FinalTextObserver();
+        var observer = new FinalTextObserver((tried, of) => _progress?.Invoke($"{role.Name} {_marks.Dot} server failed, retry {tried} of {of}"));
         var sw = Stopwatch.StartNew();
         //the parent's trace and tool.exec span, so the child's spans land in the parent's sidecar under this call
         var result = await subLoop.RunTurnAsync(convo, task, observer, ct, traceParent: ctx.TraceParent, agent: role.Name);
@@ -159,8 +159,9 @@ public sealed class RunAgentTool : ITool
         $"{name} {marks.Dot} {Plural.Of(rounds, "turn")} {marks.Dot} {ElapsedText.Of(elapsed)}";
 
     //keeps only the last round's text, a round whose calls ran or were refused has its text cleared
-    private sealed class FinalTextObserver : ITurnObserver
+    private sealed class FinalTextObserver(Action<int, int> onResend) : ITurnObserver
     {
+        public void OnResendWait(int tried, int of, TimeSpan wait, string said) => onResend(tried, of);
         private readonly StringBuilder _final = new();
         public string FinalText => _final.ToString();
         //set once the turn limit refused a call, and it stays set, so only the outcome tells a cancel apart
@@ -183,14 +184,20 @@ public sealed class RunAgentTool : ITool
     {
         public IAsyncEnumerable<StreamEvent> StreamAsync(ChatRequest request, CancellationToken ct = default)
         {
-            onRound();
+            Count(request);
             return inner.StreamAsync(request, ct);
+        }
+
+        //a round asked for again is the same round
+        private void Count(ChatRequest request)
+        {
+            if (request.Tried == 0) onRound();
         }
 
         //forwarded whole, or a child's request spans would lose their parent
         public IAsyncEnumerable<StreamEvent> StreamAsync(ChatRequest request, long traceParent, CancellationToken ct)
         {
-            onRound();
+            Count(request);
             return inner.StreamAsync(request, traceParent, ct);
         }
 

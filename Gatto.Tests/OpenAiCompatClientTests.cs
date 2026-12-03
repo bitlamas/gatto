@@ -700,7 +700,7 @@ public class OpenAiCompatClientTests
     public async Task A_long_error_is_cut_with_three_dots()
     {
         await using var s = new FakeOpenAiServer();
-        var body = $$$"""{"error":{"code":400,"message":"{{{new string('w', 300)}}}"}}""";
+        var body = $$$"""{"error":{"code":400,"message":"{{{new string('w', 500)}}}"}}""";
         s.Enqueue(new FakeResponse(Status: 400, Body: body));
 
         var ex = await Assert.ThrowsAnyAsync<GattoConnectionException>(() => Collect(Client(s), Req()));

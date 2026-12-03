@@ -371,6 +371,27 @@ public sealed class StreamRenderer : ITurnObserver
     //prefill progress goes to the ticker, which owns the purr row
     public void OnPromptProgress(long total, long processed) => _ticker.SetPromptProgress(total, processed);
 
+    //what the failed reply left open is closed, and the wait goes to the ticker, which owns the purr row
+    public void OnResendWait(int tried, int of, TimeSpan wait, string said)
+    {
+        _ticker.SetResend(tried, of, wait);
+        Guarded(
+            () =>
+            {
+                if (_inReasoning) CloseReasoningBlock();
+                else FlushOpenLine();
+                _model?.CloseOpen();
+                _painter.State.Thinking = false;
+                _written.Clear();
+                _painter.State.Tool = null;
+                _painter.State.ToolInput = null;
+                _painter.State.Waiting = [];
+                _painter.State.WaitingAbove = 0;
+                _painter.Repaint();
+            },
+            () => _surface.Write("\n! " + TermText.Sanitize($"{said} (retry {tried} of {of})") + "\n"));
+    }
+
     public void OnToolCallStart(ToolCall call) => Guarded(
         () =>
         {
@@ -485,6 +506,8 @@ public sealed class StreamRenderer : ITurnObserver
     public void OnWarning(string message) => CommitSystem(message, SystemTone.Warn);
 
     public void OnNotice(string message) => CommitSystem(message, SystemTone.Plain);
+
+    public void OnAside(string message) => CommitSystem(message, SystemTone.Dim);
 
     public void OnFailure(string message) => CommitSystem(message, SystemTone.Fail);
 

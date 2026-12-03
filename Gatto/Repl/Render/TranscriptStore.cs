@@ -94,6 +94,9 @@ public static class TranscriptStore
                     //a letter draws as it did live, folded on its own band, keyed on the field the watch wrote
                     model.Append(LetterItem.From(m));
                     break;
+                case "user" when m.By == ContinueRecord.By:
+                    //the notice the turn raised beside it is saved as its own line and draws from that
+                    break;
                 case "user" when m.By is not null:
                     //a tool's pictures draw as their block, never as the user's words
                     model.Append(ImageBlockItem.From(m));

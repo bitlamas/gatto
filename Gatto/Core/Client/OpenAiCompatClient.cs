@@ -54,7 +54,56 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
     public IAsyncEnumerable<StreamEvent> StreamAsync(ChatRequest request, CancellationToken ct = default) =>
         StreamAsync(request, 0, ct);
 
+    //sends again what the server failed, on the endpoint's word and only while the model has written nothing
     public async IAsyncEnumerable<StreamEvent> StreamAsync(
+        ChatRequest request, long traceParent, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var tried = request.Tried;
+        while (true)
+        {
+            Resend? again = null;
+            var said = "";
+            var wrote = false;
+            await using (var once = OnceAsync(request, traceParent, ct).GetAsyncEnumerator(ct))
+                while (again is null)
+                {
+                    StreamEvent? ev = null;
+                    try { if (await once.MoveNextAsync()) ev = once.Current; }
+                    catch (GattoHttpStatusException ex) when (!wrote && ex is not GattoContextOverflowException
+                        && (again = ResendAfter(ex.StatusCode, ex.Body, tried)) is not null)
+                    {
+                        said = ex.Message;
+                        break;
+                    }
+                    if (ev is null) yield break;
+                    if (ev is StreamEvent.Truncated cut)
+                    {
+                        var word = ResendAfter(200, cut.Body, tried);
+                        if (word is not null && !wrote)
+                        {
+                            again = word;
+                            said = cut.Said ?? $"endpoint {NowName}: the stream stopped before the reply";
+                            break;
+                        }
+                        ev = cut with { Again = word, Tried = tried };
+                    }
+                    if (IsDelta(ev)) wrote = true;
+                    yield return ev;
+                }
+            tried++;
+            yield return new StreamEvent.Waiting(tried, again!.Of, again.Wait, said);
+            await Task.Delay(again.Wait, ct);
+        }
+    }
+
+    //a script that throws gives up, so the provider's own sentence is what the user reads
+    private Resend? ResendAfter(int status, string body, int tried)
+    {
+        try { return Now.Resend?.Invoke(status, body, tried) is { } r && tried < r.Of && r.Wait >= TimeSpan.Zero ? r : null; }
+        catch (Exception) { return null; }
+    }
+
+    private async IAsyncEnumerable<StreamEvent> OnceAsync(
         ChatRequest request, long traceParent, [EnumeratorCancellation] CancellationToken ct)
     {
         using var span = trace.Open(Trace.Request, traceParent);
@@ -84,7 +133,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
             if (traced && login.BeforeSend) span.Set("logged_in_first", 1);   //the time to first byte then holds the login, and a send that failed after it still shows it
         }
         string? errBody = null;
-        //one retry at most, on the status alone and before a byte of the stream, so nothing the model said is ever asked twice
+        //one retry of a refused bearer or client at most, on the status alone and before a byte of the stream, so nothing the model said is ever asked twice
         if ((int)resp.StatusCode is 401 or 403 or 426)
         {
             errBody = await resp.Content.ReadAsStringAsync(ct);
@@ -105,7 +154,7 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
         {
             //parse the whole body before truncating, the trailing n_ctx field sits past the display limit
             errBody ??= await resp.Content.ReadAsStringAsync(ct);
-            var display = $"endpoint {NowName} returned {(int)resp.StatusCode}: {Truncate(ServerSaid(errBody), 200)}";
+            var display = $"endpoint {NowName} returned {(int)resp.StatusCode}: {Truncate(ServerSaid(errBody), SaidMax)}";
             //the server answered, so the status travels typed, no caller re-reads it out of the display string
             throw wire.Refused(request, (int)resp.StatusCode, errBody, display)
                 ?? new GattoHttpStatusException(display, (int)resp.StatusCode, errBody);
@@ -180,12 +229,12 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
 
             if (reader.Failed)
             {
-                var sentence = $"endpoint {NowName}: {Truncate(ServerSaid(reader.FailedPayload ?? payload), 200)}";
+                var sentence = $"endpoint {NowName}: {Truncate(ServerSaid(reader.FailedPayload ?? payload), SaidMax)}";
                 //nothing the model said reached a screen, so the request failed as a refused one does
                 if (!yieldedDelta && !chunkEvents.Exists(IsDelta))
                     throw new GattoHttpStatusException(sentence, (int)resp.StatusCode, reader.FailedPayload ?? payload);
                 foreach (var e in chunkEvents) yield return e;
-                yield return new StreamEvent.Truncated(sentence);
+                yield return new StreamEvent.Truncated(sentence) { Body = reader.FailedPayload ?? payload };
                 yield break;
             }
 
@@ -454,6 +503,8 @@ public sealed class OpenAiCompatClient : IChatClient, Gatto.Core.Client.ITokenCo
             if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) return p.Value;
         return null;
     }
+
+    private const int SaidMax = 400;   //a provider's sentence ends with the request id its support asks for
 
     //a cut ends in three dots, so the reader knows the server's sentence went on. plain ASCII, since this text is not drawn through the glyph table
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "...";

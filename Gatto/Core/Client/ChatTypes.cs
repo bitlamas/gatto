@@ -41,7 +41,9 @@ public sealed record ChatRequest(string Model, IReadOnlyList<ChatMessage> Messag
     IReadOnlyList<ToolSpec>? Tools = null,
     JsonElement? SamplingOverrides = null, JsonElement? BodyOverrides = null,
     //none keeps the tools listed, so the prompt's prefix holds, while the model may not call one
-    string? ToolChoice = null);
+    string? ToolChoice = null,
+    //resends this round has spent, so a reply cut part way and asked for again counts toward the same limit
+    int Tried = 0);
 
 public abstract record StreamEvent
 {
@@ -55,5 +57,12 @@ public abstract record StreamEvent
     //the Timings argument defaults to null so existing 2-arg call sites stay source-compatible
     public sealed record Finished(string? FinishReason, Usage? Usage, string? Timings = null, string? ServedModel = null, string? Items = null) : StreamEvent;
     //said is the provider's own sentence when it ended the stream with a failure, null when the stream just stopped
-    public sealed record Truncated(string? Said = null) : StreamEvent;
+    public sealed record Truncated(string? Said = null) : StreamEvent
+    {
+        public string Body { get; init; } = "";   //the failure's payload, empty when the stream just stopped
+        public Resend? Again { get; init; }   //the endpoint's word on asking again, set only once the model wrote something
+        public int Tried { get; init; }
+    }
+    //the server failed the request before the model wrote anything, and the same bytes go out again after the wait
+    public sealed record Waiting(int Tried, int Of, TimeSpan Wait, string Said) : StreamEvent;
 }

@@ -509,6 +509,21 @@ public class CompactorTests
         Assert.Null(summary);
     }
 
+    //a summary the server failed before its first word is asked for again, and the wait is said
+    [Fact]
+    public async Task SummarizeAsync_says_the_wait_and_returns_the_summary_that_follows()
+    {
+        var client = new FakeChatClient();
+        client.EnqueueTurn(new StreamEvent.Waiting(1, 10, TimeSpan.Zero, "endpoint x: busy"),
+            new StreamEvent.TextDelta("Immediate next step: the summary"), new StreamEvent.Finished("stop", null));
+        var obs = new RecordingObserver();
+
+        var summary = await new Compactor(client, "m").SummarizeAsync(SmallConvo(), obs, default);
+
+        Assert.Equal("Immediate next step: the summary", summary);
+        Assert.Contains("endpoint x: busy (retry 1 of 10)", obs.Warnings);
+    }
+
     private sealed class ScriptedClient(Func<ChatRequest, int, IEnumerable<StreamEvent>> script) : IChatClient
     {
         public readonly List<ChatRequest> Requests = new();

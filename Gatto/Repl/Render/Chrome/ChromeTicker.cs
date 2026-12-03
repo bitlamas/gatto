@@ -45,6 +45,8 @@ public sealed class ChromeTicker(ChromePainter painter, object gate, ISlotsReade
     private int _prefillEpoch;
     //the epoch the tick last saw. a newer one means the held answer predates the prefill end, so the tick drops it before drawing
     private int _seenEpoch;
+    //the wait before a failed request goes out again, its end on the turn's clock, inert once that passes
+    private (int Tried, int Of, long UntilMs)? _resend;
 
     public Action<Exception>? OnFault { get; set; }
 
@@ -112,6 +114,13 @@ public sealed class ChromeTicker(ChromePainter painter, object gate, ISlotsReade
             + $" {g.Dot} {g.Down} " + K(tokens) + Sigma(tokens, toolTokens, g);
     }
 
+    //the row while a failed request waits to go out again, counting down what is left
+    public static string ResendRow(string kaomoji, int tried, int of, long leftMs, GlyphSet? glyphs)
+    {
+        var g = glyphs ?? GlyphSet.Unicode;
+        return kaomoji + $" server failed, retry {tried} of {of} in " + FormatElapsed((leftMs + 999) / 1000 * 1000) + $" {g.Dot} Ctrl+C to stop";
+    }
+
     //the committed turn-cost line, the same face as the live purr in past tense, with the same down and sigma shape
     public static string CompletionText(string kaomoji, long elapsedMs, long tokens, long toolTokens,
         GlyphSet? glyphs, string? timeOfDay = null) =>
@@ -153,6 +162,12 @@ public sealed class ChromeTicker(ChromePainter painter, object gate, ISlotsReade
     //wall clock minus the waits on the user minus the grace, so the live purr and the committed line can't drift. callers floor it at 0, CompletionRow doesn't
     private long ShownMs(long wallMs) => wallMs - _wait.TotalAt(wallMs) - GraceMs;
 
+    //a failed request goes out again after the wait, safe outside a turn
+    public void SetResend(int tried, int of, TimeSpan wait)
+    {
+        lock (gate) _resend = (tried, of, (_clock?.ElapsedMilliseconds ?? 0) + (long)wait.TotalMilliseconds);
+    }
+
     public void AddTokenChars(long chars)
     {
         Interlocked.Add(ref _tokenChars, chars);
@@ -191,6 +206,7 @@ public sealed class ChromeTicker(ChromePainter painter, object gate, ISlotsReade
             _promptEstimate = promptTokensEstimate;
             _lastPollMs = -1;
             _painted = null;
+            _resend = null;
             _wait.Restart();
             _clock = Stopwatch.StartNew();
             _cts = new CancellationTokenSource();
@@ -256,6 +272,12 @@ public sealed class ChromeTicker(ChromePainter painter, object gate, ISlotsReade
                     {
                         //a wait on the user with no panel, a login in the browser, takes the purr row with the waiting words while the turn clock stays frozen
                         painter.State.PurrText = WaitingRow(_wait.OpenAt(ms), tokens, toolTokens, painter.Glyphs);
+                        painter.State.ToolWait = null;
+                        painter.State.BlinkOn = true;
+                    }
+                    else if (_resend is { } resend && ms < resend.UntilMs)
+                    {
+                        painter.State.PurrText = ResendRow(_kaomoji, resend.Tried, resend.Of, resend.UntilMs - ms, painter.Glyphs);
                         painter.State.ToolWait = null;
                         painter.State.BlinkOn = true;
                     }

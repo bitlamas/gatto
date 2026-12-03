@@ -51,6 +51,8 @@ public interface ITurnObserver
     void OnImagesDelivered(ChatMessage record) { }
     //the server's prefill progress for the request in flight, and only the rich renderer shows it
     void OnPromptProgress(long total, long processed) { }
+    //the server failed the request and it goes out again after the wait, a renderer with no live row says it as a line
+    void OnResendWait(int tried, int of, TimeSpan wait, string said) => OnNotice($"{said} (retry {tried} of {of})");
     //the traced turn's span, told before the first round, so a renderer can open its delta spans under it
     void OnTurnSpan(long id) { }
     void OnToolCallStart(ToolCall call);
@@ -58,6 +60,7 @@ public interface ITurnObserver
     void OnWarning(string message);
     //news that asks for nothing, and a thing that did not work. an observer that draws one kind of line draws both as a warning
     void OnNotice(string message) => OnWarning(message);
+    void OnAside(string message) => OnNotice(message);   //news about the turn itself, grey where a renderer has colour
     void OnFailure(string message) => OnWarning(message);
     void OnUsage(Usage usage);
     //a compaction was adopted and tail is the last message it replaces, told before the swap, so a renderer can keep the lines the compaction raised against it
@@ -287,6 +290,8 @@ public sealed class AgentLoop(
         var madeProgressSinceRescue = false;
         //the image record the last round appended, which the next request alone may withdraw
         ChatMessage? imageRecord = null;
+        var tried = 0;   //the resends this round has spent, back to none once a round answers
+        var triedOf = 0;
         convo.Append(userRecord);
         OnShown?.Invoke(userRecord);
         while (true)
@@ -372,6 +377,7 @@ public sealed class AgentLoop(
             string? turnServed = null;
             string? turnItems = null;   //the round's output items, recorded only on a completed round
             string? truncatedSaid = null;
+            StreamEvent.Truncated? cutShort = null;
 
             var (requestMessages, elidedCount, stillOver, elidedThrough) = shaped;   //shaped after any compaction above, so it describes the live conversation
             var previousPrompt = usageState?.LastPromptTokens;   //read before this request records its own count and frontier
@@ -409,7 +415,7 @@ public sealed class AgentLoop(
             try
             {
                 await foreach (var ev in client.StreamAsync(
-                    new ChatRequest(model, requestMessages, tools.Specs(), samplingOverrides, bodyOverrides), turnSpan, ct))
+                    new ChatRequest(model, requestMessages, tools.Specs(), samplingOverrides, bodyOverrides, Tried: tried), turnSpan, ct))
                 {
                     switch (ev)
                     {
@@ -421,6 +427,10 @@ public sealed class AgentLoop(
                             observer.OnToolCallDelta(d.Name, d.PartialArguments, d.Index);
                             break;
                         case StreamEvent.PromptProgress pg: observer.OnPromptProgress(pg.Total, pg.Processed); break;
+                        case StreamEvent.Waiting w:
+                            (tried, triedOf) = (w.Tried, w.Of);
+                            observer.OnResendWait(w.Tried, w.Of, w.Wait, w.Said);
+                            break;
                         case StreamEvent.ToolCallReady c: calls.Add(c.Call); break;
                         case StreamEvent.Finished f:
                             Release();
@@ -452,7 +462,7 @@ public sealed class AgentLoop(
                             if (f.FinishReason == "length")
                                 Warn("response truncated by token limit (finish_reason=length)");
                             break;
-                        case StreamEvent.Truncated cut: truncated = true; truncatedSaid = cut.Said; break;
+                        case StreamEvent.Truncated cut: truncated = true; truncatedSaid = cut.Said; cutShort = cut; break;
                     }
                 }
             }
@@ -516,6 +526,40 @@ public sealed class AgentLoop(
             //the reply records how its request was cut, and the ratio the next one will use, only when something was cut. a reply cut short records it too, so a resume re-cuts what the server last read
             var shape = usageState is { ElidedThrough: > 0 } us ? new ShapeMark(us.ElidedThrough, us.Ratio) : null;
 
+            //a reply the server cut is asked for again, a written answer kept and continued and anything less dropped
+            if (truncated && !cancelled && cutShort is { Again: { } again } cutOff)
+            {
+                var written = cleanText.Trim().Length > 0;
+                if (written) convo.AddAssistant(cleanText + TurnLines.TruncatedMark, reasoningContent: cleanReasoning, stripped: strippedCount, shape: shape);
+                if (begun.Count > 0) observer.OnAside(TurnLines.Discarded("reply cut off", begun.Count));
+                if (written) Persist(convo, observer);
+                (tried, triedOf) = (cutOff.Tried + 1, again.Of);
+                observer.OnResendWait(tried, again.Of, again.Wait, cutOff.Said ?? "the stream stopped part way");
+                try { await Task.Delay(again.Wait, ct); }
+                catch (OperationCanceledException)
+                {
+                    //the record a cancel leaves, so the next message never follows a user message
+                    if (!written) convo.AddAssistant(TurnLines.TruncatedMark, reasoningContent: cleanReasoning, stripped: strippedCount, shape: shape);
+                    Warn("turn cancelled");
+                    return new TurnResult(TurnOutcome.Cancelled, finishReason, null, round, lastWarning);
+                }
+                if (written)
+                {
+                    var ask = ContinueRecord.Build(convo);
+                    convo.Append(ask);
+                    OnShown?.Invoke(ask);
+                    Persist(convo, observer);
+                    observer.OnAside(ContinueRecord.Notice);
+                }
+                else
+                {
+                    roundStarts.RemoveAt(roundStarts.Count - 1);   //the round starts again where it did
+                    imageRecord = imageBefore;
+                }
+                round--;   //a resent round is the same round, so it spends none of a child's limit
+                continue;
+            }
+
             if (truncated)
             {
                 //mark the partial output and drop the in-flight calls, a Ctrl+C says cancelled rather than truncated
@@ -535,6 +579,8 @@ public sealed class AgentLoop(
                     finishReason, cancelled ? null : TruncationKind.Stream, round, lastWarning);
             }
 
+            var answeredOn = tried;
+            tried = 0;
             if (cleanText.Length == 0 && calls.Count == 0)
             {
                 //a turn with no text and no calls records nothing, the chat template rejects an empty assistant message on every later replay
@@ -544,6 +590,7 @@ public sealed class AgentLoop(
             }
 
             convo.AddAssistant(cleanText, calls.Count > 0 ? calls : null, turnUsage, turnTimings, cleanReasoning, strippedCount, shape, turnServed, turnItems);
+            if (answeredOn > 0) observer.OnAside($"server hiccup, replied on retry {answeredOn}/{triedOf}");
 
             if (calls.Count == 0)
             {

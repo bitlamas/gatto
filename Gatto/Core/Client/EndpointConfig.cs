@@ -39,6 +39,9 @@ public sealed class LoginScreen(Action<string> say, Action<string> open)
     public void Open(string url) => open(url);
 }
 
+//the wait before a failed request is sent again and how many times it may be, null in its place gives up
+public sealed record Resend(TimeSpan Wait, int Of);
+
 //chat posts chat completions and responses posts the responses api, a provider that serves only the second needs it
 public enum Wire { Chat, Responses }
 
@@ -60,6 +63,7 @@ public sealed record EndpointConfig(
     Func<CancellationToken, Task<ModelCatalogue>>? Catalogue = null,
     Func<CancellationToken, Task<IReadOnlyList<Allowance>>>? Usage = null,
     Func<JsonElement, decimal?>? Cost = null,
+    Func<int, string, int, Resend?>? Resend = null,   //status, body and resends so far of a request the server failed, an empty body for a stream that just stopped
     Wire Wire = Wire.Chat)   //the request shape the endpoint speaks, fixed for a session with its base url
 {
     //redacted on purpose, the record's own ToString would print ApiKey into any log line or error message
@@ -68,7 +72,7 @@ public sealed record EndpointConfig(
         $"Thinking = {Thinking}, ApiKey = {(ApiKey is null ? "null" : "***")}, " +
         $"Headers = {Set(Headers)}, Quota = {Set(Quota)}, " +
         $"Models = {(Models is null ? "null" : string.Join(",", Models))}, Owner = {Owner ?? "null"}, " +
-        $"Login = {Set(Login)}, LoggedIn = {Set(LoggedIn)}, Logout = {Set(Logout)}, Retry = {Set(Retry)}, " +
+        $"Login = {Set(Login)}, LoggedIn = {Set(LoggedIn)}, Logout = {Set(Logout)}, Retry = {Set(Retry)}, Resend = {Set(Resend)}, " +
         $"Catalogue = {Set(Catalogue)}, Usage = {Set(Usage)}, Cost = {Set(Cost)}, Wire = {Wire} }}";
 
     private static string Set(Delegate? d) => d is null ? "null" : "set";

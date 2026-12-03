@@ -127,8 +127,8 @@ public class ResponsesWireTests
     public async Task Failure_sentence_is_cut_and_has_a_fallback()
     {
         var longOne = await Assert.ThrowsAsync<GattoHttpStatusException>(() =>
-            Run(ResponsesStreams.FailedWith("{\"message\":\"" + new string('a', 300) + "\"}")));
-        Assert.Equal("endpoint t: " + new string('a', 200) + "...", longOne.Message);
+            Run(ResponsesStreams.FailedWith("{\"message\":\"" + new string('a', 500) + "\"}")));
+        Assert.Equal("endpoint t: " + new string('a', 400) + "...", longOne.Message);
         var bare = await Assert.ThrowsAsync<GattoHttpStatusException>(() => Run(ResponsesStreams.FailedWith("{\"code\":7}")));
         Assert.StartsWith("endpoint t: ", bare.Message);
     }

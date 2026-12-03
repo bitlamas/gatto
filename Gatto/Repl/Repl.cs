@@ -710,6 +710,10 @@ public sealed partial class Repl(
         {
             switch (m.Role)
             {
+                //a continue message is gatto's, so it is said as the notice its turn raised and never echoed as typed
+                case "user" when m.By == ContinueRecord.By:
+                    observer.OnAside(ContinueRecord.Notice);
+                    break;
                 //a tool's pictures are gatto's record, drawn as their block where a face has one and never echoed as typed
                 case "user" when m.By is not null:
                     echoImages?.Invoke(m);

@@ -91,7 +91,8 @@ public static class ContextCount
         //a background end is gatto's record, not the user's words, so it counts on its own line
         var ends = chat.Where(m => m.Role == "user" && m.Background is not null).ToList();
         //a tool's image record is gatto's too, counted on its own line with the pictures it carries
-        var images = chat.Where(m => m.Role == "user" && m.By is not null).ToList();
+        var images = chat.Where(m => m.Role == "user" && m.By == ImageDelivery.By).ToList();
+        var continues = chat.Where(m => m.Role == "user" && m.By == ContinueRecord.By).ToList();
         var typed = chat.Where(m => m.Role == "user" && m.Background is null && m.By is null).ToList();
         parts.Add(new ContextPartText("user", ContextGroup.Messages, Join(typed.Select(m => m.Content)), Pictures: typed.Sum(m => m.Images?.Count ?? 0)));
         if (ends.Count > 0)
@@ -101,6 +102,8 @@ public static class ContextCount
             var pictures = images.Sum(m => m.Images?.Count ?? 0);
             parts.Add(new ContextPartText("images", ContextGroup.Messages, Join(images.Select(m => m.Content)), $"{pictures}", pictures));
         }
+        if (continues.Count > 0)
+            parts.Add(new ContextPartText("continues", ContextGroup.Messages, Join(continues.Select(m => m.Content)), $"{continues.Count}"));
         parts.Add(new ContextPartText("assistant", ContextGroup.Messages, Join(chat.Where(m => m.Role == "assistant")
             .SelectMany(m => new[] { m.Content }.Concat(m.ToolCalls?.Select(c => c.Name + c.ArgumentsJson) ?? [])))));
         parts.Add(new ContextPartText("reasoning", ContextGroup.Reasoning, Join(chat.Select(m => m.ReasoningContent))));
