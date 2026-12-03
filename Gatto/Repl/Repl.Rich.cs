@@ -272,10 +272,11 @@ public sealed partial class Repl
         if (sessionName is { } resumedName) altScreen.Name(TerminalTitle.Named(resumedName));   //a resumed session opens with its own name on the tab
 
         //the banner is the transcript's first item
-        model.Append(BannerItem(theme, DisplayRole(), roleAvatar, modelName, versionLine, _glyphs, roleName));
+        var banner = BannerItem(theme, DisplayRole(), roleAvatar, modelName, versionLine, _glyphs, roleName);
+        banner.Aside = memoryAside;
+        if (memoryAside is not null) _asideBanner = banner;   //the loop's timer takes the note away
+        model.Append(banner);
 
-        //the memory-truncation notice, a system row right after the banner and above any resumed transcript
-        if (memoryWarning is not null) renderer.CommitSystem(memoryWarning, SystemTone.Warn);
         if (cloudNotice is not null) renderer.CommitSystem(cloudNotice);
         if (servedNotice is not null) renderer.CommitSystem(servedNotice, transient: true);   //what this launch found serving, which the next resume says for itself
         //the list as it stands now, a warning raised between here and the route below still reaches stderr alone

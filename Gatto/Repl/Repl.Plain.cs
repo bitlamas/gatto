@@ -22,8 +22,8 @@ public sealed partial class Repl
         var sep = $" {_glyphs.Dot} ";
         Console.WriteLine($"gatto{sep}{(DisplayRole() is { } shown ? shown + sep : "")}{Gatto.Core.Models.ServedModelName.Display(modelName)}{sep}v{Gatto.Core.GattoVersion.String}");
         Console.WriteLine("(/quit to exit, /new to reset, Ctrl+C aborts a turn)");
-        //the same system line the rich path commits, printed literally here, plain has no renderer to hang the marker on
-        if (memoryWarning is not null) Console.WriteLine($"{_glyphs.Notice} " + memoryWarning);
+        //the note the rich banner carries at its edge, a line of its own here, where no row can be taken back
+        if (memoryAside is not null) Console.WriteLine($"{_glyphs.Notice} " + memoryAside.Text);
         if (cloudNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + cloudNotice);
         if (servedNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + servedNotice);
         foreach (var w in LaunchWarningsNow()) Console.WriteLine($"{_glyphs.Notice} " + TermText.Sanitize(w));   //an extension's error text reaches this list, so strip it like OnWarning does

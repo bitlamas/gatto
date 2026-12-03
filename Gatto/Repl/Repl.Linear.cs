@@ -110,6 +110,10 @@ public sealed partial class Repl
         var hintTimer = new System.Threading.Timer(_ => RepaintChrome(), null, Timeout.Infinite, Timeout.Infinite);
         //the timer only wakes the frame, and each hint's own staleness check drops it when RefreshStatus runs
         _armHintExpiry = ms => hintTimer.Change(ms, Timeout.Infinite);
+        //one shot that takes the banner's note away, armed again by each banner that carries one
+        var asideTimer = new System.Threading.Timer(_ => { lock (s.Gate) { if (!stopped && DropAside()) s.Painter.Repaint(); } }, null, Timeout.Infinite, Timeout.Infinite);
+        _armAsideExpiry = () => asideTimer.Change(AsideMs, Timeout.Infinite);
+        if (_asideBanner is not null) _armAsideExpiry();
         void OnHintChanged()
         {
             RepaintChrome();
@@ -414,6 +418,7 @@ public sealed partial class Repl
             //cancel the loop before loopCts is disposed, a /quit exit breaks the while without cancelling and the resize poller's next Task.Delay would throw
             try { loopCts.Cancel(); } catch (ObjectDisposedException) { }
             hintTimer.Dispose();            //stop a pending composer-hint expiry shot
+            asideTimer.Dispose();
             try
             {
                 endedTasks = TeardownChrome(s.Gate, s.Painter, s.Ticker, _chrome, () => stopped = true, Volatile.Read(ref fault),
@@ -819,6 +824,7 @@ public sealed partial class Repl
             _lastBankFailure = null;   //only this rotation's failure may be carried, BankMemory may not run at all
             //the recompose, the bookkeeping and the display reset are one seam, a separate reset would discard the system rows the recompose just committed
             var (next, compose) = NextSession();
+            var banner = BannerItem(s.Theme, DisplayRole(), roleAvatar, modelName, versionLine, s.Glyphs, roleName);
             RotateForNew(compose, held,
                 adopt: fresh =>
                 {
@@ -836,8 +842,13 @@ public sealed partial class Repl
                     s.Ctx?.RecordUsedTokens(null);         //the same for the context figure
                     s.Refresh();                           //a fresh conversation, so the ctx estimate resets too
                 },
-                s.Painter.Model, s.Renderer, BannerItem(s.Theme, DisplayRole(), roleAvatar, modelName, versionLine, s.Glyphs, roleName),
+                s.Painter.Model, s.Renderer, banner,
                 null, carry);
+            lock (s.Gate)
+            {
+                _asideBanner = banner.Aside is null ? null : banner;
+                if (_asideBanner is not null) _armAsideExpiry?.Invoke();
+            }
             //said after the rotation, which would erase it, and never saved, since the tasks were this process's
             if (_endedAtNew > 0) s.Renderer.CommitSystem($"ended {Gatto.Core.Plural.Of(_endedAtNew, "background task")}", transient: true);
             _endedAtNew = 0;

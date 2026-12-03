@@ -65,16 +65,19 @@ public sealed class MemoryWriteTool(Func<int> indexBudgetTokens) : ITool
             $"saved {fileName} — listed from the next session or /new" + BudgetAdvisory(root)));
     }
 
-    //an advisory that never blocks a write, and it measures the uncapped index, the capped one could not report over 100%
+    //states what the next index will leave out and asks for nothing, since the budget is this model's and the facts are every model's
     private string BudgetAdvisory(string root)
     {
         var budget = indexBudgetTokens();
-        if (budget <= 0) return "";   //a misconfigured non-positive budget must never divide by zero
+        if (budget <= 0) return "";   //a misconfigured non-positive budget says nothing
 
-        var chars = MemoryIndex.ComposeUncapped(root).Length;
-        if (chars > 0) chars += 1;   //the composer charges every line its newline, so the measure adds the one the joined text lacks
-        var pct = (int)(100 * (chars / MemoryIndex.CharsPerToken) / budget);
-        return pct >= 80 ? $"\nmemory index at {pct}% of budget — prune or shorten facts" : "";
+        var leftOut = MemoryIndex.Compose(root, budget).TruncatedLines;
+        return leftOut switch
+        {
+            <= 0 => "",
+            1 => "\n1 fact is not listed at this model's budget",
+            _ => $"\n{leftOut} facts are not listed at this model's budget",
+        };
     }
 
     private static string? OptionalString(JsonElement args, string name) =>

@@ -95,8 +95,8 @@ public sealed partial class Repl(
     Func<IReadOnlyList<(string Extension, string Line)>>? listPolicy = null,
     //the commands extensions registered, read beside the built-ins at every site that names a command. null means none registered
     Gatto.Core.Commands.CommandRegistry? commands = null,
-    //the finished sentence for an over-budget memory index, printed once after the banner. a later re-truncation goes through the warn sink instead
-    string? memoryWarning = null,
+    //what the launch banner says in passing about a cut memory index, null when every fact is listed
+    Gatto.Core.Aside? memoryAside = null,
     string? cloudNotice = null,   //said once per home, the first time a session runs on a cloud endpoint
     string? sandboxNotice = null,   //the sandbox line of this launch, on or did not start, which a resume says for itself
     string? wildNotice = null,   //wild on or forbidden at this launch, which a resume says for itself
@@ -289,6 +289,24 @@ public sealed partial class Repl(
 
     //arms a one-shot repaint so a transient hint disappears on its own, the paste handler is wired before the loop's hint timer exists
     private Action<int>? _armHintExpiry;
+
+    //the banner whose note is still showing, null once the note is gone
+    private CommandEchoItem? _asideBanner;
+
+    //how long a banner keeps its note
+    private const int AsideMs = 5000;
+
+    //starts that count again for a banner drawn after the loop began
+    private Action? _armAsideExpiry;
+
+    //takes the note off the banner that still shows one, true when a row changed. the caller holds the gate
+    internal bool DropAside()
+    {
+        if (_asideBanner is not { } banner) return false;
+        banner.Aside = null;
+        _asideBanner = null;
+        return true;
+    }
 
     //how many images this session has pasted, the number in each [Image #N] placeholder
     private int _pastedCount;
@@ -606,6 +624,7 @@ public sealed partial class Repl(
         IReadOnlyList<string> carry)
     {
         var composed = recomposeSystem();
+        if (lead is CommandEchoItem banner) banner.Aside = composed.Aside;   //the new banner says what this composition left out
         adopt(new Conversation(composed.Text, baseline: composed.Baseline));
         RotateDisplay(model, renderer, lead, line, held, carry);
     }

@@ -7,7 +7,23 @@ public static class MemoryIndex
     internal const double CharsPerToken = 3.3;
 
     //null Text means the caller omits the whole ## Memory block, and TruncatedLines counts the whole lines the budget dropped
-    public sealed record LoadResult(string? Text, int TruncatedLines);
+    public sealed record LoadResult(string? Text, int TruncatedLines)
+    {
+        //the facts the index lists, one line each
+        public int ShownLines => string.IsNullOrEmpty(Text) ? 0 : Text.AsSpan().Count('\n') + 1;
+    }
+
+    //the line that closes a cut index in the prompt, in the words the skills list uses for its own
+    public static string LeftOutLine(int n) => n == 1 ? "[1 more fact is not listed here]" : $"[{n} more facts are not listed here]";
+
+    //true for that closing line, which is no fact
+    public static bool IsLeftOutLine(string line) =>
+        line == LeftOutLine(1) || (line.StartsWith('[') && line.EndsWith(" more facts are not listed here]", StringComparison.Ordinal));
+
+    //what the banner says in passing when the budget left facts out, null when it left none
+    public static Aside? Aside(int shown, int leftOut) => leftOut <= 0
+        ? null
+        : new($"memory index: {shown} of {Plural.Of(shown + leftOut, "fact")} shown", $"memory: {shown} of {Plural.Of(shown + leftOut, "fact")}");
 
     //whole lines only, so a partial fact never surfaces, and a file whose first line is blank contributes nothing
     public static LoadResult Compose(string projectRoot, int budgetTokens)
@@ -31,7 +47,7 @@ public static class MemoryIndex
         return new LoadResult(string.Join('\n', lines.Take(included)), lines.Count - included);
     }
 
-    //the whole index with no cap, so memory_write's advisory can report over 100% (Compose truncates at the budget, so it never can)
+    //the whole index with no cap
     public static string ComposeUncapped(string projectRoot) =>
         string.Join('\n', BuildLines(projectRoot));
 

@@ -715,12 +715,30 @@ public sealed record CommandEchoItem(IReadOnlyList<string> LogicalRows, ChatMess
     //the figures of a committed /context report, so the item draws again at any width and the session file can carry them
     public Gatto.Core.Loop.ContextFigures? Context { get; init; }
 
+    private Gatto.Core.Aside? _aside;
+
+    //a note at the right edge of the last row, set to null by its owner when its time is up
+    public Gatto.Core.Aside? Aside { get => _aside; set { if (_aside != value) { _aside = value; MarkContentChanged(); } } }
+
+    //the cells kept clear between the row's own text and the note
+    private const int AsideGap = 2;
+
     protected override IReadOnlyList<string> RenderBody(int width, Theme theme, GlyphSet? glyphs) =>
         DimText is { } text
             ? SoftWrap.Wrap(TermText.Sanitize(text), width, width).Select(s => theme.Paint(s.Text, Theme.Dim)).ToList()
             : Context is { } figures
                 ? [.. Gatto.Repl.Render.ContextReport.Unhung(figures, width, theme, glyphs ?? GlyphSet.Unicode).Select(r => GutterWrap.Hang + r)]
-                : ItemRender.Verbatim(LogicalRows, width);
+                : WithAside(ItemRender.Verbatim(LogicalRows, width), width, theme);
+
+    //the wording that fits goes dim at the right edge, and a window too narrow for either leaves the rows as they are
+    private IReadOnlyList<string> WithAside(IReadOnlyList<string> rows, int width, Theme theme)
+    {
+        if (Aside is not { } aside || rows.Count == 0) return rows;
+        var used = UnicodeWidth.Of(TermText.StripAnsiForWidth(rows[^1]));
+        var fits = new[] { aside.Text, aside.Short }.FirstOrDefault(t => used + AsideGap + UnicodeWidth.Of(t) <= width);
+        if (fits is null) return rows;
+        return [.. rows.Take(rows.Count - 1), rows[^1] + new string(' ', width - used - UnicodeWidth.Of(fits)) + theme.Paint(fits, Theme.Dim)];
+    }
 
     protected override IReadOnlyList<RowWrap> RowWrapsBody(int width, Theme theme, GlyphSet? glyphs) =>
         DimText is { } text

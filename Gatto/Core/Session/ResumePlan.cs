@@ -62,7 +62,7 @@ public static class ResumePlan
     public static ResumeDelta Delta(BaselineSources effective, BaselineSources launch)
     {
         static List<string> Lines(string? memory) => (memory ?? "").Split('\n')
-            .Where(l => l.Trim().Length > 0 && !l.StartsWith("[index truncated", StringComparison.Ordinal)).ToList();
+            .Where(l => l.Trim().Length > 0 && !Gatto.Core.Memory.MemoryIndex.IsLeftOutLine(l)).ToList();
         var was = Lines(effective.Memory);
         var now = Lines(launch.Memory);
         var wasFiles = LastWins(effective.ContextFiles, f => f.Path, f => f.Sha256);

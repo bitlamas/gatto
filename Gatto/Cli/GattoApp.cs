@@ -796,9 +796,6 @@ public static class GattoApp
                       ComposeIndex: () => MemoryIndex.Compose(MemoryDir.FindProjectRoot(cwd), state.MemoryBudget(state.Model)))   //read at call time, since /role and /model reassign model and the budget follows it
                 : null;
 
-            //seeded with the launch reading, so the first reload after the banner does not repeat the over-budget line
-            if (launchRes.MemoryTruncatedLines > 0)
-                state.MemoryNag.ShouldWarn(state.MemoryBudget(state.Model), launchRes.MemoryTruncatedLines);
             //the base URL the client below is built for, /role refuses any switch that resolves to another one
             state.LaunchBaseUrl = state.Endpoint.BaseUrl;
             //a cloud endpoint is no llama-server, so nothing below sends it a /props probe
@@ -1462,7 +1459,7 @@ public static class GattoApp
                 serverGone: () => state.Model is { } served
                     ? ServeLines.GoneLine(new ServeManager(home, ServeCommand.ServerBinaryFor(served, config)).Dead(served.Profile.Port), glyphs)
                     : null,
-                        autoCompact: config.AutoCompact, permissions: permissions, listTools: listTools, listPolicy: listPolicy, listSkills: () => state.Skills, listedSkills: () => state.LastListedSkills, skillsList: config.SkillsList, commands: commands, memoryWarning: launchRes.MemoryTruncatedLines > 0 ? MemoryTruncationWarning(launchRes.MemoryTruncatedLines, cwd) : null, cloudNotice: cloudNotice, sandboxNotice: sandboxLine, wildNotice: wildLaunchNotice, inbox: config.Inbox, inboxPause: config.InboxPause, servedNotice: servedInSession && servedLine is not null ? TermText.Sanitize(ServeNotice.Text(servedLine)) : null, launchWarnings: launchWarnings, cloud: state.Cloud, readUsage: usageMeter.Read, onUsageChanged: repaint => usageMeter.Changed = repaint,piggyback: piggyback, turnAbort: turnAbort,
+                        autoCompact: config.AutoCompact, permissions: permissions, listTools: listTools, listPolicy: listPolicy, listSkills: () => state.Skills, listedSkills: () => state.LastListedSkills, skillsList: config.SkillsList, commands: commands, memoryAside: MemoryIndex.Aside(launchRes.MemoryShownLines, launchRes.MemoryTruncatedLines), cloudNotice: cloudNotice, sandboxNotice: sandboxLine, wildNotice: wildLaunchNotice, inbox: config.Inbox, inboxPause: config.InboxPause, servedNotice: servedInSession && servedLine is not null ? TermText.Sanitize(ServeNotice.Text(servedLine)) : null, launchWarnings: launchWarnings, cloud: state.Cloud, readUsage: usageMeter.Read, onUsageChanged: repaint => usageMeter.Changed = repaint,piggyback: piggyback, turnAbort: turnAbort,
                 //a session with no model talks to a server gatto does not manage, so the notice says that instead of offering a model fix
                 unmanagedNotice: !state.ServedHere() && state.Listed is not { Count: > 0 } && !state.Cloud ? UnmanagedSession.ModelUnavailable(state.LaunchBaseUrl) : null,
                 cloudSwitchHint: unlistedRemote && state.Cloud ? CloudSwitchHint(state.EndpointName) : null,
@@ -1557,10 +1554,6 @@ public static class GattoApp
         if (modelContext is not int ctx || ctx <= 0) return MemoryBudgetFloor;   //an unknown context takes the floor rather than a guess
         return Math.Clamp(ctx * 2 / 100, MemoryBudgetFloor, MemoryBudgetCeiling);
     }
-
-    //the one truncation sentence for the launch line and every reload warning, so the wording cannot drift and truncation is never silent
-    internal static string MemoryTruncationWarning(int facts, string cwd) =>
-        $"memory index over budget: {facts} facts not shown; prune {PathWords.Short(MemoryDir.DirFor(MemoryDir.FindProjectRoot(cwd)), cwd)}{Path.DirectorySeparatorChar}";
 
     //the stop reason a headless caller reads off the -p JSON, and a length cut is a finish reason of length on a completed turn
     internal static string OutcomeString(TurnResult r) => r.Outcome switch   //a length cut stays completed with exit 0, and only this string tells it from a clean stop

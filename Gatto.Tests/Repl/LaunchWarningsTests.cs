@@ -35,14 +35,14 @@ public class LaunchWarningsTests : IDisposable
         Assert.Equal(carry ? [Collision] : [], carried);
     }
 
-    private static async Task<string> RunPlainRepl(string? memoryWarning, IReadOnlyList<string>? launchWarnings)
+    private static async Task<string> RunPlainRepl(Gatto.Core.Aside? memoryAside, IReadOnlyList<string>? launchWarnings)
     {
         var client = new FakeChatClient();
         var loop = new AgentLoop(client, new ToolRegistry(), new HookBus(), new TestToolContext(Path.GetTempPath()), "m");
         var repl = new Gatto.Repl.Repl(
             loop, new Conversation("sys"), "generalist", "m", null, client, null, null, Path.GetTempPath(),
             () => Composed.Text("sys"), _ => new RoleSwitchResult(false, "", null, null, "unused"),
-            memoryWarning: memoryWarning, launchWarnings: launchWarnings);
+            memoryAside: memoryAside, launchWarnings: launchWarnings);
 
         var sw = new StringWriter();
         Console.SetOut(sw);
@@ -52,14 +52,12 @@ public class LaunchWarningsTests : IDisposable
     }
 
     [Fact]
-    public async Task Plain_a_launch_warning_prints_after_the_memory_warning_and_before_the_first_prompt()
+    public async Task Plain_a_launch_warning_prints_after_the_memory_line_and_before_the_first_prompt()
     {
-        var memory = Gatto.Cli.GattoApp.MemoryTruncationWarning(3, Path.Combine(Path.GetTempPath(), "gatto-warning-proj"));
-
-        var output = await RunPlainRepl(memory, [Collision, "second warning"]);
+        var output = await RunPlainRepl(Gatto.Core.Memory.MemoryIndex.Aside(22, 27), [Collision, "second warning"]);
 
         var iBanner = output.IndexOf("/quit to exit", StringComparison.Ordinal);
-        var iMemory = output.IndexOf("⟆ " + memory, StringComparison.Ordinal);
+        var iMemory = output.IndexOf("⟆ memory index: 22 of 49 facts shown", StringComparison.Ordinal);
         var iWarn = output.IndexOf("⟆ " + Collision, StringComparison.Ordinal);
         var iSecond = output.IndexOf("⟆ second warning", StringComparison.Ordinal);
         var iPrompt = output.IndexOf("\n> ", StringComparison.Ordinal);

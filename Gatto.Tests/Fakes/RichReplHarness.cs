@@ -139,6 +139,9 @@ public sealed class RichReplHarness
     //null returns the fixed launch prompt. a warning raised inside this callback appears during a rotation, and the rotation's display reset must not erase it.
     public Func<string>? Recompose { get; set; }
 
+    //what a recompose hands the next banner to say in passing, null as a composition that left nothing out
+    public Gatto.Core.Aside? RecomposeAside { get; set; }
+
     //every seam is injectable, so a test can pin an absence or a real failure. a null modeControl keeps the real win32 control, which a test must never reach.
     public RichReplHarness(string cwd, string systemPrompt = "sys", int width = 100, int height = 30,
         bool mouseEnabled = false, Gatto.Terminal.IConsoleModeControl? modeControl = null,
@@ -196,7 +199,9 @@ public sealed class RichReplHarness
         //what /new clears in a gate, and the slot a gate names a reply's unseen links into, absent as a seat with no gate
         Action? newSession = null, Action<IReadOnlyList<string>>?[]? citedSink = null,
         //the held skills, the rows the prompt listed and the home's list key, absent as a home with no skill
-        Func<Gatto.Core.Skills.SkillSet>? listSkills = null, Func<IReadOnlyList<Gatto.Core.Skills.SkillRow>>? listedSkills = null, bool skillsList = true)
+        Func<Gatto.Core.Skills.SkillSet>? listSkills = null, Func<IReadOnlyList<Gatto.Core.Skills.SkillRow>>? listedSkills = null, bool skillsList = true,
+        //what the launch banner says in passing, absent as a launch whose index lists every fact
+        Gatto.Core.Aside? memoryAside = null)
     {
         Surface = new VtScreenSurface(width, height);
         _tap = new TappedSurface(Surface, _changes);
@@ -213,7 +218,8 @@ public sealed class RichReplHarness
             sessions: sessions, client: Client, configContext: 8192, contextBudget: contextBudget, cwd: cwd,
             permissions: permissions,
             //the closure is assigned after construction so it can see the harness. a test sets it to make the recompose warn or count calls.
-            recomposeSystem: () => Composed.Text(Recompose?.Invoke() ?? systemPrompt),
+            recomposeSystem: () => Composed.Text(Recompose?.Invoke() ?? systemPrompt) with { Aside = RecomposeAside },
+            memoryAside: memoryAside,
             wild: wild, persistWild: persistWild, wildPersisted: wildPersisted, wildFromHome: wildFromHome, sandbox: sandbox,
             switchRole: switchRole ?? (_ => new RoleSwitchResult(false, "", null, null, "no roles in the harness")),
             defaultRole: defaultRole,

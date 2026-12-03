@@ -121,16 +121,16 @@ public class MemoryWriteToolTests : IDisposable
             Run("""{"slug":"../evil","content":"- x","mode":"write"}"""));
 
     [Fact]
-    public async Task Advisory_MeasuresTheUNCAPPEDIndex_SoItCanExceed100Percent()
+    public async Task OverBudget_SaysHowManyFactsTheIndexLeavesOut_AndAsksForNothing()
     {
-        //the advisory measures the uncapped index. a capped one can't pass 100%, and a tight budget reads zero exactly when the warning matters
-        var tool = Tool(budget: 5);   //budget 5 is about 17 characters, one fact already passes it
-        for (var i = 0; i < 6; i++)
-            await Run(tool, $$"""{"slug":"fact-{{i}}","content":"- {{new string('x', 30)}}","mode":"write"}""");
+        var tool = Tool(budget: 15);   //a cap of 49 characters carries one of these facts and not two
+        await Run(tool, $$"""{"slug":"a","content":"- {{new string('x', 30)}}","mode":"write"}""");
+        var two = await Run(tool, $$"""{"slug":"b","content":"- {{new string('y', 30)}}","mode":"write"}""");
+        var three = await Run(tool, $$"""{"slug":"c","content":"- {{new string('z', 30)}}","mode":"write"}""");
 
-        var r = await Run(tool, """{"slug":"last","content":"- one more","mode":"write"}""");
-
-        Assert.Contains("% of budget", r.Text);
+        Assert.EndsWith("\n1 fact is not listed at this model's budget", two.Text, StringComparison.Ordinal);
+        Assert.EndsWith("\n2 facts are not listed at this model's budget", three.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("prune", three.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -141,53 +141,49 @@ public class MemoryWriteToolTests : IDisposable
         var tool = new MemoryWriteTool(() => budget);
 
         var before = await Run(tool, """{"slug":"a","content":"- a fact","mode":"write"}""");
-        Assert.DoesNotContain("% of budget", before.Text);
+        Assert.DoesNotContain("not listed", before.Text);
 
         budget = 1;   //the drop to one mimics a /model switch into a tighter model
         var after = await Run(tool, """{"slug":"b","content":"- another fact","mode":"write"}""");
 
-        Assert.Contains("% of budget", after.Text);
+        Assert.Contains("2 facts are not listed at this model's budget", after.Text);
     }
 
-    //the advisory and the composer count at the same ratio, so a store the composer cannot carry whole reads at 100 or more
+    //budget 11 is a cap of 36 and the one line costs 33, nine tenths of it, and a store the next index carries whole says nothing
     [Fact]
-    public async Task THE_ADVISORY_READS_AT_LEAST_100_WHERE_THE_COMPOSER_DROPS_A_LINE()
+    public async Task ANearlyFullIndexThatStillFits_NoAdvisory()
     {
-        var tool = Tool(budget: 15);
-        await Run(tool, $$"""{"slug":"a","content":"- {{new string('x', 30)}}","mode":"write"}""");
-        var r = await Run(tool, $$"""{"slug":"b","content":"- {{new string('y', 30)}}","mode":"write"}""");
+        var r = await Run(Tool(budget: 11), $$"""{"slug":"a","content":"- {{new string('x', 30)}}","mode":"write"}""");
 
-        Assert.Equal(1, MemoryIndex.Compose(_dir, 15).TruncatedLines);
-        var pct = int.Parse(System.Text.RegularExpressions.Regex.Match(r.Text, @"at (\d+)% of budget").Groups[1].Value);
-        Assert.True(pct >= 100, $"advisory read {pct}%");
+        Assert.Equal(0, MemoryIndex.Compose(_dir, 11).TruncatedLines);
+        Assert.DoesNotContain("not listed", r.Text);
     }
 
-    //budget 7 is a cap of 23.1 and a 23-char line costs 24, so the composer drops it. without the last newline the measure read 99
+    //budget 7 is a cap of 23.1 and a 23-char line costs 24, so the composer drops it and the advisory counts it
     [Fact]
-    public async Task THE_ADVISORY_COUNTS_THE_LAST_NEWLINE_THE_COMPOSER_CHARGES()
+    public async Task THE_ADVISORY_COUNTS_THE_LINE_THE_COMPOSER_DROPS_FOR_ITS_NEWLINE()
     {
         var r = await Run(Tool(budget: 7), $$"""{"slug":"a","content":"- {{new string('x', 21)}}","mode":"write"}""");
 
         Assert.Equal("", MemoryIndex.Compose(_dir, 7).Text);
-        var pct = int.Parse(System.Text.RegularExpressions.Regex.Match(r.Text, @"at (\d+)% of budget").Groups[1].Value);
-        Assert.True(pct >= 100, $"advisory read {pct}%");
+        Assert.Contains("1 fact is not listed at this model's budget", r.Text);
     }
 
     [Fact]
     public async Task UnderBudget_NoAdvisory()
     {
         var r = await Run("""{"slug":"x","content":"- small","mode":"write"}""");
-        Assert.DoesNotContain("% of budget", r.Text);
+        Assert.DoesNotContain("not listed", r.Text);
     }
 
     [Fact]
-    public async Task ZeroOrNegativeBudget_NoAdvisory_NoDivideByZero()
+    public async Task ZeroOrNegativeBudget_NoAdvisory()
     {
-        //the config layer allows a zero or negative budget and the advisory divides by it, the guard returns nothing
+        //the config layer allows a zero or negative budget, and the guard returns nothing for one
         var zero = await Run(new MemoryWriteTool(() => 0), """{"slug":"x","content":"- x","mode":"write"}""");
-        Assert.DoesNotContain("% of budget", zero.Text);
+        Assert.DoesNotContain("not listed", zero.Text);
 
         var negative = await Run(new MemoryWriteTool(() => -5), """{"slug":"y","content":"- y","mode":"write"}""");
-        Assert.DoesNotContain("% of budget", negative.Text);
+        Assert.DoesNotContain("not listed", negative.Text);
     }
 }

@@ -90,14 +90,14 @@ public class MemoryLaunchWarningTests : IDisposable
 
     public void Dispose() { Console.SetIn(_origIn); Console.SetOut(_origOut); }
 
-    private static async Task<string> RunPlainRepl(string? memoryWarning)
+    private static async Task<string> RunPlainRepl(Gatto.Core.Aside? memoryAside)
     {
         var client = new FakeChatClient();
         var loop = new AgentLoop(client, new ToolRegistry(), new HookBus(), new TestToolContext(Path.GetTempPath()), "m");
         var repl = new Gatto.Repl.Repl(
             loop, new Conversation("sys"), "generalist", "m", null, client, null, null, Path.GetTempPath(),
             () => Composed.Text("sys"), _ => new RoleSwitchResult(false, "", null, null, "unused"),
-            memoryWarning: memoryWarning);
+            memoryAside: memoryAside);
 
         var sw = new StringWriter();
         Console.SetOut(sw);
@@ -109,12 +109,10 @@ public class MemoryLaunchWarningTests : IDisposable
     [Fact]
     public async Task LaunchWarning_PrintedAfterTheBanner_BeforeTheFirstPrompt()
     {
-        var warning = Gatto.Cli.GattoApp.MemoryTruncationWarning(3, Path.Combine(Path.GetTempPath(), "gatto-warning-proj"));
-
-        var output = await RunPlainRepl(warning);
+        var output = await RunPlainRepl(Gatto.Core.Memory.MemoryIndex.Aside(22, 27));
 
         var iBanner = output.IndexOf("/quit to exit", StringComparison.Ordinal);
-        var iWarn = output.IndexOf("⟆ " + warning, StringComparison.Ordinal);
+        var iWarn = output.IndexOf("⟆ memory index: 22 of 49 facts shown", StringComparison.Ordinal);
         var iPrompt = output.IndexOf("\n> ", StringComparison.Ordinal);
         Assert.True(iBanner >= 0 && iWarn > iBanner && iWarn < iPrompt, output);
     }
@@ -122,6 +120,6 @@ public class MemoryLaunchWarningTests : IDisposable
     [Fact]
     public async Task NoLaunchWarning_NothingExtraPrinted()
     {
-        Assert.DoesNotContain("memory index over budget", await RunPlainRepl(null), StringComparison.Ordinal);
+        Assert.DoesNotContain("memory index", await RunPlainRepl(null), StringComparison.Ordinal);
     }
 }

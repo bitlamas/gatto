@@ -41,7 +41,11 @@ public sealed record SessionBaseline(
     string? Endpoint = null);   //the endpoint name the session ran on, null only in a record written before the field existed
 
 //a composed system text and the baseline it came from, built only in full, since a dropped baseline makes the next resume reset
-public sealed record ComposedSystem(string Text, SessionBaseline? Baseline);
+public sealed record ComposedSystem(string Text, SessionBaseline? Baseline)
+{
+    //what the banner of this composition says in passing, null when it has nothing to say
+    public Aside? Aside { get; init; }
+}
 
 //the note a resume carries to the model, with the values it brings the model up to
 public sealed record SessionUpdate(string Text, BaselineSources Sources, int BaseSeq);

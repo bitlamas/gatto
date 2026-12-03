@@ -86,10 +86,7 @@ public static class RoleComposition
             : MemoryHeading + "\n"
               + (string.IsNullOrWhiteSpace(cwd) ? "" : MemoryLocation(cwd) + "\n")
               + MemoryStaleness + "\n" + memoryIndex
-              //count facts here, since what the budget drops is whole facts while the operator prunes files
-              + (memoryTruncatedLines > 0
-                  ? $"\n[index truncated at budget — {Plural.Of(memoryTruncatedLines, "fact")} not shown]"
-                  : "");
+              + (memoryTruncatedLines > 0 ? "\n" + Gatto.Core.Memory.MemoryIndex.LeftOutLine(memoryTruncatedLines) : "");
 
         //every extension's policy line, in one block ordered by extension name. the block sits upstream of the context files, so the user's own notes keep the last word
         var policyOrdered = (policyLines ?? Array.Empty<(string Extension, string Line)>()).OrderBy(p => p.Extension, StringComparer.Ordinal).ToList();

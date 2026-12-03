@@ -9,7 +9,7 @@ namespace Gatto.Roles.Models;
 //the decision core's answer, mapped by the caller into the record the Repl sees, with the model and composition null on failure
 internal sealed record ModelSwitchOutcome(
     bool Success, string ModelId, string? SystemText, int? ContextBudget,
-    string? Message, Model? Model, Composition? Composition, int MemoryTruncatedLines = 0);
+    string? Message, Model? Model, Composition? Composition);
 
 //where a /model switch goes: the name the next request carries, a refusal, or the serving machinery of the server gatto starts
 internal enum SwitchRoute { ByName, Refuse, Serve }
@@ -62,7 +62,7 @@ internal static class ModelSwitch
 
         //the caller persists and recomposes after the server work, so a failed start never leaves default_model written for weights that never loaded
         return new ModelSwitchOutcome(true, model.Id, comp.SystemText, model.Profile.Context, null,
-            model, comp, memory.TruncatedLines);
+            model, comp);
     }
 
     //commit a decision that was already made and proven, separate from Decide so the caller can put the serving change between them

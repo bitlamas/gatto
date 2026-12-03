@@ -6,28 +6,43 @@ namespace Gatto.Tests;
 [Collection("e2e")]
 public class MemoryRichSurfaceTests
 {
+    private static string BannerRow(string screen) => screen.Split('\n').Single(r => r.Contains("gatto · ", StringComparison.Ordinal));
+
     [Fact]
-    public async Task AWarningRaisedDuringTheBoundaryRecompose_SurvivesTheRotation_AndIsVISIBLE()
+    public async Task TheLaunchBannerCarriesTheMemoryNoteAtItsRightEdge_AndNoRowOfItsOwn()
     {
-        //the /new path recomposes and warns, then rotates and resets the display model
-        var h = new RichReplHarness(Path.GetTempPath());
-        var warned = false;
-        h.Recompose = () =>
-        {
-            if (!warned) { warned = true; h.Warn.Warn("memory index over budget — 7 facts not shown; prune .gatto\\memory\\"); }
-            return "sys";
-        };
-        h.Keys.Line("/new").Line("/quit");
+        var h = new RichReplHarness(Path.GetTempPath(), memoryAside: Gatto.Core.Memory.MemoryIndex.Aside(22, 27));
+        h.Keys.Line("/quit");
 
         await h.RunAsync();
 
         var screen = h.ScreenText();
-        Assert.Contains("7 facts not shown", screen);          //the payload survived intact.
-        //assert the order, the rotation resets the screen, so a warning replayed after it sits under the new banner
-        var iWarn = screen.IndexOf("memory index over budget", StringComparison.Ordinal);
-        var iBanner = screen.IndexOf("gatto · ", StringComparison.Ordinal);
-        Assert.True(iWarn >= 0, $"the warning never reached the frame:\n{screen}");
-        Assert.True(iBanner >= 0 && iWarn > iBanner, $"the warning must sit under the rotation's banner:\n{screen}");
+        var row = BannerRow(screen);
+        Assert.EndsWith("memory index: 22 of 49 facts shown", row.TrimEnd(), StringComparison.Ordinal);
+        Assert.Equal(100, Gatto.Terminal.UnicodeWidth.Of(row.TrimEnd()));
+        Assert.Single(screen.Split('\n'), r => r.Contains("memory", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TheBannerOfANewSessionCarriesTheNoteItsRecomposeHandsBack()
+    {
+        var h = new RichReplHarness(Path.GetTempPath()) { RecomposeAside = Gatto.Core.Memory.MemoryIndex.Aside(3, 1) };
+        h.Keys.Line("/new").Line("/quit");
+
+        await h.RunAsync();
+
+        Assert.EndsWith("memory index: 3 of 4 facts shown", BannerRow(h.ScreenText()).TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ALaunchThatListsEveryFact_SaysNothingAboutMemory()
+    {
+        var h = new RichReplHarness(Path.GetTempPath());
+        h.Keys.Line("/quit");
+
+        await h.RunAsync();
+
+        Assert.DoesNotContain("memory", h.ScreenText(), StringComparison.Ordinal);
     }
 
     [Fact]

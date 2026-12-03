@@ -63,16 +63,5 @@ public sealed class ProfileFolderReplTests : IDisposable
         Assert.Contains("a fact kept for the user's folder", MemoryIndex.Compose(_user, 2000).Text, StringComparison.Ordinal);
         Assert.Equal("*\n", File.ReadAllText(Profile(".gitignore")));
         Assert.False(File.Exists(Path.Combine(_home, ".gitignore")));
-        Assert.Contains("prune ", Gatto.Cli.GattoApp.MemoryTruncationWarning(2, _user), StringComparison.Ordinal);
-        Assert.Contains(Path.Combine("profile", "memory"), Gatto.Cli.GattoApp.MemoryTruncationWarning(2, _user), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_PROJECT_LAUNCH_KEEPS_ITS_WARNING_WORD_FOR_WORD()
-    {
-        var project = Directory.CreateDirectory(Path.Combine(_user, "proj")).FullName;
-
-        Assert.Equal($"memory index over budget: 4 facts not shown; prune .gatto{Path.DirectorySeparatorChar}memory{Path.DirectorySeparatorChar}",
-            Gatto.Cli.GattoApp.MemoryTruncationWarning(4, project));
     }
 }

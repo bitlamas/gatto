@@ -20,7 +20,11 @@ namespace Gatto.Cli.Launch;
 //the role, endpoint, model and composition resolved for a launch or a /role switch, plus the memory index lines its budget dropped
 internal sealed record RoleResolution(
     RoleFile Role, Model? Model, EndpointConfig Endpoint, string EndpointName, string ModelString, Composition Comp,
-    int MemoryTruncatedLines, SkillSet Skills);
+    int MemoryTruncatedLines, SkillSet Skills)
+{
+    //the facts the index of this resolution lists
+    public int MemoryShownLines { get; init; }
+}
 
 //one launch's role, model and thinking with the switches that move them, so /role, /model and /effort read what the last switch wrote
 internal sealed class LaunchState(
@@ -72,7 +76,6 @@ internal sealed class LaunchState(
     internal readonly ArmedSources Armed = new(config.ExtensionsOff);
     internal ToolRegistry Tools => _tools ??= new ToolRegistry(Armed);
     private ToolRegistry? _tools;
-    internal readonly MemoryNagLatch MemoryNag = new();
 
     //the services the switches call, null until UseServices
     private AgentLoop _loop = null!;
@@ -101,14 +104,26 @@ internal sealed class LaunchState(
     internal long MemoryTicks;
 
     //the memory budget is the profile override, else gatto.json, else derived from the context window and clamped
-    internal int MemoryBudget(Model? p) =>
+    internal int MemoryBudget(Model? p) => MemoryBudget(p, EndpointName, Endpoint, ModelString);
+
+    //the same budget for a resolution not yet adopted, whose endpoint and model the session does not hold
+    private int MemoryBudget(Model? p, string endpointName, EndpointConfig ep, string modelString) =>
         p?.Profile.MemoryIndexBudget
         ?? config.MemoryIndexBudget
-        ?? GattoApp.DerivedMemoryBudget(p?.Profile.Context);
+        ?? GattoApp.DerivedMemoryBudget(WindowFor(p, endpointName, ep, modelString));
+
+    //the window a budget is cut from: a local model's own, and on any other endpoint the live entry's, else the endpoint's, else a folder of the model's name
+    internal static int? BudgetWindow(Model? p, bool local, int? entryWindow, int? endpointContext) =>
+        local ? p?.Profile.Context : entryWindow ?? endpointContext ?? p?.Profile.Context;
+
+    private int? WindowFor(Model? p, string endpointName, EndpointConfig? ep, string modelString) =>
+        BudgetWindow(p, endpointName == "local", EntryFor(endpointName, modelString)?.DefaultWindow is int w and > 0 ? w : null, ep?.Context);
 
     //the shared load, with the model passed in so a caller composes against the model armed at call time
-    internal MemoryIndex.LoadResult LoadMemory(Model? p) => memoryOn && !bare
-        ? MemoryIndex.Compose(MemoryDir.FindProjectRoot(cwd), MemoryBudget(p))
+    internal MemoryIndex.LoadResult LoadMemory(Model? p) => LoadMemory(p, EndpointName, Endpoint, ModelString);
+
+    private MemoryIndex.LoadResult LoadMemory(Model? p, string endpointName, EndpointConfig ep, string modelString) => memoryOn && !bare
+        ? MemoryIndex.Compose(MemoryDir.FindProjectRoot(cwd), MemoryBudget(p, endpointName, ep, modelString))
         : new MemoryIndex.LoadResult(null, 0);
 
     //the list's budget, 2 percent of the model's window clamped as the memory index is, the floor when the window is unknown
@@ -123,8 +138,10 @@ internal sealed class LaunchState(
     }
 
     //the rows a composition takes for a model, none when the list is off
-    private (IReadOnlyList<SkillRow>? Rows, int LeftOut) CutSkills(SkillSet set, Model? p) =>
-        config.SkillsList ? SkillList.Cut(set.Skills, SkillsBudget(p)) : (null, 0);
+    private (IReadOnlyList<SkillRow>? Rows, int LeftOut) CutSkills(SkillSet set, Model? p) => CutSkills(set, p, EndpointName, Endpoint, ModelString);
+
+    private (IReadOnlyList<SkillRow>? Rows, int LeftOut) CutSkills(SkillSet set, Model? p, string endpointName, EndpointConfig ep, string modelString) =>
+        config.SkillsList ? SkillList.Cut(set.Skills, GattoApp.DerivedMemoryBudget(WindowFor(p, endpointName, ep, modelString))) : (null, 0);
 
     //the one place a committed composition lands, so the prompt, its sources, the rows /skills reads and the held set name the same read
     internal void Commit(Composition comp, SkillSet skills)
@@ -308,9 +325,9 @@ internal sealed class LaunchState(
         var memoryFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         ContextFilesTicks += memoryFrom - readFrom;
         //reloaded beside the context files at launch and on every /role, so the memory budget follows the model the role resolves to
-        var memory = LoadMemory(model);
+        var memory = LoadMemory(model, endpointName, endpoint, modelString);
         MemoryTicks += System.Diagnostics.Stopwatch.GetTimestamp() - memoryFrom;
-        var cut = CutSkills(skills, model);
+        var cut = CutSkills(skills, model, endpointName, endpoint, modelString);
         var comp = RoleComposition.Compose(role, model, contextFiles, endpoint.Thinking, modelString, OsWords.Name(), SessionId, cwd: cwd, date: DateTime.Now,
             memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines,
             skills: cut.Rows, skillsLeftOut: cut.LeftOut,
@@ -319,7 +336,7 @@ internal sealed class LaunchState(
                 : SavedOffered(endpointName, modelString, SavedCloudEffort(config, home, endpointName, OwnerOf(endpointName), modelString), model?.Profile.Thinking ?? endpoint.Thinking)
                   ?? EntryEffort(endpointName, modelString));
 
-        return new RoleResolution(role, model, endpoint, endpointName, modelString, comp, memory.TruncatedLines, skills);
+        return new RoleResolution(role, model, endpoint, endpointName, modelString, comp, memory.TruncatedLines, skills) { MemoryShownLines = memory.ShownLines };
     }
 
     //the role files run_agent may call, one warning per file that fails to load, since a broken file is never a dead launch
@@ -457,9 +474,6 @@ internal sealed class LaunchState(
         var skills = ReadSkills(compatAtCwd);
 
         var memory = LoadMemory(Model);
-        //always call it, the zero case clears the latch so a later truncation is news again
-        if (MemoryNag.ShouldWarn(MemoryBudget(Model), memory.TruncatedLines))
-            warn.Warn(GattoApp.MemoryTruncationWarning(memory.TruncatedLines, cwd));
         var cut = CutSkills(skills, Model);
         var composed = RoleComposition.Compose(
             Role, Model, contextFiles,
@@ -469,7 +483,7 @@ internal sealed class LaunchState(
             policyLines: PolicyFor(Role));
         //never Comp, which carries the effort and the toggle the user set, so a fresh composition here would record the role's default
         Recorded(composed, skills);
-        return new ComposedSystem(LastComposedSystem, NextBaseline(composed.Sources));
+        return new ComposedSystem(LastComposedSystem, NextBaseline(composed.Sources)) { Aside = MemoryIndex.Aside(memory.ShownLines, memory.TruncatedLines) };
     }
 
     //the three variables a shell child reads, rewritten only where the launch arms or a switch commits, so a refused command moves nothing
@@ -516,9 +530,6 @@ internal sealed class LaunchState(
         ArmSeatTools(Role);   //the manifest rides every request too, so only a committed switch may change it
         WarnSeatTools();
         WarnWriteDirShell();
-        //the newly armed model may have a tighter memory.index_budget, so warn here rather than stay silent
-        if (MemoryNag.ShouldWarn(MemoryBudget(Model), res.MemoryTruncatedLines))
-            warn.Warn(GattoApp.MemoryTruncationWarning(res.MemoryTruncatedLines, cwd));
         _loop.UpdateOverrides(ModelString, Comp.Sampling, Comp.ThinkingBody, Comp.ThinkingSuffix);
 
         //armed for the new role, the ledger has been recording upstream all along so a switch never starts blind
@@ -637,9 +648,6 @@ internal sealed class LaunchState(
                 deedAsk, confirmed, warn.Warn, deed) is { } settled)   //confirmed means the wizard's done step already asked, and it reaches only the deed's swap confirm
             return settled;
 
-        //read outcome.Model here, Model still names the outgoing model until the assignments below
-        if (MemoryNag.ShouldWarn(MemoryBudget(outcome.Model), outcome.MemoryTruncatedLines))
-            warn.Warn(GattoApp.MemoryTruncationWarning(outcome.MemoryTruncatedLines, cwd));
         Model = outcome.Model;
         Commit(outcome.Composition, skills);   //updated, the degrade target must follow the newly armed model
         ModelString = outcome.Model.Id;

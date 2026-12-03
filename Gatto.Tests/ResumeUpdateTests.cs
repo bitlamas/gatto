@@ -64,7 +64,13 @@ public sealed class ResumeUpdateTests
     [Fact]
     public void The_truncation_note_is_not_a_fact()
     {
-        Assert.True(ResumePlan.Delta(S(memory: "- fact one\n[index truncated at budget - 2 facts not shown]"), S(memory: "- fact one\n[index truncated at budget - 3 facts not shown]")).IsEmpty);
+        Assert.True(ResumePlan.Delta(S(memory: "- fact one\n[2 more facts are not listed here]"), S(memory: "- fact one\n[1 more fact is not listed here]")).IsEmpty);
+    }
+
+    [Fact]
+    public void A_fact_in_brackets_is_still_a_fact()
+    {
+        Assert.False(ResumePlan.Delta(S(memory: "- fact one"), S(memory: "- fact one\n[a note the user keeps in brackets]")).IsEmpty);
     }
 
     [Fact]

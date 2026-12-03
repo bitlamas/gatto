@@ -634,7 +634,7 @@ public class RoleCompositionTests
         var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: "", memoryTruncatedLines: 7);
 
         Assert.Contains("## Memory (project notes gatto keeps between sessions):", c.SystemText, StringComparison.Ordinal);
-        Assert.Contains("[index truncated at budget — 7 facts not shown]", c.SystemText, StringComparison.Ordinal);
+        Assert.Contains("[7 more facts are not listed here]", c.SystemText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -646,9 +646,16 @@ public class RoleCompositionTests
             "## Memory (project notes gatto keeps between sessions):\n"
             + "[notes were true when written — verify a path, flag, or version before relying on one]\n"
             + "- a\n- b"
-            //the warning counts dropped facts rather than lines. the unit the operator prunes is a file
-            + "\n[index truncated at budget — 3 facts not shown]",
+            + "\n[3 more facts are not listed here]",
             c.SystemText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MemoryBlock_ASingleFactLeftOutReadsInTheSingular()
+    {
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: "- a", memoryTruncatedLines: 1);
+
+        Assert.EndsWith("- a\n[1 more fact is not listed here]", c.SystemText, StringComparison.Ordinal);
     }
 
     //the staleness caveat sits between the heading and the facts, and its sentence is fixed so the prompt prefix stays stable
@@ -679,7 +686,7 @@ public class RoleCompositionTests
     public void MemoryBlock_NoTruncationNoteWhenNothingTruncated()
     {
         var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: "- a", memoryTruncatedLines: 0);
-        Assert.DoesNotContain("[index truncated at budget", c.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain("not listed here]", c.SystemText, StringComparison.Ordinal);
     }
 
     [Fact]
