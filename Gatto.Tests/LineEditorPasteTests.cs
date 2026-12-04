@@ -265,6 +265,24 @@ public class LineEditorPasteTests : IDisposable
     private string Sent(IEnumerable<(ComposerInput, bool)> items) => ReadViews(items).Sent;
 
     [Fact]
+    public void A_long_paste_after_a_click_sends_its_text()
+    {
+        Assert.Equal(Five, Sent(new[] { Gesture(0, 0, ComposerGesture.Begin) }.Concat(Paste(Five)).Concat(Typed(Enter()))));
+    }
+
+    [Fact]
+    public void A_long_paste_over_a_selection_sends_its_text()
+    {
+        Assert.Equal("a" + Five + "c", Sent(TypedText("abc").Concat([Gesture(0, 1, ComposerGesture.Begin), Gesture(0, 2, ComposerGesture.Extend)]).Concat(Paste(Five)).Concat(Typed(Enter()))));
+    }
+
+    [Fact]
+    public void A_long_text_handed_back_after_a_click_sends_its_text()
+    {
+        Assert.Equal(Five, Sent(new[] { Gesture(0, 0, ComposerGesture.Begin), Last(new ComposerInput.Insert(Five)) }.Concat(Typed(Enter()))));
+    }
+
+    [Fact]
     public void Left_at_a_tokens_end_goes_to_its_start()
     {
         Assert.Equal("X" + Five, Sent(Paste(Five).Concat(Typed(Left, Ch('X'), Enter()))));

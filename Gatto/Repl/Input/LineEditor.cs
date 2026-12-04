@@ -47,14 +47,20 @@ public sealed class LineEditor(IComposerSource input, History history, Func<int>
     private void InsertText(string text)
     {
         _selectedCell = null;
-        if (HasComposerSelection) { var (s, e) = SelRange()!.Value; DeleteRange(s, e); }
+        var replaced = HasComposerSelection;
+        if (replaced) { var (s, e) = SelRange()!.Value; CutRange(s, e); }
         if (_chords is not null && _chords.Armed != Chord.None)
         {
             _chords.Disarm();
             _onHintChanged?.Invoke();
         }
         _completionToken = null;
-        if (text.Length == 0) return;
+        if (text.Length > 0) Splice(text);
+        if (replaced) Prune();   //after the insert, so a token being inserted is in the buffer and keeps its text
+    }
+
+    private void Splice(string text)
+    {
         var parts = text.Split('\n');
         var tail = _lines[_line][_col..];
         _lines[_line] = _lines[_line][.._col] + parts[0];
@@ -659,7 +665,7 @@ public sealed class LineEditor(IComposerSource input, History history, Func<int>
         x.Line < y.Line || (x.Line == y.Line && x.Col <= y.Col);
 
     //splice the buffer between s and e, which must be in document order, and leave the caret at s
-    private void DeleteRange((int Line, int Col) s, (int Line, int Col) e)
+    private void CutRange((int Line, int Col) s, (int Line, int Col) e)
     {
         var head = _lines[s.Line][..s.Col];
         var tail = _lines[e.Line][e.Col..];
@@ -668,6 +674,11 @@ public sealed class LineEditor(IComposerSource input, History history, Func<int>
         _lines.Insert(s.Line, joined);
         _line = s.Line; _col = s.Col;
         _selAnchor = null;
+    }
+
+    private void DeleteRange((int Line, int Col) s, (int Line, int Col) e)
+    {
+        CutRange(s, e);
         Prune();
     }
 
