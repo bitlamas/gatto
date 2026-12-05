@@ -27,7 +27,7 @@ internal sealed record CommandContext(
     public CliSurface Surface() => new(Out, Theme, CommandBanner.GlyphsFor(Home));
 
     //the real consent prompt, drawn on the screen and keys this context names (built here, so only the command that asks pays)
-    public UninstallConsent.Asker Prompter() =>
+    public UninstallConsent.Asker Prompter(string footer = UninstallConsent.Footer) =>
         UninstallConsent.Prompter(Theme, Screen ?? new ConsoleSurface(), Keys ?? new ConsoleKeySource(),
-            CommandBanner.GlyphsFor(Home));
+            CommandBanner.GlyphsFor(Home), footer);
 }

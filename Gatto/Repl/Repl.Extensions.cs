@@ -13,12 +13,45 @@ public sealed partial class Repl
     private static readonly FooterKey[] ExtensionToggleKeys = [new("Space", "on or off"), new("Esc", "close")];
 
     //the rows a worded /extensions answers, null for any other line, so both faces print what the CLI prints
-    private async Task<IReadOnlyList<SystemLine>?> ExtensionWordsAsync(string trimmed, CancellationToken ct)
+    private async Task<IReadOnlyList<SystemLine>?> ExtensionWordsAsync(string trimmed, CancellationToken ct, ExtensionFace face)
     {
         if (!SlashGate.TryMatchCommand(trimmed, ExtensionVerbs.ReplCommand, out var arg) || ExtensionVerbs.Words(arg) is not { Count: > 0 } words) return null;
         if (extensionCommands is null) return ExtensionVerbs.UsageRows(ExtensionVerbs.ReplCommand);
-        return (await ExtensionVerbs.RunRowsAsync(words, extensionCommands, _glyphs, ExtensionVerbs.ReplCommand, ct)).Rows;
+        return (await ExtensionVerbs.RunRowsAsync(words, extensionCommands, _glyphs, ExtensionVerbs.ReplCommand, ct, face)).Rows;
     }
+
+    private bool Talked() => convo.Messages.Any(m => m.Role != "system");
+
+    //the rich face: rows committed as they come, a question in the panel slot with the turn's Esc let go, so the prompt's Esc closes the prompt alone
+    private ExtensionFace RichExtensionFace(RichState s) => new(row => s.Renderer.CommitAnswer(row), (question, options) =>
+    {
+        CancellationTokenSource? held;
+        lock (_ctsLock) { held = s.TurnCts; s.TurnCts = null; }
+        try
+        {
+            using var slot = HoldModalSlot(s);
+            var spec = new SelectSpec([], new PromptQuestion(question), [.. options.Select(o => new SelectOption(o))]);
+            var outcome = new SelectPrompt(s.Surface, s.Theme, new ConsoleKeySource(), s.Pump, _chrome, s.Glyphs).Show(spec);
+            return outcome is SelectOutcome.Chosen c ? c.Index : null;
+        }
+        finally { lock (_ctsLock) s.TurnCts = held; }
+    }, Lists: true, Talked);
+
+    //the plain face: rows printed as they come, a question as a numbered menu, and no list a bare verb could open
+    private ExtensionFace PlainExtensionFace() => new(row => { foreach (var line in row.PlainRows(_glyphs, 0)) Console.WriteLine(line); }, (question, options) =>
+    {
+        Console.WriteLine(question);
+        for (var i = 0; i < options.Count; i++) Console.WriteLine($"  {i + 1}. {options[i]}");
+        while (true)
+        {
+            Console.Write("> ");
+            if (Console.ReadLine() is not { } raw) return null;
+            if (int.TryParse(raw.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= options.Count)
+                return n - 1;
+            Console.WriteLine(options.Count == 2 ? "pick 1 or 2" : $"pick 1 to {options.Count}");
+        }
+    }, Lists: false, Talked);
+
     //a throw out of the panel is said on a system line between blocks, and the composer keeps what it had
     private void OpenExtensionsOrSay(RichState s)
     {

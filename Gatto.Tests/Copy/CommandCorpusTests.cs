@@ -99,6 +99,14 @@ public class CommandCorpusTests : IDisposable
     public void EXTENSIONS_LIST_REFUSES_WITHOUT_A_TERMINAL() =>
         CopyGolden.Check("refusal-extensions-list", CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions", "list")));
 
+    //add, update and remove are refused before a name is read, so the pipe answers each one the same way
+    [Theory]
+    [InlineData("add")]
+    [InlineData("update")]
+    [InlineData("remove")]
+    public void EXTENSIONS_ADD_UPDATE_AND_REMOVE_REFUSE_WITHOUT_A_TERMINAL(string verb) =>
+        CopyGolden.Check("refusal-extensions-" + verb, CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions", verb, "quill")));
+
     [Fact]
     public void EXTENSIONS_REPO_LIST()
     {
@@ -376,6 +384,7 @@ public class CommandCorpusTests : IDisposable
         "refusal-setup", "refusal-uninstall",
         "usage-serve-subcommand",
         "extensions-rows-Dark", "extensions-rows-Plain", "extensions-empty", "usage-extensions-verb", "refusal-extensions-list", "extensions-repo-list",
+        "refusal-extensions-add", "refusal-extensions-update", "refusal-extensions-remove",
         "header-oneliner-Dark", "header-oneliner-Light", "header-oneliner-Plain",
         "header-banner-Dark", "header-banner-Light", "header-banner-Plain",
         "writer-rows-Dark", "writer-rows-Light", "writer-rows-Plain",

@@ -85,7 +85,7 @@ public sealed class ExtensionsCommandTests : IDisposable
         var (exit, output, err) = Words(AtATerminal, NoFetch, rest);
         Assert.Equal(2, exit);
         Assert.Equal("", output);
-        Assert.Equal(["usage: gatto extensions list", "       gatto extensions repo [list | add <address> | remove <address>]"],
+        Assert.Equal(["usage: gatto extensions [list | add <name> | update <name> | remove <name>]", "       gatto extensions repo [list | add <address> | remove <address>]"],
             err.TrimEnd().Split(Environment.NewLine));
     }
 
@@ -256,5 +256,183 @@ public sealed class ExtensionsCommandTests : IDisposable
         WriteConfig("{ not json");
 
         Assert.Throws<GattoConfigException>(() => Run(false, AtATerminal));
+    }
+
+    private static ConsoleKeyInfo Down => new('\0', ConsoleKey.DownArrow, false, false, false);
+    private static ConsoleKeyInfo Enter => new('\r', ConsoleKey.Enter, false, false, false);
+
+    //every file of the home by its bytes, so a refused form is shown to have written nothing
+    private Dictionary<string, string> Snapshot() => Directory.EnumerateFiles(_home, "*", SearchOption.AllDirectories)
+        .ToDictionary(f => Path.GetRelativePath(_home, f), f => Convert.ToHexString(File.ReadAllBytes(f)));
+
+    private readonly SyncSurface _screen = new();
+    private readonly StringWriter _stdout = new();
+
+    //keys that look at stdout when the first one is read, so a test sees what was printed before the question
+    private sealed class Looking(Func<string> look, params ConsoleKeyInfo[] keys) : IKeySource
+    {
+        private readonly Queue<ConsoleKeyInfo> _q = new(keys);
+        public string? AtFirstKey { get; private set; }
+        public bool KeyAvailable => false;
+        public ConsoleKeyInfo ReadKey() { AtFirstKey ??= look(); return _q.Dequeue(); }
+    }
+
+    //a list asked before any row still opens under the header, as the question of a worded remove does
+    [Fact]
+    public void THE_HEADER_IS_PRINTED_BEFORE_A_NO_NAME_LIST_OPENS()
+    {
+        PlantQuill();
+        var keys = new Looking(() => _stdout.ToString(), Esc);
+
+        var (exit, _, _) = AtAConsole(AtATerminal, keys, NoFetch, "remove");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("gatto extensions", keys.AtFirstKey);
+    }
+
+    //the add list removes nothing, so its footer is the one the rich face shows
+    [Fact]
+    public void THE_ADD_LIST_SAYS_ESC_TO_CANCEL_AND_NOTHING_ABOUT_REMOVING()
+    {
+        PlantQuill();
+        var index = "{\"format\":1,\"extensions\":[{\"name\":\"ink\",\"sha256\":\"" + new string('a', 64)
+            + "\",\"api\":10,\"description\":\"d\",\"licence\":\"MIT\"}]}";
+
+        var (exit, _, _) = AtAConsole(AtATerminal, new Keys(Esc), Serving(index), "add");
+
+        Assert.Equal(0, exit);
+        var screen = TermText.StripAnsiForWidth(_screen.Text);
+        Assert.Contains("someone/tools/ink", screen);
+        Assert.Contains("Esc to cancel", screen);
+        Assert.DoesNotContain("removed", screen);
+    }
+
+    //quill installed from someone/tools with its settings beside it, the repository added
+    private void PlantQuill()
+    {
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","extension_repos":["someone/tools"]}""");
+        var dir = Directory.CreateDirectory(Path.Combine(_home, "extensions")).FullName;
+        File.WriteAllText(Path.Combine(dir, "quill.csx"), "//quill\n");
+        File.WriteAllText(Path.Combine(dir, "quill.json"), "{}");
+        Gatto.Core.Repos.InstalledRecord.Write(_home, r => r["quill"] = new("someone/tools", new string('a', 64)));
+    }
+
+    //the words at a console whose keys are scripted and whose fetch is the test's
+    private (int Exit, string Out, string Err) AtAConsole(TerminalFacts facts, IKeySource keys, Gatto.Core.Repos.Fetch fetch, params string[] rest)
+    {
+        var output = _stdout;
+        var err = new StringWriter();
+        var was = Console.Error;
+        Console.SetError(err);
+        try
+        {
+            var ctx = new CommandContext(output, _home, true, null, Screen: _screen, Keys: keys, Terminal: facts, Fetch: fetch);
+            var exit = ExtensionsCommand.RunAsync(new ParsedArgs("extensions", null, null, null, false, false, Rest: rest), ctx).GetAwaiter().GetResult();
+            return (exit, output.ToString(), err.ToString());
+        }
+        finally { Console.SetError(was); }
+    }
+
+    public static TheoryData<bool, bool, string> RefusedForms()
+    {
+        var data = new TheoryData<bool, bool, string>();
+        foreach (var (session, stdin) in new[] { (true, false), (false, true) })
+            foreach (var form in new[] { "list", "repo add a/b", "repo remove someone/tools", "add quill", "update quill", "remove quill", "add", "update", "remove" })
+                data.Add(session, stdin, form);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusedForms))]
+    public void UNDER_EITHER_FACT_EVERY_FORM_THAT_ACTS_IS_REFUSED_WITH_NO_REQUEST_NO_LIST_AND_THE_HOME_BYTE_EQUAL(bool session, bool stdin, string form)
+    {
+        PlantQuill();
+        var before = Snapshot();
+
+        var words = form.Split(' ');
+        var (exit, output, err) = AtAConsole(new TerminalFacts(session, stdin), new Keys(), NoFetch, words);
+
+        Assert.Equal(2, exit);
+        Assert.Equal("", output);
+        Assert.Equal("gatto extensions " + string.Join(' ', words.Take(words[0] == "repo" ? 2 : 1)) + " runs only at a terminal", err.TrimEnd());
+        Assert.Equal(before, Snapshot());
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void UNDER_EITHER_FACT_THE_BARE_FORM_AND_REPO_LIST_STILL_RUN(bool session, bool stdin)
+    {
+        PlantQuill();
+        var before = Snapshot();
+
+        Assert.Equal(0, AtAConsole(new TerminalFacts(session, stdin), new Keys(), NoFetch, "repo", "list").Exit);
+        Assert.Equal(0, Run(false, new TerminalFacts(session, stdin)).Exit);
+        Assert.Equal(before, Snapshot());
+    }
+
+    [Fact]
+    public void A_REMOVE_WITH_NO_CONSOLE_TO_ASK_ON_EXITS_2_ON_STDERR_AND_DELETES_NOTHING()
+    {
+        PlantQuill();
+        var before = Snapshot();
+
+        var (exit, output, err) = Words(AtATerminal, NoFetch, "remove", "quill");
+
+        Assert.Equal(2, exit);
+        Assert.Equal("", output);
+        Assert.Equal("gatto extensions remove asks first, which needs a terminal", err.TrimEnd());
+        Assert.Equal(before, Snapshot());
+    }
+
+    [Fact]
+    public void A_REMOVE_AT_A_CONSOLE_ASKS_KEEP_FIRST_AND_REMOVE_TAKES_THE_SCRIPT_ITS_SETTINGS_AND_ITS_RECORD()
+    {
+        PlantQuill();
+
+        var (exit, output, _) = AtAConsole(AtATerminal, new Keys(Down, Enter), NoFetch, "remove", "quill");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("removed quill", output);
+        Assert.False(File.Exists(Path.Combine(_home, "extensions", "quill.csx")));
+        Assert.False(File.Exists(Path.Combine(_home, "extensions", "quill.json")));
+        Assert.Null(Gatto.Core.Repos.InstalledRecord.Read(_home).Of("quill"));
+    }
+
+    [Fact]
+    public void ENTER_ON_THE_REMOVE_QUESTION_KEEPS_AND_EXITS_0()
+    {
+        PlantQuill();
+        var before = Snapshot();
+
+        var (exit, output, _) = AtAConsole(AtATerminal, new Keys(Enter), NoFetch, "remove", "quill");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("nothing was removed", output);
+        Assert.Equal(before, Snapshot());
+    }
+
+    [Fact]
+    public void ADD_OF_A_NAME_GATTO_SHIPS_WRITES_IT_BACK_WITH_NO_REQUEST()
+    {
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local"}""");
+
+        var (exit, output, _) = Words(AtATerminal, NoFetch, "add", "web_search");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("installed web_search, on at the next launch", output);
+        Assert.Equal(Gatto.Extensions.ShippedExtensions.Extension("web_search"), File.ReadAllText(Path.Combine(_home, "extensions", "web_search.csx")));
+    }
+
+    [Fact]
+    public void THE_ROLES_NAMING_AN_ENDPOINT_SKIP_A_BROKEN_UNRELATED_ROLE_FILE()
+    {
+        var roles = Directory.CreateDirectory(Path.Combine(_home, "roles")).FullName;
+        File.WriteAllText(Path.Combine(roles, "reader.json"), """{"endpoint":"far"}""");
+        File.WriteAllText(Path.Combine(roles, "default.json"), """{"endpoint":"far"}""");
+        File.WriteAllText(Path.Combine(roles, "coder.json"), """{"endpoint":"local"}""");
+        File.WriteAllText(Path.Combine(roles, "broken.json"), "{ not json");
+
+        Assert.Equal(["default.json", "reader.json"], ExtensionsCommand.RolesNaming(roles, "far"));
     }
 }

@@ -4,11 +4,13 @@ using Gatto.Core.Home;
 namespace Gatto.Core.Repos;
 
 //the repository verbs, each a function of the home, the fetch and the two terminal facts, returning rows and never writing to a console
-public static class ExtensionRepos
+public static partial class ExtensionRepos
 {
     public const string NoneAdded = "no repository added";
     public const string AccessLine = "extensions run inside gatto and share the same access to your system";
     public const string AddForm = "repo add <owner>/<repo>";
+    public const string OnDiskMark = "on disk";
+    public const string ChangedMark = "changed";
 
     //every added repository's index, read again at each call, one heading per repository carrying what it offers and what the home holds of it
     public static async Task<RepoResult> List(string home, Fetch fetch, int hostApi, bool sessionVariable, bool stdinRedirected, CancellationToken ct)
@@ -60,8 +62,8 @@ public static class ExtensionRepos
         var rec = record.Of(e.Name) is { } r && r.Repo == a.Text ? r : null;
         var file = disk.Files.Contains(e.Name + ".csx");
         var installed = rec is not null && file;
-        if (!installed && (file || disk.Folders.Contains(e.Name))) marks.Add("on disk");
-        if (installed && rec!.Sha256 != e.Sha256) marks.Add("changed");
+        if (!installed && (file || disk.Folders.Contains(e.Name))) marks.Add(OnDiskMark);
+        if (installed && rec!.Sha256 != e.Sha256) marks.Add(ChangedMark);
         if (e.Api > hostApi) marks.Add("needs api " + e.Api);
         return new(e.Name, e.Description, installed, string.Join(", ", marks));
     }
@@ -132,17 +134,7 @@ public static class ExtensionRepos
         FetchOutcome got;
         try { got = await fetch(a.Raw("index.json"), RepoClient.IndexCap, ct).ConfigureAwait(false); }
         catch (OperationCanceledException) { return (null, [RepoLine.Of(a.Text + " not read, stopped", Tone.Warn, indent)], IndexMiss.Stopped); }
-        var why = got.Kind switch
-        {
-            FetchKind.Bytes => null,
-            FetchKind.Status => RepoLine.Of($"{a.Text} answered {got.Status}", Tone.Warn, indent),
-            FetchKind.NoAnswer => RepoLine.Of(a.Text + " did not answer", Tone.Warn, indent),
-            FetchKind.TooLarge => RepoLine.Of($"the index of {a.Text} is larger than gatto reads", Tone.Warn, indent),
-            _ => got.RedirectHost is { } host
-                ? new RepoLine([new Part(a.Text + " answered with a redirect to "), new Part(host, PartKind.Host), new Part(", which gatto does not follow")], Tone.Warn, indent)
-                : RepoLine.Of(a.Text + " answered with a redirect, which gatto does not follow", Tone.Warn, indent),
-        };
-        if (why is not null) return (null, [why], IndexMiss.Fetch);
+        if (Miss(got, a, $"the index of {a.Text} is larger than gatto reads", indent) is { } why) return (null, [why], IndexMiss.Fetch);
         var read = RepoIndex.Parse(got.Bytes);
         if (read.Failure is not { } f) return (read, [], IndexMiss.None);
         return (null, [f.Kind switch
@@ -152,6 +144,18 @@ public static class ExtensionRepos
             _ => RepoLine.Of("index not read: not a valid index", Tone.Warn, indent),
         }], IndexMiss.Index);
     }
+
+    //the row a GET that brought no bytes answers, null when it brought them, the too-large row being the caller's since an index and a file word it apart
+    internal static RepoLine? Miss(FetchOutcome got, RepoAddress a, string tooLarge, int indent = 0) => got.Kind switch
+    {
+        FetchKind.Bytes => null,
+        FetchKind.Status => RepoLine.Of($"{a.Text} answered {got.Status}", Tone.Warn, indent),
+        FetchKind.NoAnswer => RepoLine.Of(a.Text + " did not answer", Tone.Warn, indent),
+        FetchKind.TooLarge => RepoLine.Of(tooLarge, Tone.Warn, indent),
+        _ => got.RedirectHost is { } host
+            ? new RepoLine([new Part(a.Text + " answered with a redirect to "), new Part(host, PartKind.Host), new Part(", which gatto does not follow")], Tone.Warn, indent)
+            : RepoLine.Of(a.Text + " answered with a redirect, which gatto does not follow", Tone.Warn, indent),
+    };
 
     //the count of entries left out, and under it each one by its name or position and the rule it broke
     internal static IEnumerable<RepoLine> NotReadLines(IndexRead index, int indent)

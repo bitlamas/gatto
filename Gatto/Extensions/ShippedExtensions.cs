@@ -57,6 +57,10 @@ public static class ShippedExtensions
     //the shipped files keyed by their forward-slash path relative to the gatto folder
     public static IReadOnlyDictionary<string, string> Files => _files;
 
+    //the text of the extension gatto ships under this name, null for a role file or a name it does not ship
+    public static string? Extension(string name) =>
+        _files.FirstOrDefault(f => Path.GetDirectoryName(f.Key) == "extensions" && Path.GetFileName(f.Key) == name + ".csx").Value;
+
     //hashes of earlier canonical revisions, a copy whose hash is in here is stale but unedited and safe to upgrade in place
     private static readonly string[] _historicalHashes =
     {

@@ -1,7 +1,7 @@
 --- stdout ---
 
 --- stderr ---
-usage: gatto extensions list
+usage: gatto extensions [list | add <name> | update <name> | remove <name>]
        gatto extensions repo [list | add <address> | remove <address>]
 
 --- exit ---

@@ -250,7 +250,7 @@ public sealed partial class Repl
             //a skill typed by its name runs the turn below on its own record, ahead of the net that answers an argument
             var invoked = MatchSkill(trimmedLine);
             if (invoked is { } named && FirstPathRow(named.Skill) is { } pathRow) Console.WriteLine($"{_glyphs.Notice} {pathRow}");
-            if (await ExtensionWordsAsync(trimmedLine, appCt) is { } extensionRows)
+            if (await ExtensionWordsAsync(trimmedLine, appCt, PlainExtensionFace()) is { } extensionRows)
             {
                 foreach (var row in extensionRows.SelectMany(r => r.PlainRows(_glyphs, 0))) Console.WriteLine(row);
                 continue;

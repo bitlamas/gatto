@@ -15,6 +15,9 @@ public sealed record RepoAddress(string Owner, string Repo)
     //the form gatto.json and every row hold
     public string Text => Owner + "/" + Repo;
 
+    //the qualified form of an extension this repository offers, which add takes when a name is in two repositories
+    public string Qualify(string name) => Text + "/" + name;
+
     //the address of a file at the root of the repository's default branch
     public Uri Raw(string file) => new(RawRoot + Owner + "/" + Repo + "/HEAD/" + file);
 

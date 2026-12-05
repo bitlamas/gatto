@@ -162,6 +162,10 @@ internal sealed class LaunchState(
     //the owner of the endpoint a site resolves, asked per endpoint since a child or a picker may read another endpoint than the session's
     internal string? OwnerOf(string endpoint) => endpoints.TryGetValue(endpoint, out var ep) ? ep.Owner : null;
 
+    //the endpoints a source registered at this launch, none for a source that was off, failed or came later
+    internal IReadOnlyList<string> EndpointsOf(string source) =>
+        [.. endpoints.Where(e => string.Equals(e.Value.Owner, source, StringComparison.OrdinalIgnoreCase)).Select(e => e.Key)];
+
     internal ModelCatalogue? Catalogue => catalogue;
 
     internal string? CatalogueFor => catalogueFor;

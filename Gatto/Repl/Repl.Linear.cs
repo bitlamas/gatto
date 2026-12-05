@@ -1045,7 +1045,7 @@ public sealed partial class Repl
             lock (_ctsLock) { s.TurnCts = CancellationTokenSource.CreateLinkedTokenSource(appCt); }
             try
             {
-                foreach (var line in await ExtensionWordsAsync(trimmed, s.TurnCts!.Token) ?? []) s.Renderer.CommitAnswer(line);
+                foreach (var line in await ExtensionWordsAsync(trimmed, s.TurnCts!.Token, RichExtensionFace(s)) ?? []) s.Renderer.CommitAnswer(line);
             }
             finally { lock (_ctsLock) { s.TurnCts?.Dispose(); s.TurnCts = null; } }
             return false;

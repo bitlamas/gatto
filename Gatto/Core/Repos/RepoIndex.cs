@@ -100,6 +100,9 @@ public static class RepoIndex
         return (new IndexEntry(which, description, licence, level, sha.GetString()!.ToLowerInvariant()), null);
     }
 
+    //a name an index may hold, so a typed name that is none is refused before anything is fetched
+    public static bool IsName(string name) => NameRule.IsMatch(name) && !IsDevice(name);
+
     //a name Windows reserves for a device, which no file of that name can be
     public static bool IsDevice(string name) =>
         name is "con" or "prn" or "aux" or "nul"

@@ -72,7 +72,7 @@ public sealed class PlainExtensionsTests : IDisposable
         var commands = Gatto.Cli.ExtensionsCommand.Bind(_cwd, new Gatto.Cli.TerminalFacts(false, false), NoFetch);
         var (text, client) = Run(line + "\n/quit\n", () => [], commands);
 
-        Assert.Contains("usage: /extensions list", text);
+        Assert.Contains("usage: /extensions [list | add <name> | update <name> | remove <name>]", text);
         Assert.Contains("       /extensions repo [list | add <address> | remove <address>]", text);
         Assert.Empty(client.Requests);
     }
@@ -96,5 +96,65 @@ public sealed class PlainExtensionsTests : IDisposable
         var (text, _) = Run("/extensions repo list\n/quit\n", () => [], commands);
 
         Assert.Contains("no repository added", text);
+    }
+
+    [Fact]
+    public void REMOVE_ON_THE_PLAIN_FACE_ASKS_A_NUMBERED_QUESTION_AND_2_REMOVES()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_cwd, "extensions")).FullName;
+        File.WriteAllText(Path.Combine(dir, "quill.csx"), "//quill\n");
+        var commands = Gatto.Cli.ExtensionsCommand.Bind(_cwd, new Gatto.Cli.TerminalFacts(false, false), NoFetch);
+
+        var (text, client) = Run("/extensions remove quill\n2\n/quit\n", () => [], commands);
+
+        Assert.Contains("extensions" + Path.DirectorySeparatorChar + "quill.csx", text);
+        Assert.Contains("remove quill?", text);
+        Assert.Contains("  1. keep", text);
+        Assert.Contains("  2. remove", text);
+        Assert.Contains("removed quill", text);
+        Assert.False(File.Exists(Path.Combine(dir, "quill.csx")));
+        Assert.Empty(client.Requests);
+    }
+
+    [Fact]
+    public void AN_ANSWER_THAT_IS_NO_OPTION_SAYS_THE_CHOICES_AND_IS_ASKED_AGAIN()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_cwd, "extensions")).FullName;
+        File.WriteAllText(Path.Combine(dir, "quill.csx"), "//quill\n");
+        var commands = Gatto.Cli.ExtensionsCommand.Bind(_cwd, new Gatto.Cli.TerminalFacts(false, false), NoFetch);
+
+        var (text, _) = Run("/extensions remove quill\nremove\n2\n/quit\n", () => [], commands);
+
+        Assert.Contains("pick 1 or 2", text);
+        Assert.Contains("removed quill", text);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("")]
+    public void ONE_OR_THE_END_OF_INPUT_KEEPS_ON_THE_PLAIN_FACE(string answer)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_cwd, "extensions")).FullName;
+        File.WriteAllText(Path.Combine(dir, "quill.csx"), "//quill\n");
+        var commands = Gatto.Cli.ExtensionsCommand.Bind(_cwd, new Gatto.Cli.TerminalFacts(false, false), NoFetch);
+
+        var (text, _) = Run("/extensions remove quill\n" + (answer.Length > 0 ? answer + "\n/quit\n" : ""), () => [], commands);
+
+        Assert.Contains("nothing was removed", text);
+        Assert.True(File.Exists(Path.Combine(dir, "quill.csx")));
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("update")]
+    [InlineData("remove")]
+    public void A_VERB_WITH_NO_NAME_ON_THE_PLAIN_FACE_ANSWERS_THE_USAGE(string verb)
+    {
+        var commands = Gatto.Cli.ExtensionsCommand.Bind(_cwd, new Gatto.Cli.TerminalFacts(false, false), NoFetch);
+
+        var (text, client) = Run("/extensions " + verb + "\n/quit\n", () => [], commands);
+
+        Assert.Contains("usage: /extensions [list | add <name> | update <name> | remove <name>]", text);
+        Assert.Empty(client.Requests);
     }
 }

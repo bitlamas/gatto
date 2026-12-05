@@ -1,6 +1,7 @@
 namespace Gatto.Core.Repos;
 
-public enum PartKind { Fixed, Aside, Repo, Name, Description, Licence, Format, Host, Command }
+//a part's kind: subject is the name a row is about, qualified an owner/repo/name to type, sha a hash the face may cut, url and destination a fetch's two ends
+public enum PartKind { Fixed, Aside, Repo, Name, Description, Licence, Format, Host, Command, Subject, Qualified, Sha, Url, Destination }
 
 public enum Tone { Plain, Dim, Warn }
 

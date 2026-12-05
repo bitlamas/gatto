@@ -32,7 +32,7 @@ public static class InstalledRecord
     {
         string text;
         try { text = File.ReadAllText(PathIn(home)); }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return new(new Dictionary<string, Installed>(StringComparer.Ordinal)); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return new(new Dictionary<string, Installed>(StringComparer.OrdinalIgnoreCase)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(null); }
         return new(Parse(text));
     }
@@ -47,14 +47,15 @@ public static class InstalledRecord
                 || !root.TryGetProperty("format", out var f) || f.ValueKind != JsonValueKind.Number || !f.TryGetInt32(out var n) || n != Format
                 || !root.TryGetProperty("installed", out var list) || list.ValueKind != JsonValueKind.Object)
                 return null;
-            var entries = new Dictionary<string, Installed>(StringComparer.Ordinal);
+            //keys fold case as the folder's file names do, so one name held twice is no record gatto can trust
+            var entries = new Dictionary<string, Installed>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in list.EnumerateObject())
             {
                 if (p.Value.ValueKind != JsonValueKind.Object
                     || !p.Value.TryGetProperty("repo", out var r) || r.ValueKind != JsonValueKind.String || !RepoAddress.TryParseShort(r.GetString(), out var repo)
-                    || !p.Value.TryGetProperty("sha256", out var s) || s.ValueKind != JsonValueKind.String || s.GetString() is not { Length: 64 } sha)
+                    || !p.Value.TryGetProperty("sha256", out var s) || s.ValueKind != JsonValueKind.String || s.GetString() is not { Length: 64 } sha
+                    || !entries.TryAdd(p.Name, new Installed(repo.Text, sha.ToLowerInvariant())))
                     return null;
-                entries[p.Name] = new Installed(repo.Text, sha.ToLowerInvariant());
             }
             return entries;
         }
@@ -68,7 +69,7 @@ public static class InstalledRecord
         Directory.CreateDirectory(dir);
         using var held = HomeLock.Acquire(Path.Combine(dir, LockName));
         if (Read(home).Entries is not { } now) return false;
-        var entries = new Dictionary<string, Installed>(now, StringComparer.Ordinal);
+        var entries = new Dictionary<string, Installed>(now, StringComparer.OrdinalIgnoreCase);
         edit(entries);
         var installed = new JsonObject();
         foreach (var (name, e) in entries.OrderBy(p => p.Key, StringComparer.Ordinal))

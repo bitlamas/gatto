@@ -1421,6 +1421,10 @@ public static class GattoApp
                 servingSource, OriginFacts.At(home, ShippedExtensions.VettedContentHashes), ExtensionRows.OffOnDisk(home));
             //the flag moves first, so the session follows the key whatever the file does, and a failed write comes back as its line
             Func<string, bool, string?> setExtension = (name, on) => ExtensionToggle.Set(state.Armed, home, name, on, _terminal);
+            //what a remove asks of this session: the tools it advertises now, so a tool a role left out costs no re-read
+            Func<bool, Gatto.Core.Repos.RemoveSession> removeSession = talked => new(servingSource, state.EndpointsOf,
+                source => tools.Specs().Any(t => string.Equals(toolOrigins.GetValueOrDefault(t.Name), source, StringComparison.OrdinalIgnoreCase)), talked,
+                endpoint => ExtensionsCommand.RolesNaming(Path.Combine(home, "roles"), endpoint));
 
             //said the first time this home runs an interactive session on a cloud endpoint, and the marker file is what makes it once
             string? cloudNotice = null;
@@ -1469,7 +1473,7 @@ public static class GattoApp
                 defaultRole: config.DefaultRole ?? RoleFile.DefaultName,
                 roleTint: state.Role.ParsedTint(), roleAvatar: state.Role.Avatar, firstMessage: state.Role.FirstMessage,
                 armTasks: tasks => ((AppToolContext)toolCtx).Tasks = tasks,
-                listExtensions: listExtensions, setExtension: setExtension, extensionCommands: ExtensionsCommand.Bind(home, _terminal), recomposeFor: state.RecomposeSystem,
+                listExtensions: listExtensions, setExtension: setExtension, extensionCommands: ExtensionsCommand.Bind(home, _terminal, session: removeSession, armed: state.Armed), recomposeFor: state.RecomposeSystem,
                 readAllowance: (fresh, ct) => fresh ? usageMeter.RefreshAsync(ct).ContinueWith(_ => usageMeter.Read(), TaskScheduler.Default) : Task.FromResult(usageMeter.Read()),
                 allowanceEndpoint: state.EndpointName,
                 loginNow: state.Endpoint.Login is { } sessionLogin ? ct => SessionLoginAsync(sessionLogin, sessionEndpoint, ct) : null,

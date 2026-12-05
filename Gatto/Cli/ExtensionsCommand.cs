@@ -3,6 +3,7 @@ using System.Text.Json;
 using Gatto.Core;
 using Gatto.Core.Home;
 using Gatto.Core.Repos;
+using Gatto.Core.Tools;
 using Gatto.Extensions;
 using Gatto.Repl.Commands;
 using Gatto.Repl.Prompts;
@@ -16,7 +17,7 @@ internal static class ExtensionsCommand
     private static readonly FooterKey[] ToggleKeys = [new("Space", "on or off"), new("Esc", "close")];
 
     //the repository functions bound to one home and the facts of this process, the client made at the first fetch so a session that never fetches holds none
-    internal static ExtensionCommands Bind(string home, TerminalFacts facts, Fetch? fetch = null)
+    internal static ExtensionCommands Bind(string home, TerminalFacts facts, Fetch? fetch = null, Func<bool, RemoveSession>? session = null, ArmedSources? armed = null)
     {
         RepoClient? client = null;
         var get = fetch ?? ((uri, cap, ct) => (client ??= RepoClient.Create()).GetAsync(uri, cap, ct));
@@ -26,7 +27,31 @@ internal static class ExtensionsCommand
             () => ExtensionRepos.RepoList(home),
             (typed, ct) => ExtensionRepos.RepoAdd(home, typed, get, facts.SessionVariable, facts.StdinRedirected, ct),
             typed => ExtensionRepos.RepoRemove(home, typed, facts.SessionVariable, facts.StdinRedirected),
-            () => InstalledRecord.Read(home).Unreadable ? InstalledRecord.NotRead : null);
+            () => InstalledRecord.Read(home).Unreadable ? InstalledRecord.NotRead : null)
+        {
+            Add = (typed, say, ct) => ExtensionRepos.Add(home, typed, get, ShippedExtensions.Extension, api, facts.SessionVariable, facts.StdinRedirected, say, ct),
+            Update = (name, say, replace, ct) => ExtensionRepos.Update(home, name, get, api, facts.SessionVariable, facts.StdinRedirected, say, replace, ct),
+            PlanRemove = (typed, talked) => ExtensionRepos.PlanRemove(home, typed, session?.Invoke(talked), facts.SessionVariable, facts.StdinRedirected),
+            Remove = plan => ExtensionRepos.Remove(home, plan, armed),
+            InstalledNames = () => ExtensionRepos.InstalledNames(home),
+            Refuses = () => facts.Refuses,
+        };
+    }
+
+    //the role files that name this endpoint, the default's included, a file that does not load being the launch's to report
+    internal static IReadOnlyList<string> RolesNaming(string rolesDir, string endpoint)
+    {
+        if (!Directory.Exists(rolesDir)) return [];
+        var named = new List<string>();
+        foreach (var f in Directory.GetFiles(rolesDir, "*.json").Order(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                if (Gatto.Roles.RoleFile.Load(rolesDir, Path.GetFileNameWithoutExtension(f)).Endpoint == endpoint) named.Add(Path.GetFileName(f));
+            }
+            catch (Exception ex) when (ex is GattoConfigException or IOException or UnauthorizedAccessException) { }   //a broken role file names nothing here
+        }
+        return named;
     }
 
     internal static async Task<int> RunAsync(ParsedArgs args, CommandContext? context = null)
@@ -78,17 +103,29 @@ internal static class ExtensionsCommand
     private static async Task<int> RunWordsAsync(IReadOnlyList<string> words, CommandContext ctx)
     {
         var glyphs = CommandBanner.GlyphsFor(ctx.Home);
+        var width = ctx.Interactive ? ConsoleWidth() : 0;
+        //the header goes out with the first row, so a usage or a refusal that says nothing first leaves stdout empty
+        CliSurface? cli = null;
+        CliSurface Open()
+        {
+            if (cli is not null) return cli;
+            CommandBanner.WriteHeader(ctx.Out, ctx.Theme, "extensions", glyphs, stamp: ctx.Stamp);
+            return cli = ctx.Surface();
+        }
+        //a question needs a console both ways (a redirected run answers on stderr, exit 2) and opens under the header with the rich face's footer
+        var ask = ctx.Interactive ? ctx.Prompter("Esc to cancel") : null;
+        var face = new ExtensionFace(row => { foreach (var line in row.PlainRows(glyphs, width)) Open().Say(line); },
+            ask is null ? null : (question, options) => { Open(); return ask(question, options); }, ctx.Interactive, () => false);
         var (lines, outcome) = await ExtensionVerbs.RunAsync(words, Bind(ctx.Home, ctx.Terminal ?? TerminalFacts.Read(), ctx.Fetch), glyphs,
-            ExtensionVerbs.CliCommand, CancellationToken.None, ctx.Interactive ? ConsoleWidth() : 0);
+            ExtensionVerbs.CliCommand, CancellationToken.None, width, face);
         if (outcome is RepoOutcome.Usage or RepoOutcome.Refused)
         {
+            cli?.Close();
             foreach (var line in lines) Console.Error.WriteLine(line);
             return 2;
         }
-        CommandBanner.WriteHeader(ctx.Out, ctx.Theme, "extensions", glyphs, stamp: ctx.Stamp);
-        var cli = ctx.Surface();
-        foreach (var line in lines) cli.Say(line);
-        cli.Close();
+        foreach (var line in lines) Open().Say(line);
+        Open().Close();
         return outcome == RepoOutcome.Failed ? 1 : 0;
     }
 

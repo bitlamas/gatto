@@ -9,6 +9,9 @@ public class ExtensionVerbsTests
 {
     private static readonly RepoResult Ok = new(RepoOutcome.Done, [RepoLine.Of("ok")]);
 
+    private static readonly string[] Usage = ["usage: /extensions [list | add <name> | update <name> | remove <name>]",
+        "       /extensions repo [list | add <address> | remove <address>]"];
+
     //a binding that records which function ran and with what
     private static (ExtensionCommands Commands, List<string> Ran) Recording()
     {
@@ -43,14 +46,17 @@ public class ExtensionVerbsTests
     [InlineData("repo remove")]
     [InlineData("repo list extra")]
     [InlineData("repo add a/b c/d")]
-    [InlineData("add quill")]
+    [InlineData("add a b")]
+    [InlineData("update a b")]
+    [InlineData("remove a b")]
+    [InlineData("ADD quill")]
     public async Task ANY_OTHER_FORM_ANSWERS_THE_USAGE_AND_RUNS_NOTHING(string arg)
     {
         var (c, log) = Recording();
         var (lines, outcome) = await ExtensionVerbs.RunAsync(ExtensionVerbs.Words(arg), c, GlyphSet.Unicode, ExtensionVerbs.ReplCommand, default);
         Assert.Empty(log);
         Assert.Equal(RepoOutcome.Usage, outcome);
-        Assert.Equal(["usage: /extensions list", "       /extensions repo [list | add <address> | remove <address>]"], lines);
+        Assert.Equal(Usage, lines);
     }
 
     [Fact]

@@ -1,0 +1,7 @@
+--- stdout ---
+
+--- stderr ---
+gatto extensions remove runs only at a terminal
+
+--- exit ---
+2
