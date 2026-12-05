@@ -194,8 +194,10 @@ public sealed class SkillDiscoveryTests : IDisposable
         Skill(Path.Combine(home, "skills"), "mine", "body");
 
         var set = SkillDiscovery.Read(home, profile, cwd, compat: false, parents: true);
+        //the walk climbs past this tree to the drive root, through the real profile's home, so only rows under the tree count
+        bool Ours(string path) => path.StartsWith(_top + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-        Assert.Equal(SkillPlace.Home, Assert.Single(set.Skills).Place);
-        Assert.Empty(set.NotSkills);
+        Assert.Equal(SkillPlace.Home, Assert.Single(set.Skills, s => Ours(s.Path)).Place);
+        Assert.DoesNotContain(set.NotSkills, n => Ours(n.Folder));
     }
 }

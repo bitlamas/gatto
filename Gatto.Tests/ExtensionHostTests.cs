@@ -347,6 +347,26 @@ public sealed class ExtensionHostTests : IClassFixture<RoslynWarmupFixture>, IDi
         Assert.Equal(new Gatto.Core.Client.Allowance("big", Gatto.Core.Client.AllowanceShape.Remaining, Remaining: 7), config.Quota!(JsonDocument.Parse("{\"left\":7}").RootElement));
     }
 
+    [Fact]
+    public async Task Web_fetch_of_a_page_with_no_readable_text_says_so_to_the_model_and_the_screen()
+    {
+        File.WriteAllText(Path.Combine(_dir, "web_search.csx"), ShippedExtensions.Extension("web_search"));
+        const string page = "<html><head><script>render()</script><style>p{}</style></head><body>\n<div id=\"app\"></div>\n</body></html>";
+        var api = new GattoApi("C:\\home", "C:\\cwd",
+            fetch: (url, _, _) => Task.FromResult(new FetchResult(url, "text/html", page, false)),
+            recordFetch: (_, _, _) => { }, prompter: () => null, log: _ => { });
+        var diags = new List<string>();
+
+        var loaded = ExtensionHost.LoadAll(_dir, api, diags.Add);
+        var tool = Assert.Single(loaded).Registrations.Tools.Single(t => t.Tool.Name == "web_fetch").Tool;
+        var result = await tool.ExecuteAsync(JsonDocument.Parse("{\"url\":\"https://example.com/app\"}").RootElement, new FakeCtx(), CancellationToken.None);
+
+        Assert.Empty(diags);
+        Assert.Equal("no readable text: https://example.com/app holds nothing once its scripts, styles and tags are removed", result.Text);
+        Assert.Equal("no readable text", result.Gloss);
+        Assert.False(result.IsError);
+    }
+
     private sealed class FakeCtx : IToolContext
     {
         public string Cwd => "C:\\cwd";

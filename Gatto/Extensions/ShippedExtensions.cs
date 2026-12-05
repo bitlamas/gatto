@@ -108,6 +108,8 @@ public static class ShippedExtensions
         "09718eee7ff3217f2077789a8ad0d195c68714a5102107ea42892cba322888f3",
         //cards.csx while it would write a card named default, a file gatto never loads
         "1d56f684cd3868094f6668ac49a39d96abeb41d0eafe99dff452147b4b40f469",
+        //web_search.csx while web_fetch gave a page with nothing to read a size of 1 KB
+        "eaad2d32fce3b0ce6029f453447545338eee62353c7b7814497480696566367f",
     };
 
     //hashes of superseded shipped revisions, an unmodified copy that matches one is safely overwritten by the current text

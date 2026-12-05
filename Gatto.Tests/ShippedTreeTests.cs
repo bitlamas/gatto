@@ -15,8 +15,8 @@ public class ShippedTreeTests
                 ("29333e4da565dab0b21f8892b6e5d1b142eb86207aee13153b093961ab9c4349",
                  6790, "28a86c20c76c376f6ecd52a2e58529e472b9f8a468f5ac6d6111809e5fa8a02c"),
             ["extensions/web_search.csx"] =
-                ("eaad2d32fce3b0ce6029f453447545338eee62353c7b7814497480696566367f",
-                 11837, "6ac34e291304451c3985e35920c9cd7c4e4154d90dabc1aeab9268eedf893ff0"),
+                ("8c93b50793ea144c3c9781f75b571b29cc9cedfd35acc5c5da3df36fb65a4ba1",
+                 12148, "88788cfb89b7f19fb57d1ac152140f6c09cb5a256de0257f78a434e49e822c4c"),
             ["extensions/cards.csx"] =
                 ("93a8babecd5747e6f343e0b4cc3cc3bcf111acdf81d4cba8889732316ba044ad",
                  9028, "0edeefefbed2e9dddb7855634e2f452d086b5a894a5c1a8378ad4f9aa4022606"),

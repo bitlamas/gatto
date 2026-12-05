@@ -226,6 +226,8 @@ Gatto.Register(
         s = s.Replace("\r\n", "\n").Replace('\r', '\n');
         s = Regex.Replace(s, @"\n{3,}", "\n\n", RegexOptions.None, rxTimeout);
         s = s.Trim();
+        if (s.Length == 0)                             // a page drawn by script alone leaves nothing, and a size would show text the model never got
+            return new ToolResult($"no readable text: {res.FinalUrl} holds nothing once its scripts, styles and tags are removed", Gloss: "no readable text");
 
         const int cap = 64 * 1024;                     // 64 KB of UTF-16 chars
         var truncated = s.Length > cap;
