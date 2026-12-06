@@ -6,7 +6,8 @@ namespace Gatto.Core.Sandbox;
 //the mode for this process: off until a door turns it on, then built once and kept until exit, whatever /new, /role or a resume do
 [SupportedOSPlatform("windows")]
 public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> grants,
-    string? nugetFolder = null, string? httpCache = null, string? tempParent = null) : IDisposable   //the three folders are the machine's own unless a test names its own
+    string? nugetFolder = null, string? httpCache = null, string? tempParent = null,   //the three folders are the machine's own unless a test names its own
+    Func<int, string, bool>? live = null) : IDisposable   //whether a pid and start stamp name a gatto still running, the process table unless a test answers
 {
     public bool On { get; private set; }
 
@@ -51,9 +52,14 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
     public const string ResidueLine = "sandbox: labels left by an earlier session removed";
 
     //the folders a start would plant, by path alone, since a launch with the mode off must not make them
-    private IEnumerable<string> PlantedSet() =>
-        [SandboxGrants.Project(cwd), nugetFolder ?? SandboxGrants.NuGetPath(), httpCache ?? SandboxGrants.NuGetHttpCachePath(),
-            tempParent ?? SandboxGrants.TempParentPath(), .. grants.Select(Path.GetFullPath)];
+    private IEnumerable<string> PlantedSet()
+    {
+        var parent = tempParent ?? SandboxGrants.TempParentPath();
+        string[] own = [SandboxGrants.Project(cwd), .. grants.Select(Path.GetFullPath)];
+        return SandboxGrants.AnotherRuns(parent, live)   //another gatto with the mode on still writes through the 3 shared roots
+            ? own
+            : [.. own, nugetFolder ?? SandboxGrants.NuGetPath(), httpCache ?? SandboxGrants.NuGetHttpCachePath(), parent];
+    }
 
     //read on the roots alone, so a launch with nothing left says nothing and waits on nothing
     public bool HasResidue() => SandboxGrants.Residue(PlantedSet()).Count > 0;

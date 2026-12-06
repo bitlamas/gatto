@@ -88,6 +88,31 @@ public sealed class SandboxGrantsTests : IDisposable
         Assert.Null(next.RemoveResidue());
     }
 
+    //the shared roots hold a live label while another gatto with the mode on runs, so a launch then clears only its own roots
+    [Fact]
+    public void A_LAUNCH_WHILE_ANOTHER_SANDBOXED_GATTO_RUNS_LEAVES_THE_SHARED_LABELS()
+    {
+        var project = Folder("project");
+        var nuget = Folder("nuget");
+        var cache = Folder("cache");
+        var temp = Folder("temp");
+        Directory.CreateDirectory(Path.Combine(temp, "4242-20261205020847"));
+        foreach (var root in new[] { project, nuget, cache, temp }) SandboxGrants.Plant(root, Home);
+
+        using (var beside = new SandboxState(project, Home, [], nuget, cache, temp, live: (pid, start) => pid == 4242 && start == "20261205020847"))
+        {
+            Assert.Equal(SandboxState.ResidueLine, beside.RemoveResidue());
+            Assert.False(beside.HasResidue());
+        }
+        Assert.False(SandboxGrants.Holds(project));
+        Assert.All(new[] { nuget, cache, temp }, root => Assert.True(SandboxGrants.Holds(root)));
+
+        using var after = new SandboxState(project, Home, [], nuget, cache, temp, live: (_, _) => false);
+        Assert.True(after.HasResidue());
+        Assert.Equal(SandboxState.ResidueLine, after.RemoveResidue());
+        Assert.All(new[] { nuget, cache, temp }, root => Assert.False(SandboxGrants.Holds(root)));
+    }
+
     private static void Icacls(string path, string level)
     {
         using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("icacls.exe", [path, "/setintegritylevel", level])

@@ -190,6 +190,33 @@ internal static class SandboxGrants
         }
     }
 
+    //true when a folder under the temp parent names another gatto still running with the mode on, so the shared roots hold its live label
+    public static bool AnotherRuns(string parent, Func<int, string, bool>? live = null)
+    {
+        if (!Directory.Exists(parent)) return false;
+        foreach (var dir in Directory.EnumerateDirectories(parent))
+        {
+            if (TempName.Match(Path.GetFileName(dir)) is not { Success: true } m
+                || !int.TryParse(m.Groups["pid"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var pid)) continue;
+            if (pid != Environment.ProcessId && (live ?? LiveGatto)(pid, m.Groups["start"].Value)) return true;
+        }
+        return false;
+    }
+
+    //the start stamp keeps a reused pid from counting. an elevated gatto hides its start time from a medium one, so it counts as live
+    private static bool LiveGatto(int pid, string start)
+    {
+        if (!RunningGatto(pid)) return false;
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return p.StartTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) == start;
+        }
+        catch (Win32Exception) { return true; }
+        catch (ArgumentException) { return false; }
+        catch (InvalidOperationException) { return false; }
+    }
+
     private static bool RunningGatto(int pid)
     {
         try
