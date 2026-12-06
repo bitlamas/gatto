@@ -83,7 +83,7 @@ public sealed partial class Repl
         });
         //the focus sink registers below, after s.Refresh is set, it must call s.Refresh() so the footer hint follows focus at once
         var history = new History(Path.Combine(GattoHome.Resolve(), "history.txt"));
-        var editor = new LineEditor(keys.Composer, history, () => surface.Width, KnownCommands);
+        var editor = new LineEditor(keys.Composer, history, () => surface.Width, CompletingCommands);
         //the count question is armed here, and its standing yes lives with the grants in the home, so a project folder can't bring one
         _attachManyGranted = () => permissions?.AttachMany == true;
         _grantAttachMany = () =>
@@ -107,7 +107,7 @@ public sealed partial class Repl
         var status = new StatusInfo(cwd, modelName, roleName, ctx,
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Wild: wild?.On == true,
             Thinking: thinkingName, ThinkingToggle: thinkingToggle, Cloud: cloud, SessionName: sessionName);
-        var frame = new InputFrame(surface, theme, DisplayRole(), status, _glyphs, KnownCommands);
+        var frame = new InputFrame(surface, theme, DisplayRole(), status, _glyphs, CompletingCommands);
         var focusTaught = false;   //the teaser for the first collapsed reasoning block, latched on the first focus of a block
 
         //feeds the ctx estimate and rebuilds the status frame, and the painter is retargeted here so it never composes against a stale one
@@ -136,7 +136,7 @@ public sealed partial class Repl
                 ChordHint = LivePasteHint() ?? editor.PasteAgainHint ?? chords.Hint,
                 Allowance = usage?.Footer, Cost = usage?.Cost,
             };
-            frame = new InputFrame(surface, theme, DisplayRole(), status, _glyphs, KnownCommands);
+            frame = new InputFrame(surface, theme, DisplayRole(), status, _glyphs, CompletingCommands);
             //the retarget takes the gate too, the ticker repaints from its own thread while this runs on the dispatcher's
             lock (gate) { painter.Frame = frame; painter.RoleForTint = roleName; }
         }

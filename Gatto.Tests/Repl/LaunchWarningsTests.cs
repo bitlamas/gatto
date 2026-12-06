@@ -20,10 +20,11 @@ public class LaunchWarningsTests : IDisposable
 
     public void Dispose() { Console.SetIn(_origIn); Console.SetOut(_origOut); Console.SetError(_origErr); }
 
+    //a carried line waits for the banner and leaves no copy on the main screen, an uncarried one goes to stderr
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void The_launch_sink_writes_stderr_always_and_carries_only_when_asked(bool carry)
+    public void The_launch_sink_carries_or_writes_stderr_never_both(bool carry)
     {
         var err = new StringWriter();
         Console.SetError(err);
@@ -31,7 +32,7 @@ public class LaunchWarningsTests : IDisposable
 
         Gatto.Cli.GattoApp.LaunchSink(carried, carry)(Collision);
 
-        Assert.Equal($"! {Collision}{Environment.NewLine}", err.ToString());
+        Assert.Equal(carry ? "" : $"! {Collision}{Environment.NewLine}", err.ToString());
         Assert.Equal(carry ? [Collision] : [], carried);
     }
 

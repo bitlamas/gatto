@@ -149,4 +149,21 @@ public class LaunchWarningsLaunchTests : IDisposable
         Assert.Matches(@"! extension: .*zz_broken\.csx", stderr);
         Assert.DoesNotContain("zz_broken.csx", stdout, StringComparison.Ordinal);
     }
+
+    //a corrupt permissions file warns through the launch sink like any other row, so the plain face prints it once on stderr
+    [Fact]
+    public async Task A_CORRUPT_PERMISSIONS_FILE_WARNS_ONCE_THROUGH_THE_SINK()
+    {
+        await using var server = new FakeOpenAiServer();
+        var path = PermissionStore.PathFor(_home, _cwd);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "{not json");
+
+        var (stdout, stderr) = await LaunchPlain(server);
+
+        Assert.Matches(@"! permissions file .* ignoring all grants", stderr);
+        var at = stderr.IndexOf("ignoring all grants", StringComparison.Ordinal);
+        Assert.Equal(at, stderr.LastIndexOf("ignoring all grants", StringComparison.Ordinal));
+        Assert.DoesNotContain("ignoring all grants", stdout, StringComparison.Ordinal);
+    }
 }

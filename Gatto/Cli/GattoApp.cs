@@ -393,6 +393,7 @@ public static class GattoApp
         private bool folderGone, memoryOn, serverAlreadyUp, servedInSession;
         private List<(string Extension, string Line)> policyLines = [];
         private List<string> launchWarnings = [];
+        private bool sessionOpened;   //once set, the face says the carried warnings and the launch never prints them
         private Gatto.Core.WarningSink warn = null!;
         private IUserPrompter? prompter;
         private bool canAsk;
@@ -451,6 +452,16 @@ public static class GattoApp
 
         //the steps in the order the launch has always run them, each refusal an exit code and every other step falling through to the next
         public async Task<int> RunAsync()
+        {
+            try { return await LaunchAsync(); }
+            finally
+            {
+                //a launch that ends before its session opens prints what it carried, so no warning is lost with the banner that never came
+                if (!sessionOpened) foreach (var m in launchWarnings) Console.Error.WriteLine($"! {m}");
+            }
+        }
+
+        private async Task<int> LaunchAsync()
         {
             if (LoadHome() is { } homeExit) return homeExit;
             Begin();
@@ -992,7 +1003,7 @@ public static class GattoApp
             //blind only on a definite false, read live so a /model switch is seen, and a cloud endpoint answers unknown
             toolCtx = new AppToolContext(cwd, home, prompter, sessions, sandbox) { VisionBlind = () => state.ProbeServing().Vision == false };
             permissions = PermissionStore.Load(home, cwd, out var permWarning);   //a corrupt permissions file loads as no grants, so every mutating tool prompts, with a warning
-            if (permWarning is not null) err.WriteLine($"! {permWarning}");
+            if (permWarning is not null) warn.Warn(permWarning);
 
             //one shared switch that auto-allows every permission, seeded from the folder's grant or gatto.json's wild unless a .gatto.json up the path forbids it
             var wildForbiddenBy = ProjectFileConfig.EffectiveWildAllowed(cwd, out var forbiddingFile) ? null : forbiddingFile;
@@ -1527,6 +1538,7 @@ public static class GattoApp
             repl.OnReady = CloseLaunch;
             servedSink[0] = repl.SetServedName;
             loginWaitSink[0] = repl.LoginWait;
+            sessionOpened = true;
             var replExit = await repl.RunAsync(CancellationToken.None);
             trace.Flush();
 
@@ -1567,11 +1579,11 @@ public static class GattoApp
         _ => r.FinishReason == "length" ? "truncated_length" : "completed",
     };
 
-    //the launch sink: stderr always, and the carried list too when the face will say the line again after the banner
+    //the launch sink: the carried list alone when the face says the line after the banner, so the main screen keeps no copy under the alt screen, else stderr
     internal static Action<string> LaunchSink(List<string> carried, bool carry) => m =>
     {
-        Console.Error.WriteLine($"! {m}");
         if (carry) carried.Add(m);
+        else Console.Error.WriteLine($"! {m}");
     };
 
     //the residue sweep and the plant each walk a packages folder's every entry, so an interactive launch draws them on the serve start's live line, one line for both. -p passes no line

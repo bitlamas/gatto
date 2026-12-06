@@ -2,7 +2,7 @@ using Gatto.Repl.Commands;
 
 namespace Gatto.Tests;
 
-//an alias is typed and never shown: it rewrites into the declared command before the gate, and no alias row reaches the table or its render
+//an alias rewrites into the declared command before the gate and completes like one, and no alias row reaches the table or its render
 public class SlashAliasesTests
 {
     [Theory]
@@ -61,5 +61,43 @@ public class SlashAliasesTests
     {
         Assert.Equal(["/exit", "/clear", "/rename"], SlashAliases.Names);
         Assert.Equal(SlashAliases.All.Select(p => p.Alias), SlashAliases.Names);
+    }
+
+    //completion offers each alias after the whole table, wearing its command's arguments and summary, and an alias whose command is absent is left out
+    [Fact]
+    public void Completion_rows_are_the_table_then_each_alias_as_its_command()
+    {
+        var rows = SlashAliases.Completing(SlashCommands.All);
+
+        Assert.Equal(SlashCommands.All, rows.Take(SlashCommands.All.Count));
+        Assert.Equal(["/exit", "/clear", "/rename"], rows.Skip(SlashCommands.All.Count).Select(c => c.Name));
+        var rename = rows.Single(c => c.Name == "/rename");
+        var name = SlashCommands.All.Single(c => c.Name == "/name");
+        Assert.Equal((name.Args, name.Summary), (rename.Args, rename.Summary));
+
+        Assert.Equal(["/exit"], SlashAliases.Completing([SlashCommands.All.Single(c => c.Name == "/quit")]).Skip(1).Select(c => c.Name));
+    }
+
+    private static ConsoleKeyInfo Typed(char c) => new(c, ConsoleKey.NoName, false, false, false);
+
+    //the composer ghosts the rest of an alias and the arguments of the command it stands for
+    [Fact]
+    public async Task THE_COMPOSER_GHOSTS_AN_ALIAS_WITH_ITS_COMMANDS_ARGUMENTS()
+    {
+        var h = new Gatto.Tests.Fakes.RichReplHarness(Path.GetTempPath());
+        h.Keys.Key(Typed('/')).Key(Typed('r')).Key(Typed('e')).Key(Typed('n'));
+        await h.RunUntilAsync(() => h.Written().Contains("ame [text]", StringComparison.Ordinal));
+    }
+
+    //a Tab completes an alias like any command, and the completed alias runs as its command
+    [Fact]
+    public async Task TAB_COMPLETES_AN_ALIAS_AND_IT_RUNS_AS_ITS_COMMAND()
+    {
+        var h = new Gatto.Tests.Fakes.RichReplHarness(Path.GetTempPath());
+        h.Keys.Key(Typed('/')).Key(Typed('e')).Key(Typed('x')).Key(Typed('i'))
+            .Key(new ConsoleKeyInfo('\t', ConsoleKey.Tab, false, false, false))
+            .Line("");
+        await h.RunAsync();
+        Assert.DoesNotContain(SlashGate.UnknownCommandLine("/exi"), h.Written(), StringComparison.Ordinal);
     }
 }

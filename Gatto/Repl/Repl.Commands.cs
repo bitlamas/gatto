@@ -305,6 +305,9 @@ public sealed partial class Repl
     internal IReadOnlyList<SlashCommands.Cmd> KnownCommands() =>
         [.. SlashCommands.All, .. _commands.Rows.Select(r => new SlashCommands.Cmd(r.Name, r.Args, r.Summary, Source: r.SourceFile)), .. SkillRows()];
 
+    //the table plus the aliases, read by the ghost and Tab alone
+    internal IReadOnlyList<SlashCommands.Cmd> CompletingCommands() => SlashAliases.Completing(KnownCommands());
+
     //a registered handler's answer said through the face's sink. a listing is a panel on the rich face and a table on the plain one, and a throw is its message alone
     private async Task AnswerRegisteredAsync(Gatto.Core.Commands.CommandRow row, string arg, Action<SystemLine> say, RichState? s, CancellationToken appCt)
     {
