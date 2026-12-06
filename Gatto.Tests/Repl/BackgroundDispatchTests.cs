@@ -66,6 +66,14 @@ public sealed class BackgroundDispatchTests : IDisposable
         _ = h.Keys.KeyAvailable;
     }
 
+    //x re-enters the panel and a key sent before the list draws again is dropped, so the next key waits for the new draw and a key sample releases it
+    private static async Task<bool> DrawnAgain(RichReplHarness h, string text)
+    {
+        var drawn = await h.UntilAsync(() => h.ScreenText().Contains(text), Waits.Bound);
+        _ = h.Keys.KeyAvailable;
+        return drawn;
+    }
+
     private static ChatMessage? LastUserOf(ChatRequest request) => request.Messages.LastOrDefault(m => m.Role == "user");
 
     //each request's last user record as it was sent, since a request's message list is the live conversation
@@ -369,6 +377,7 @@ public sealed class BackgroundDispatchTests : IDisposable
         Says(h.Client, "seen the kill");
         var listed = false;
         var killed = false;
+        var redrawn = false;
         //the second message's turn is held: it lists the tasks, then kills the one running, while the turn waits
         h.Client.HoldNextTurn = _ =>
         {
@@ -380,6 +389,7 @@ public sealed class BackgroundDispatchTests : IDisposable
                     listed = await h.UntilAsync(() => h.ScreenText().Contains("1  running "), Waits.Bound);
                     h.Keys.Key(new ConsoleKeyInfo('x', ConsoleKey.X, false, false, false));
                     killed = await h.UntilAsync(() => h.Tasks?.Running.Count == 0, Waits.Bound);
+                    redrawn = await DrawnAgain(h, "1  ended ");
                     h.Keys.Key(Esc);
                     await ReleaseAfterPanel(h);
                 };
@@ -388,6 +398,8 @@ public sealed class BackgroundDispatchTests : IDisposable
             return Task.CompletedTask;
         };
 
+        var gaps = 0;
+        h.OnPanelGap = () => { if (Interlocked.Increment(ref gaps) == 1) Thread.Sleep(300); };   //the gap after x held open as a loaded run holds it, so an Esc sent before the redraw is dropped every time
         var run = h.RunAsync(30_000);
         h.Keys.Line("go");
         Assert.True(await h.UntilAsync(() => h.Saw("started"), Waits.Bound), "the first turn never ended");
@@ -398,6 +410,7 @@ public sealed class BackgroundDispatchTests : IDisposable
 
         Assert.True(listed, "the panel never listed the running task during the turn");
         Assert.True(killed, "the kill did not end the task while the turn ran");
+        Assert.True(redrawn, "the list never drew again after the kill");
         Assert.DoesNotContain(h.Convo.Messages, m => m.Role == "user" && m.Background is null && m.Content?.StartsWith("/tasks", StringComparison.Ordinal) == true);   //the command was not sent as a message
         var end = Assert.Single(h.Convo.Messages, m => m.Background is not null);
         Assert.StartsWith("background task 1 killed by /tasks · ", end.Content, StringComparison.Ordinal);
