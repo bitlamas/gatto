@@ -342,14 +342,15 @@ public sealed class RichReplHarness
     {
         using var cts = new CancellationTokenSource(timeoutMs);
         var run = _repl.RunRichAsync(new TermCaps(Rich: true, TrueColor: true), cts.Token);
-        await _changes.UntilAsync(until, TimeSpan.FromMilliseconds(timeoutMs), run, unsignalled);
-        var timedOut = !until();
+        var held = await _changes.UntilAsync(until, TimeSpan.FromMilliseconds(timeoutMs), run, unsignalled);   //never read the condition again, a staged one can read false at the next repaint
+        var ended = run.IsCompleted && !cts.IsCancellationRequested;
         cts.Cancel();
         try { await run; }
         finally { Keys.Close(); }
-        if (timedOut)
+        if (!held)
             throw new TimeoutException(
-                $"the condition never held within {timeoutMs}ms. Final frame:\n{ScreenText()}");
+                (ended ? "the session ended before the condition held" : $"the condition never held within {timeoutMs}ms")
+                + $". Final frame:\n{ScreenText()}");
     }
 
     //use the last alt-screen frame, since leaving alt discards the buffer. a session that never entered alt falls back to the live viewport.

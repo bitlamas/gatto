@@ -83,4 +83,28 @@ public class RichReplHarnessSmokeTests
         var ex = await Assert.ThrowsAsync<TimeoutException>(() => run.WaitAsync(TimeSpan.FromSeconds(30)));
         Assert.Contains("the condition never held within 2000ms", ex.Message);
     }
+
+    //the wait's own answer decides, so a staged condition that held and then reads false at a repaint still passes
+    [Fact]
+    public async Task A_CONDITION_THAT_HELD_PASSES_THOUGH_A_LATER_READ_IS_FALSE()
+    {
+        var h = new RichReplHarness(Path.GetTempPath());
+        var reads = 0;
+
+        await h.RunUntilAsync(() => Interlocked.Increment(ref reads) == 1, timeoutMs: 2000);
+
+        Assert.Equal(1, reads);
+    }
+
+    //a session that quits before the condition holds says so, and never names a bound it did not reach
+    [Fact]
+    public async Task A_SESSION_THAT_ENDS_FIRST_IS_NAMED_AS_THE_CAUSE()
+    {
+        var h = new RichReplHarness(Path.GetTempPath());
+        h.Keys.Line("/quit");
+
+        var ex = await Assert.ThrowsAsync<TimeoutException>(() => h.RunUntilAsync(() => false, timeoutMs: 15000).WaitAsync(TimeSpan.FromSeconds(30)));
+
+        Assert.StartsWith("the session ended before the condition held", ex.Message, StringComparison.Ordinal);
+    }
 }

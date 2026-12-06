@@ -86,16 +86,11 @@ public sealed class BackgroundDispatchTests : IDisposable
         var h = Harness();
         StartsInTheBackground(h.Client, "Write-Output 'bg done [Image #1]'");
         Says(h.Client, "seen it");
-        var forgotten = false;
         var sent = SentUsers(h);
         h.Keys.Line("go");
 
-        await h.RunUntilAsync(() =>
-        {
-            if (h.Client.Requests.Count < 3 || !h.Saw("seen it")) return false;
-            forgotten = h.Tasks?.Snapshot.Count == 0;
-            return true;
-        });
+        //the registry forgets the task the model took after the reply is drawn, so the wait holds until it has
+        await h.RunUntilAsync(() => h.Client.Requests.Count >= 3 && h.Saw("seen it") && h.Tasks?.Snapshot.Count == 0);
 
         var end = Assert.Single(h.Convo.Messages, m => m.Background is not null);
         Assert.Equal(1, end.Background);
@@ -104,7 +99,6 @@ public sealed class BackgroundDispatchTests : IDisposable
         Assert.Null(end.Images);
         Assert.Same(end, sent[2]);   //the end's turn sent the record itself
         Assert.Equal(["go"], h.Convo.Messages.Where(m => m.Role == "user" && m.Background is null).Select(m => m.Content));
-        Assert.True(forgotten, "the registry still lists the task the model took");
     }
 
     [Fact]
@@ -151,21 +145,15 @@ public sealed class BackgroundDispatchTests : IDisposable
             h.Client.HoldNextTurn = async ct => queued = await h.UntilAsync(() => QueueHoldsAnEnd(chrome), Waits.Bound);
             return Task.CompletedTask;
         };
-        var forgotten = false;
         h.Keys.Line("go");
 
-        await h.RunUntilAsync(() =>
-        {
-            if (h.Client.Requests.Count < 3 || !h.Saw("seen it")) return false;
-            forgotten = h.Tasks?.Snapshot.Count == 0;
-            return true;
-        });
+        //the registry forgets the delivered task after the reply is drawn, so the wait holds until it has
+        await h.RunUntilAsync(() => h.Client.Requests.Count >= 3 && h.Saw("seen it") && h.Tasks?.Snapshot.Count == 0);
 
         Assert.True(queued, "the end never reached the queue while the round ran");
         var roles = h.Convo.Messages.Where(m => m.Role != "system").Select(m => m.Background is not null ? "end" : m.Role).ToList();
         Assert.Equal(["user", "assistant", "tool", "assistant", "tool", "end", "assistant"], roles);
         Assert.Equal(3, h.Client.Requests.Count);   //no turn of its own for the end
-        Assert.True(forgotten, "the registry still lists the task the turn delivered");
     }
 
     [Fact]
