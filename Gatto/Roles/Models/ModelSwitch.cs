@@ -36,7 +36,9 @@ internal static class ModelSwitch
         Func<Model, MemoryIndex.LoadResult>? loadMemory = null,
         IReadOnlyList<(string Extension, string Line)>? policyLines = null,
         //the held skills cut at the window of the model being switched to, null when the list is off
-        Func<Model, (IReadOnlyList<Gatto.Core.Skills.SkillRow> Rows, int LeftOut)>? cutSkills = null)
+        Func<Model, (IReadOnlyList<Gatto.Core.Skills.SkillRow> Rows, int LeftOut)>? cutSkills = null,
+        //the port the model's live server holds, which the guard reads in place of its profile's
+        int? livePort = null)
     {
         //load the model, and on failure nothing must change
         Model model;
@@ -48,7 +50,7 @@ internal static class ModelSwitch
 
         //refuse a model on another port, since the client's base url is fixed at construction and a live swap would talk to the wrong server
         var sessionPort = Uri.TryCreate(currentBaseUrl, UriKind.Absolute, out var bu) ? bu.Port : -1;
-        if (model.Profile.Port != sessionPort)
+        if ((livePort ?? model.Profile.Port) != sessionPort)
             return new ModelSwitchOutcome(false, requestedModelId, null, null,
                 $"model '{requestedModelId}' serves on port {model.Profile.Port}, but this session is " +
                 $"connected to {currentBaseUrl}, restart gatto to switch to a model on a different address",

@@ -28,10 +28,10 @@ public interface IServeListener
     void KillFailed(int pid, string message);
 
     //the child died before it became ready, and an absent log is a different fact from an empty one (a foreground start writes none)
-    void DiedDuringLoad(IReadOnlyList<string> tail, bool logAbsent);
+    void DiedDuringLoad(string model, IReadOnlyList<string> tail, bool logAbsent);
 
-    //stop found no record at all
-    void NotServingOnStop();
+    //stop found no record, of the model it was asked about or of any model when it names none
+    void NotServingOnStop(string? model);
 
     //the server this home owns is down and its record is gone, the same event as a foreground stop
     void Stopped(string model, int pid);
@@ -45,21 +45,20 @@ public interface IServeListener
     //stop found a record whose pid is gone
     void StaleOnStop(int pid, string model);
 
-    //status found no record at all
+    //status found no record it could read
     void NotServingOnStatus();
 
-    //status found a record whose pid is not a running llama-server
-    void StaleOnStatus(int pid, string model);
+    //status found these servers, laid out to the width the caller measured
+    void Servers(IReadOnlyList<ServerRow> rows, int width);
 
-    //status found the recorded server gone: the code when a foreground start saw it end, and the log tail only for a detached run, which owns serve.log
-    void DiedOnStatus(string model, int pid, int? exitCode, string? exitedAt, IReadOnlyList<string>? tail) =>
-        StaleOnStatus(pid, model);
+    //a dead server under the table: the code when a foreground start saw it end, and the log tail only for a detached run, which owns its log
+    void DiedOnStatus(string model, int pid, int? exitCode, string? exitedAt, IReadOnlyList<string>? tail);
 
-    //status found the server this home owns, with the answer to the health probe
-    void Status(string model, int port, int pid, bool healthy);
+    //a record that does not parse, named by its file, and whether a stop deleted it
+    void Unreadable(string file, bool cleaned);
 
-    //the rolling log could not be created, and the server is unaffected
-    void PumpFault(ServeLogFault fault);
+    //the model's rolling log could not be created, and the server is unaffected
+    void PumpFault(string model, ServeLogFault fault);
 
     //the engine's log named a card other than the profile's, and the server was stopped before its weights loaded
     void WrongDevice(string model, int pid, string wanted, string got, string index);
@@ -69,7 +68,24 @@ public interface IServeListener
 
     //the profile names a card and no engine line said which was taken, so nothing was checked and nothing stopped
     void DeviceUnread(string model, string wanted, bool foreground);
+
+    //the start's record would not write after its retries, so the server it spawned was stopped rather than left where no stop finds it
+    void RecordNotWritten(string model);
+
+    //the profile's port was held by another server or another program, so the start took the first free port above it
+    void PortMoved(string model, int wanted, int took);
+
+    //the port the start had to take is held, so nothing was started
+    void PortHeld(string model, int port);
+
+    //another start held the home's start lock past its wait, so nothing was started
+    void StartBusy(string model);
 }
+
+//one server in the status table. up answers its health read, loading is live and does not, dead is every other record
+public sealed record ServerRow(string Model, string? Device, int Port, int Pid, ServerState State);
+
+public enum ServerState { Up, Loading, Dead }
 
 //what went wrong with the rolling log, a fact that the layer which paints it turns into a sentence
 public enum ServeLogFault
@@ -90,17 +106,22 @@ public sealed class NullServeListener : IServeListener
     public void Exited(string model, int? exitCode) { }
     public void Stopping(string model, int pid) { }
     public void KillFailed(int pid, string message) { }
-    public void DiedDuringLoad(IReadOnlyList<string> tail, bool logAbsent) { }
-    public void NotServingOnStop() { }
+    public void DiedDuringLoad(string model, IReadOnlyList<string> tail, bool logAbsent) { }
+    public void NotServingOnStop(string? model) { }
     public void Stopped(string model, int pid) { }
     public void StoppedPortHeld(string model, int pid, int port) { }
     public void NotOurs(int pid, string processName) { }
     public void StaleOnStop(int pid, string model) { }
     public void NotServingOnStatus() { }
-    public void StaleOnStatus(int pid, string model) { }
-    public void Status(string model, int port, int pid, bool healthy) { }
-    public void PumpFault(ServeLogFault fault) { }
+    public void Servers(IReadOnlyList<ServerRow> rows, int width) { }
+    public void DiedOnStatus(string model, int pid, int? exitCode, string? exitedAt, IReadOnlyList<string>? tail) { }
+    public void Unreadable(string file, bool cleaned) { }
+    public void PumpFault(string model, ServeLogFault fault) { }
     public void WrongDevice(string model, int pid, string wanted, string got, string index) { }
     public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed, string? profile) { }
     public void DeviceUnread(string model, string wanted, bool foreground) { }
+    public void RecordNotWritten(string model) { }
+    public void PortMoved(string model, int wanted, int took) { }
+    public void PortHeld(string model, int port) { }
+    public void StartBusy(string model) { }
 }

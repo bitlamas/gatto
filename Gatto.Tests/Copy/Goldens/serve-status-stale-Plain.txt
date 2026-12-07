@@ -1,2 +1,4 @@
-not serving · qwen3.6-35b-a3b (pid 2844) stopped running, exit code unknown
+model            card  port  pid   state
+qwen3.6-35b-a3b        1235  2844  dead
+qwen3.6-35b-a3b (pid 2844) stopped running, exit code unknown
 start it again with gatto serve start qwen3.6-35b-a3b.

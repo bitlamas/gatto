@@ -57,7 +57,7 @@ internal sealed partial class SetupFlow
         return ProbeForServer();
     }
 
-    //the one sentence for a server that is already gatto's own, shown on the found or retry screen. the value is at most one, one serve.json names one port
+    //the one sentence for a server that is already gatto's own, shown on the found or retry screen. a probe that passes several of them names the last
     private string? _ownServerSaid;
 
     //use a comma rather than an em dash (em dashes are forbidden on any wizard screen). the wording follows the drawn mock

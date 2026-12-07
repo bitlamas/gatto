@@ -133,7 +133,12 @@ public class CommandWalkTests : IDisposable
                 return TreeFailures;
             },
             dir => Log.Add("arm-sweeper:" + dir),
-            home => Log.Add("end-inbox-hooks:" + home));
+            home => Log.Add("end-inbox-hooks:" + home),
+            (home, binary) => Manager(home, binary));
+
+        //a home with no server process, so a walk that plants no live record reaches no real process
+        public Func<string, string, Gatto.Roles.Serve.ServeManager> Manager { get; init; } =
+            (home, binary) => new(home, binary, lookup: _ => null);
     }
 
     private static readonly ConsoleKeyInfo Enter = new('\r', ConsoleKey.Enter, false, false, false);
@@ -142,21 +147,24 @@ public class CommandWalkTests : IDisposable
     //the supplied facts stage an installed gatto on the path, so the tail can render without a real installation.
     private (string Screen, string Painted, RecordedActs Acts, int Exit) Uninstall(
         bool deleteHome, string? pathProblem = null,
-        IReadOnlyList<int>? siblings = null, IReadOnlyList<RemovalFailure>? treeFailures = null)
+        IReadOnlyList<int>? siblings = null, IReadOnlyList<RemovalFailure>? treeFailures = null,
+        ConsoleKeyInfo[]? script = null, Func<string, string, Gatto.Roles.Serve.ServeManager>? manager = null)
     {
         var installDir = Path.Combine(_home, "installdir");
         var site = new UninstallSite(installDir,
             new InstallFacts(ExePresent: true, ExeBytes: 42_000_000, OnPath: true),
             siblings ?? []);
-        var acts = new RecordedActs { PathProblem = pathProblem, TreeFailures = treeFailures ?? [] };
+        var acts = manager is null
+            ? new RecordedActs { PathProblem = pathProblem, TreeFailures = treeFailures ?? [] }
+            : new RecordedActs { PathProblem = pathProblem, TreeFailures = treeFailures ?? [], Manager = manager };
         var surface = new RecordingSurface { Width = 80 };
         var screen = new StringWriter();
         var raw = new StringWriter();
         var err = new StringWriter();
         //keep is index 0, the safe default, so a down press is needed to remove the home or to confirm.
-        ConsoleKeyInfo[] keys = deleteHome
+        ConsoleKeyInfo[] keys = script ?? (deleteHome
             ? [Down, Enter, Down, Enter]
-            : [Enter, Down, Enter];
+            : [Enter, Down, Enter]);
 
         Console.SetOut(raw);
         Console.SetError(err);
@@ -195,6 +203,42 @@ public class CommandWalkTests : IDisposable
         Assert.Contains(rows, r => r == "the program file removes itself as this exits.");
         //the frame's closing row is filtered out by Rows, so it is read off the screen itself.
         Assert.EndsWith("\n\n", screen.Replace("\r\n", "\n"), StringComparison.Ordinal);
+    }
+
+    private sealed class WalkProc(int pid) : Gatto.Roles.Serve.ServeManager.IServeProcess
+    {
+        public int Pid => pid;
+        public bool Killed { get; private set; }
+        public bool HasExited => Killed;
+        public string ProcessName => "llama-server";
+        public void Kill() => Killed = true;
+    }
+
+    //two live servers planted out of order, so the questions follow the records' order and a stop reaches only the one chosen
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UNINSTALL_ASKS_ONCE_PER_SERVER_AND_STOPS_THE_ONES_CHOSEN(bool leaveB)
+    {
+        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local"}""");
+        WalkProc a = new(7001), b = new(7002);
+        Gatto.Tests.Fakes.ServeRecords.Plant(_home, "b-model", """{"pid":7002,"model":"b-model","port":1236,"started":"2026-09-15T12:00:00Z"}""");
+        Gatto.Tests.Fakes.ServeRecords.Plant(_home, "a-model", """{"pid":7001,"model":"a-model","port":1235,"started":"2026-09-15T12:00:00Z"}""");
+        ConsoleKeyInfo[] keys = leaveB ? [Enter, Down, Enter, Enter, Down, Enter] : [Enter, Enter, Enter, Down, Enter];
+
+        var (screen, painted, _, exit) = Uninstall(deleteHome: false, script: keys,
+            manager: (home, binary) => new(home, binary, lookup: pid => new[] { a, b }.FirstOrDefault(p => p.Pid == pid && !p.Killed)));
+
+        Assert.Equal(0, exit);
+        var askA = painted.IndexOf("Stop the llama-server gatto started for a-model?", StringComparison.Ordinal);
+        var askB = painted.IndexOf("Stop the llama-server gatto started for b-model?", StringComparison.Ordinal);
+        Assert.True(askA >= 0 && askB > askA, painted);
+        var rows = Rows(screen);
+        Assert.Contains(rows, r => r.Contains("stops", StringComparison.Ordinal) && r.Contains("llama-server for a-model", StringComparison.Ordinal));
+        Assert.Equal(!leaveB, rows.Any(r => r.Contains("stops", StringComparison.Ordinal) && r.Contains("llama-server for b-model", StringComparison.Ordinal)));
+        Assert.True(a.Killed);
+        Assert.Equal(!leaveB, b.Killed);
+        Assert.Equal(leaveB, rows.Any(r => r.Contains("llama-server for b-model is still running on port 1236", StringComparison.Ordinal)));
     }
 
     //uninstall opens a conversation, so it must show the full banner. the interactive flag matters, a piped run writes only an error.

@@ -19,7 +19,7 @@ public class StatusTests : IDisposable
     private sealed class FakeHandler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));   //the health probe answers as if there is no serve.json
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));   //the health probe answers as if no server is recorded
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public class StatusTests : IDisposable
     {
         var output = new StringWriter();
 
-        var exit = await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), CancellationToken.None);
+        var exit = await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), 200, CancellationToken.None);
 
         Assert.Equal(0, exit);
         var text = output.ToString();
@@ -45,7 +45,7 @@ public class StatusTests : IDisposable
             """);
         var output = new StringWriter();
 
-        await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), CancellationToken.None);
+        await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), 200, CancellationToken.None);
 
         Assert.Contains("endpoint: acme (not in gatto.json, an extension may contribute it)", output.ToString());
     }
@@ -59,7 +59,7 @@ public class StatusTests : IDisposable
             """);
         var output = new StringWriter();
 
-        await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), CancellationToken.None);
+        await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), 200, CancellationToken.None);
 
         var text = output.ToString();
         Assert.Contains("not serving", text);
@@ -75,15 +75,48 @@ public class StatusTests : IDisposable
             """);
         var output = new StringWriter();
 
-        var exit = await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), CancellationToken.None);
+        var exit = await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), 200, CancellationToken.None);
 
         Assert.Equal(0, exit);
         var text = output.ToString();
         Assert.Contains("endpoint: local (http://127.0.0.1:1235)", text);
         Assert.Contains("default_model: test-model", text);
         Assert.Contains("role: default (override with gatto <role>)", text);
-        Assert.Contains("not serving", text);   //with no serve.json the serve state reads as not serving
+        Assert.Contains("not serving", text);   //with no record the serve state reads as not serving
         Assert.Contains("sessions for this project: 0", text);
+    }
+
+    private sealed class LiveProc(int pid) : Gatto.Roles.Serve.ServeManager.IServeProcess
+    {
+        public int Pid => pid;
+        public bool HasExited => false;
+        public string ProcessName => "llama-server";
+        public void Kill() => throw new Xunit.Sdk.XunitException("status stops no server");
+    }
+
+    //the table lays out at the screen's width at a terminal and at 200 through a pipe, so the long id wraps only at the terminal
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_status_command_lays_the_table_out_at_the_contexts_width(bool interactive)
+    {
+        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local"}""");
+        const string longId = "an-invented-model-whose-id-runs-past-sixty-columns-of-a-terminal";
+        Gatto.Tests.Fakes.ServeRecords.Plant(_home, longId, $$"""{"pid":7001,"model":"{{longId}}","port":1235,"started":"2026-09-15T12:00:00Z"}""");
+        Gatto.Tests.Fakes.ServeRecords.Plant(_home, "b-model", """{"pid":7002,"model":"b-model","port":1236,"started":"2026-09-15T12:00:00Z"}""");
+        using var scope = GattoApp.ManagerScope((home, binary) => new Gatto.Roles.Serve.ServeManager(home, binary, spawn: null,
+            lookup: pid => pid is 7001 or 7002 ? new LiveProc(pid) : null,
+            http: new HttpClient(new FakeHandler()) { Timeout = Timeout.InfiniteTimeSpan },
+            pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromMilliseconds(30)));
+        var output = new StringWriter();
+        var ctx = new CommandContext(output, _home, interactive, Theme: null,
+            Screen: new Gatto.Terminal.Tests.Fakes.RecordingSurface { Width = 60 });
+
+        Assert.Equal(0, await StatusCommand.RunStatusAsync(ctx));
+
+        var rows = output.ToString().Split('\n');
+        Assert.Contains(rows, r => r.Contains("b-model", StringComparison.Ordinal));
+        Assert.Equal(!interactive, rows.Any(r => r.Contains(longId, StringComparison.Ordinal)));
     }
 
     private async Task<string> StatusOnContributed(params (string Name, string Json)[] companions)
@@ -92,7 +125,7 @@ public class StatusTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         foreach (var (name, json) in companions) File.WriteAllText(Path.Combine(_home, "extensions", name + ".json"), json);
         var output = new StringWriter();
-        Assert.Equal(0, await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), CancellationToken.None));
+        Assert.Equal(0, await Status.RunAsync(_home, _cwd, output, new HttpClient(new FakeHandler()), 200, CancellationToken.None));
         return output.ToString();
     }
 

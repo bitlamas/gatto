@@ -119,23 +119,27 @@ internal sealed partial class SetupFlow
         var outcome = _proved ?? probes.ProveIt(_modelId);
 
         //another model holds the server, so nothing was asked and nothing failed. the model is saved, the swap confirm comes next
-        if (outcome.ServedByAnother is { } holding)
+        if (outcome.ServedByAnother is { } holders)
         {
+            var (holding, plural) = Gatto.Roles.Serve.HeldWords.Of(holders);
+            //a bare stop asks which of several, so the sentence names the one that stops them all
+            var stop = plural ? "gatto serve stop --all" : "gatto serve stop";
             //keep the held outcome so the summary's held row is reachable
             _summaryOutcome = outcome;
             _narrate.Remove(firstQuestion);
             _narrate.Add(new SetupScreen.Info(ProveKey, [
-                new SetupRow($"{_modelId} is saved. {holding} is still the running server, so "
-                    + "nothing has been asked of it yet."),
+                new SetupRow($"{_modelId} is saved. {holding} "
+                    + (plural ? "are still the running servers" : "is still the running server")
+                    + ", so nothing has been asked of it yet."),
                 //only say it when the check step didn't already say it (the old whenever-you-want promise was false while a model holds the server)
                 .. _heldSaid
                     ? (IReadOnlyList<SetupRow>)[]
-                    : [new SetupRow($"Once {holding} is no longer running, type gatto audition "
+                    : [new SetupRow($"Once {holding} {(plural ? "are" : "is")} no longer running, type gatto audition "
                         + $"{_modelId} in a terminal to run the check.",
                         Highlight: [$"gatto audition {_modelId}"])],
                 //one serve-restart sentence for both roads, the switch question the add branch promised no longer exists
-                new SetupRow($"gatto serve stop, then gatto serve start {_modelId} when you "
-                    + "want to run it.", Highlight: ["gatto serve stop", "gatto serve start"]),
+                new SetupRow($"{stop}, then gatto serve start {_modelId} when you "
+                    + "want to run it.", Highlight: [stop, "gatto serve start"]),
             ]));
             return DoneStep();
         }
@@ -570,12 +574,19 @@ internal sealed partial class SetupFlow
         : _check is { Outcome: AuditionOutcome.Failed } ? ", it struggled on the check and you kept it"
         : _check is { Outcome: AuditionOutcome.CouldNotRun } ? ", the check couldn't run"
         : _checkStopped ? ", you stopped the check"
-        : _summaryOutcome?.ServedByAnother is { } holding ? $", not checked while {holding} holds the server"
+        : _summaryOutcome?.ServedByAnother is { } holding ? NotCheckedWhile(holding)
         //a model added for another with no check run keeps the holder the check ask named
-        : !_left && _check is null && _summaryOutcome is null && _heldBy is { } held ? $", not checked while {held} holds the server"
+        : !_left && _check is null && _summaryOutcome is null && _heldBy is { } held ? NotCheckedWhile(held)
         : _proved is not null ? ", it answers and the five tasks were skipped"
         : _left ? ", you left before checking it"
         : ", not checked";
+
+    //the summary's held clause, the plural for several servers
+    private static string NotCheckedWhile(IReadOnlyList<string> holders)
+    {
+        var (names, plural) = Gatto.Roles.Serve.HeldWords.Of(holders);
+        return plural ? $", not checked while {names} hold their servers" : $", not checked while {names} holds the server";
+    }
 
     //the flow picks the closing row, null on the road whose tail is a live countdown, it writes the tail itself
     internal SetupRow? RecordClosing =>

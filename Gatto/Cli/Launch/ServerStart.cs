@@ -12,20 +12,20 @@ internal static class ServerStart
         ServeManager manager, int port, TimeSpan budget, LoadingLine row,
         Func<string, string?>? sizeOf, CancellationToken ct)
     {
-        if (manager.DescribeRunning() is not { } running || running.Port != port) return null;
+        if (manager.OnPort(port) is not { } running) return null;
 
         //resolve the size from the recorded id so the last rung can show it, a null size would read as a failure to measure
         var modelId = Gatto.Terminal.TermText.Sanitize(running.Model);
         var size = sizeOf?.Invoke(running.Model);
-        return await manager.AwaitReadyAsync(port, budget,
+        return await manager.AwaitReadyAsync(running.Model, budget,
             elapsed => row.Draw(elapsed, modelId, size), ct).ConfigureAwait(false);
     }
 
-    //one clock spans the start and the wait, so the row's number never drops back to zero (the clock parameter is for a test)
+    //one clock spans the start and the wait, so the row's number never drops back to zero (the clock parameter is for a test). onPort is the port the start takes or fails
     public static async Task<bool> StartAndWaitAsync(
         ServeManager manager, Model model, Action<string> say, CancellationToken ct,
         Gatto.Terminal.GlyphSet glyphs, LoadingLine? row = null, string? size = null,
-        Func<TimeSpan>? clock = null)
+        Func<TimeSpan>? clock = null, int? onPort = null)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var now = clock ?? (() => sw.Elapsed);
@@ -38,7 +38,7 @@ internal static class ServerStart
         //capture the words plain, a failure replays them one row at a time through the warning sink
         var log = new StringWriter();
         var lines = new ServeLines(new CliSurface(log, null, glyphs), glyphs, watch);
-        if (await manager.StartAsync(model, lines, ct).ConfigureAwait(false) != 0)
+        if (await manager.StartAsync(model, lines, ct, onPort: onPort).ConfigureAwait(false) != 0)
         {
             say($"couldn't start the server for {model.Id}.");
             //one say per log line, so each line becomes its own warning row
@@ -50,7 +50,7 @@ internal static class ServerStart
 
         //the wait draws the same row the start drew, on the same clock, so a normal wait never goes through the warning sink
         var readiness = await manager.AwaitReadyAsync(
-            model.Profile.Port, Gatto.Roles.Audition.AuditionRunner.ReadyBudget,
+            model.Id, Gatto.Roles.Audition.AuditionRunner.ReadyBudget,
             tick ?? (_ => { }), ct).ConfigureAwait(false);
 
         switch (readiness)

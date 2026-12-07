@@ -11,7 +11,9 @@ public sealed record ParsedArgs(
     Gatto.Roles.Models.ThinkingLevel? Effort = null,
     bool Sandbox = false,
     //every word after the command, for a command that checks its own words and their count, null for every other command
-    IReadOnlyList<string>? Rest = null);
+    IReadOnlyList<string>? Rest = null,
+    //only serve stop reads this, the stop of every server
+    bool All = false);
 
 public static class ArgRouter
 {
@@ -122,12 +124,14 @@ public static class ArgRouter
         //the --json flag belongs to serve status and is scanned as a bare flag, so it works with or without the subcommand typed
         var json = argv.Any(a => a is "--json" or "-j");
 
+        var all = false;
         if (command == "serve")
         {
             sub ??= "status";
             if (!ServeSubcommands.Contains(sub))
                 throw new ArgumentException(
                     $"unknown serve subcommand '{sub}'. Valid: {string.Join(", ", ServeSubcommands)}");
+            all = ServeWords(argv, sub);
         }
 
         string? model = null;
@@ -148,6 +152,23 @@ public static class ArgRouter
         //only the sessions sweep takes --yes here, since setup falls through to a launch that reads it as tool approval
         var yes = command == "sessions" && argv.Any(a => a == "--yes");
 
-        return new ParsedArgs(command, role, model, null, false, yes, sub, target, Detach: detach, Json: json);
+        return new ParsedArgs(command, role, model, null, false, yes, sub, target, Detach: detach, Json: json, All: all);
+    }
+
+    private static readonly string[] ServeFlags = { "--detach", "-d", "--json", "-j", "--all" };
+
+    //every word after the verb is read, so a stop never acts on more than was typed. true when --all was asked of a stop that names no model
+    private static bool ServeWords(string[] argv, string sub)
+    {
+        var words = argv.Skip(argv.Length > 1 && !argv[1].StartsWith('-') ? 2 : 1).ToList();
+        if (words.FirstOrDefault(w => w.StartsWith('-') && !ServeFlags.Contains(w)) is { } flag)
+            throw new ArgumentException($"unknown serve flag '{flag}'. Valid: {string.Join(", ", ServeFlags)}");
+        var named = words.Where(w => !w.StartsWith('-')).ToList();
+        if (named.Count > 1)
+            throw new ArgumentException($"gatto serve {sub} takes one model, and '{named[1]}' is a second.");
+        var all = words.Contains("--all");
+        if (all && (sub != "stop" || named.Count > 0))
+            throw new ArgumentException("--all goes with gatto serve stop, and takes no model.");
+        return all;
     }
 }

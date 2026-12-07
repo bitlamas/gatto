@@ -1,5 +1,6 @@
 using System.Reflection;
 using Gatto.Roles.Serve;
+using Gatto.Tests.Fakes;
 
 namespace Gatto.Tests;
 
@@ -23,15 +24,25 @@ public class ServeManagerReadDeadlineTests : IDisposable
         }
     }
 
+    //a live server of ours, so the wait reads its health rather than calling it dead
+    private sealed class Live : ServeManager.IServeProcess
+    {
+        public int Pid => 4242;
+        public bool HasExited => false;
+        public string ProcessName => "llama-server";
+        public void Kill() { }
+    }
+
     [Fact]
     public async Task A_HEALTH_READ_THAT_NEVER_ANSWERS_ENDS_AT_ITS_OWN_DEADLINE()
     {
         using var http = new HttpClient(new SilentHandler()) { Timeout = Timeout.InfiniteTimeSpan };
-        var manager = new ServeManager(_home, Path.Combine(_home, "llama-server.exe"), spawn: null, lookup: _ => null,
-            http, TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(1));
+        ServeRecords.Plant(_home, "m", """{"pid":4242,"model":"m","port":41999,"started":"2026-09-15T12:00:00Z"}""");
+        var manager = new ServeManager(_home, Path.Combine(_home, "llama-server.exe"), spawn: null,
+            lookup: pid => pid == 4242 ? new Live() : null, http, TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(1));
 
         //an untimed client over a silent server, so only the read's own deadline can end this read
-        var read = manager.AwaitReadyAsync(41999, TimeSpan.Zero, null, CancellationToken.None);
+        var read = manager.AwaitReadyAsync("m", TimeSpan.Zero, null, CancellationToken.None);
         var first = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(30)));
 
         Assert.True(ReferenceEquals(read, first), "the health read never ended, so nothing bounds it but the client");

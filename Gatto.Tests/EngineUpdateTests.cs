@@ -108,10 +108,10 @@ public sealed class EngineUpdateTests : IDisposable
     private int _asks;
     private SelectSpec? _asked;
 
-    private int Run(Fakes f, int? answer = 0, string? running = null)
+    private int Run(Fakes f, int? answer = 0, IReadOnlyList<string>? running = null)
     {
         var acts = f.Acts();
-        var site = EngineSite.Probe(_home, acts.Probe, _ => running);
+        var site = EngineSite.Probe(_home, acts.Probe, _ => running ?? []);
         var ctx = new CommandContext(_out, _home, true, Theme: null);
         return EngineUpdate.Run(ctx, ctx.Surface(), Gatto.Terminal.GlyphSet.Unicode, site, acts,
             spec => { _asks++; _asked = spec; _out.WriteLine("[question]"); return answer; });
@@ -204,12 +204,71 @@ public sealed class EngineUpdateTests : IDisposable
         var before = Snapshot();
         var f = new Fakes(this);
 
-        Assert.Equal(1, Run(f, running: "old-dialect"));
+        Assert.Equal(1, Run(f, running: ["old-dialect"]));
 
         Assert.Equal(before, Snapshot());
         Assert.Equal(0, _asks);
         Assert.Equal(0, f.Offers);
-        Assert.Contains("gatto serve stop", Output);
+        Assert.Contains("old-dialect is being served. Stop it with gatto serve stop old-dialect, then run gatto update again. Nothing was changed.", Output);
+    }
+
+    private sealed class LiveProc(int pid) : ServeManager.IServeProcess
+    {
+        public int Pid => pid;
+        public bool HasExited => false;
+        public string ProcessName => "llama-server";
+        public void Kill() => throw new Xunit.Sdk.XunitException("the update stops no server");
+    }
+
+    private sealed class NoNetwork : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            throw new Xunit.Sdk.XunitException("the update reads no server's health");
+    }
+
+    //records under the home, read through the update's own reader with only the live pids answering, so a dead record is no server
+    private int RunOverRecords(Fakes f, IReadOnlySet<int> live)
+    {
+        using var scope = GattoApp.ManagerScope((home, binary) => new ServeManager(home, binary, spawn: null,
+            lookup: pid => live.Contains(pid) ? new LiveProc(pid) : null,
+            http: new HttpClient(new NoNetwork()) { Timeout = Timeout.InfiniteTimeSpan },
+            pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromMilliseconds(30)));
+        var acts = f.Acts();
+        var site = EngineSite.Probe(_home, acts.Probe, EngineActs.Running(_home));
+        var ctx = new CommandContext(_out, _home, true, Theme: null);
+        return EngineUpdate.Run(ctx, ctx.Surface(), Gatto.Terminal.GlyphSet.Unicode, site, acts,
+            spec => { _asks++; _asked = spec; _out.WriteLine("[question]"); return 0; });
+    }
+
+    private void PlantServer(string model, int pid, int port) =>
+        Gatto.Tests.Fakes.ServeRecords.Plant(_home, model, $$"""{"pid":{{pid}},"model":"{{model}}","port":{{port}},"started":"2026-09-15T12:00:00Z"}""");
+
+    [Fact]
+    public void TWO_RUNNING_SERVERS_ARE_REFUSED_BEFORE_ANY_WRITE_AND_BOTH_ARE_NAMED()
+    {
+        PlantServer("old-dialect", 7001, 18235);
+        PlantServer("new-dialect", 7002, 18236);
+        var before = Snapshot();
+        var f = new Fakes(this);
+
+        Assert.Equal(1, RunOverRecords(f, new HashSet<int> { 7001, 7002 }));
+
+        Assert.Equal(before, Snapshot());
+        Assert.Equal(0, _asks);
+        Assert.Equal(0, f.Offers);
+        Assert.Contains("new-dialect and old-dialect are being served. Stop them with gatto serve stop --all, then run gatto update again. Nothing was changed.", Output);
+    }
+
+    [Fact]
+    public void A_DEAD_RECORD_ALONE_IS_NOT_A_RUNNING_SERVER()
+    {
+        PlantServer("old-dialect", 7001, 18235);
+        var f = new Fakes(this);
+
+        RunOverRecords(f, new HashSet<int>());
+
+        Assert.Equal(1, f.Offers);
+        Assert.DoesNotContain("being served", Output);
     }
 
     //a folder under gatto's llama root whose name is not its own build was named by a hand. gatto never replaces a build a hand chose.
@@ -327,7 +386,7 @@ public sealed class EngineUpdateTests : IDisposable
         var acts = f.Acts();
         return UpdateCommand.RunAsync(new CommandContext(_out, _home, true, Theme: null), CancellationToken.None,
             new UpdateSite(@"C:\Programs\gatto", true, installed, []), gattoActs, _ => gattoAnswer,
-            EngineSite.Probe(_home, acts.Probe, _ => null), acts, spec => { _asks++; _asked = spec; return 0; });
+            EngineSite.Probe(_home, acts.Probe, _ => []), acts, spec => { _asks++; _asked = spec; return 0; });
     }
 
     //a bare gatto update on the latest gatto still offers the engine

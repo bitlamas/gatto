@@ -22,7 +22,7 @@ internal static class ServeCommand
         try { config = GattoConfig.Load(home); }
         catch (GattoConfigException ex) { Console.Error.WriteLine(ex.Message); return 2; }
 
-        var manager = new ServeManager(home, config.LlamaServer ?? "");
+        var manager = GattoApp.ManagerFor(home, config.LlamaServer ?? "");
 
         //only serve status --json stays bare, a parser reads that one and a cat above the object breaks it
         var framed = !(args.Subcommand == "status" && args.Json);
@@ -68,15 +68,13 @@ internal static class ServeCommand
                         return code;
                     }
                 case "stop":
-                {
                     //the body goes through ServeLines, so a raw write can't appear between the banner and the rows under it
-                    return await manager.StopAsync(lines, CancellationToken.None);
-                }
+                    return Stop(args, ctx, manager, lines, glyphs);
                 default: //the status arm, which a bare gatto serve also reaches (ArgRouter allows nothing else)
                 {
                     //the --json path skips ServeLines and the banner, a parser has to get the object alone
                     if (args.Json) return await manager.StatusJsonAsync(ctx.Out, CancellationToken.None);
-                    return await manager.StatusAsync(lines, CancellationToken.None);
+                    return await manager.StatusAsync(lines, TableWidth.Of(ctx), CancellationToken.None);
                 }
             }
         }
@@ -89,26 +87,60 @@ internal static class ServeCommand
     }
 
 
-    //the previous model is restarted at most once, and false leaves the caller's session on the model it already had
+    //a model or --all says which, and a bare stop acts on the one live server, asks among several, and clears the dead. a kill that failed exits 1
+    private static int Stop(ParsedArgs args, CommandContext ctx, ServeManager manager, ServeLines lines, GlyphSet glyphs)
+    {
+        IReadOnlyList<ServeManager.StopOutcome> outcomes;
+        if (args.All) outcomes = manager.StopAll(lines);
+        else if (args.Target is { } id) outcomes = [manager.Stop(id, lines)];
+        else
+        {
+            var up = manager.Running();
+            IReadOnlyList<RunningInfo> chosen = up;
+            if (up.Count > 1)
+            {
+                //no terminal to ask on, so nothing is stopped and the line names them
+                if (!ctx.Interactive)
+                {
+                    Console.Error.WriteLine(ServeLines.NeedsAModel([.. up.Select(r => r.Model)]));
+                    return 2;
+                }
+                var rows = up.Select(r => ServeLines.PickRow(r, glyphs)).Append(ServeLines.PickAll).ToList();
+                if (ctx.Prompter(ServeLines.PickFooter)(ServeLines.PickQuestion, rows) is not int at)
+                {
+                    lines.NothingStopped();
+                    return 0;
+                }
+                chosen = at < up.Count ? [up[at]] : up;
+            }
+            var stopped = chosen.Select(r => manager.Stop(r.Model, lines)).ToList();
+            var cleared = manager.ClearDead(lines);
+            if (stopped.Count == 0 && cleared.Count == 0) lines.NotServingOnStop(null);
+            outcomes = [.. stopped, .. cleared];
+        }
+        return outcomes.Any(o => o is { Result: ServeManager.StopResult.KillFailed }) ? 1 : 0;
+    }
+
+    //stops the one server it names and starts on the port given, so a neighbour on another port is never touched. the previous model is restarted at most once
     internal static async Task<bool> SwapServerAsync(
-        ServeManager manager, Gatto.Roles.Models.Model? previous, Gatto.Roles.Models.Model incoming, Action<string> say,
+        ServeManager manager, string stopId, int? onPort, Gatto.Roles.Models.Model? previous, Gatto.Roles.Models.Model incoming, Action<string> say,
         Gatto.Terminal.GlyphSet? glyphs, string? cannotRestore = null)
     {
         //the stop's rows go to NullServeListener, this path says what happened in its own sentence below
-        await manager.StopAsync(Gatto.Roles.Serve.NullServeListener.Instance, CancellationToken.None).ConfigureAwait(false);
+        manager.Stop(stopId, Gatto.Roles.Serve.NullServeListener.Instance);
 
-        if (await ServerStart.StartAndWaitAsync(manager, incoming, say, CancellationToken.None, glyphs ?? Gatto.Terminal.GlyphSet.Unicode)
+        if (await ServerStart.StartAndWaitAsync(manager, incoming, say, CancellationToken.None, glyphs ?? Gatto.Terminal.GlyphSet.Unicode, onPort: onPort)
             .ConfigureAwait(false)) return true;
 
         if (previous is null)
         {
             //the reason the previous model did not load comes in cannotRestore, and it is said here
-            say(cannotRestore ?? "nothing is serving now. gatto serve start when you're ready.");
+            say(cannotRestore ?? NothingServingHere(stopId));
             return false;
         }
 
         say($"loading {previous.Id} back{(glyphs ?? Gatto.Terminal.GlyphSet.Unicode).Ellipsis}");
-        if (await ServerStart.StartAndWaitAsync(manager, previous, say, CancellationToken.None, glyphs ?? Gatto.Terminal.GlyphSet.Unicode)
+        if (await ServerStart.StartAndWaitAsync(manager, previous, say, CancellationToken.None, glyphs ?? Gatto.Terminal.GlyphSet.Unicode, onPort: onPort)
             .ConfigureAwait(false)) return false;
 
         //with both models gone the sentence names a reboot, memory a dead process still holds is the likely cause
@@ -122,10 +154,31 @@ internal static class ServeCommand
         try { return (Gatto.Roles.Models.Model.Load(modelsDir, servedId), null); }
         catch (GattoConfigException ex)
         {
-            return (null, $"couldn't load {servedId} to put it back: {ex.Message}. nothing is serving now. "
-                + "gatto serve start when you're ready.");
+            return (null, $"couldn't load {servedId} to put it back: {ex.Message}. {NothingServingHere(servedId)}");
         }
     }
+
+    //another server may be up on another port, so the sentence claims only this port
+    private static string NothingServingHere(string id) => $"nothing is serving on this port. gatto serve start {id} when you're ready.";
+
+    //the port of a session's address, null when it has none
+    internal static int? PortOf(string? baseUrl) =>
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var u) ? u.Port : null;
+
+    //the session's server is the live record on the session's port, and only while it holds the session's model
+    internal static RunningInfo? SessionServer(ServeManager manager, string? baseUrl, string modelId) =>
+        PortOf(baseUrl) is int port && manager.OnPort(port) is { } up && string.Equals(up.Model, modelId, StringComparison.Ordinal)
+            ? up : null;
+
+    //the session's model's record when its server is not live and it held the session's port, for the line a lost connection says
+    internal static ServeManager.DeadServer? SessionDead(ServeManager manager, string? baseUrl, string modelId) =>
+        PortOf(baseUrl) is int port && manager.Dead(modelId) is { Port: var held } dead && held == port ? dead : null;
+
+    //the exit stop acts on the session's own record and no other. anything else is handed back as nothing served, so the exit still says why nothing closed
+    internal static ServeManager.StopOutcome StopSessionServer(ServeManager manager, string? baseUrl, string modelId) =>
+        SessionServer(manager, baseUrl, modelId) is not null || SessionDead(manager, baseUrl, modelId) is not null
+            ? manager.Stop(modelId, Gatto.Roles.Serve.NullServeListener.Instance)
+            : new ServeManager.StopOutcome(ServeManager.StopResult.NotServing, null, null, null);
 
     //whether gatto serves this endpoint and whose window sizes the session: a folder's port, auto_serve and context count only on the endpoint gatto serves
     internal static (bool GattoServes, int? Window) ServingFor(bool servedHere, Gatto.Roles.Models.Model? model,
@@ -137,9 +190,4 @@ internal static class ServeCommand
     //the binary a server starts with, the model's override or else the config's. a manager built only to read takes the config's own
     internal static string ServerBinaryFor(Gatto.Roles.Models.Model? model, GattoConfig config) =>
         model?.Profile.LlamaServer ?? config.LlamaServer ?? "";
-
-    //is this model the one the running server holds, asked once so a switch names it. the binary does not decide this, Serving reads serve.json
-    internal static Gatto.Roles.Serve.ServingState QuantServing(
-        string home, Gatto.Roles.Models.Model model, GattoConfig config) =>
-        new Gatto.Roles.Serve.ServeManager(home, ServerBinaryFor(model, config)).Serving(model.Id);
 }

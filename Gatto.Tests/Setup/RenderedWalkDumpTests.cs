@@ -181,7 +181,7 @@ public class RenderedWalkDumpTests : IDisposable
                             Stumble: new CheckStumble.Exited(
                                 ["llama_model_load: error loading model architecture: unknown model architecture: 'gemma4'",
                                  "llama_load_model_from_file: failed to load model"],
-                                @"C:\home\logs\serve.log"))),
+                                @"C:\home\servers\logs\gemma-4-26B-A4B-it.log"))),
                     [.. WalkOpening.Keys, SetupRig.Digit('1'), SetupRig.Enter,
                      SetupRig.Digit('1'), SetupRig.Esc,
                      .. Enumerable.Repeat(SetupRig.Digit('1'), 6),

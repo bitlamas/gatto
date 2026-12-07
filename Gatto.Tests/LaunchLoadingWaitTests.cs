@@ -18,7 +18,7 @@ public sealed class LaunchLoadingWaitTests : IDisposable
         try { Directory.Delete(_home, true); } catch (Exception) { } //the temp folder cleanup is best effort, so a delete failure is ignored.
     }
 
-    //this fake matches the pid in serve.json, stays alive, and is named llama-server, so the record reads as ours
+    //this fake matches the pid in the model's record, stays alive, and is named llama-server, so the record reads as ours
     private sealed class LiveProc : ServeManager.IServeProcess
     {
         public int Pid => 30660;
@@ -31,7 +31,7 @@ public sealed class LaunchLoadingWaitTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_home, "llama-server.exe"), "");
         if (servedPort is { } port)
-            File.WriteAllText(Path.Combine(_home, "serve.json"),
+            ServeRecords.Plant(_home, "loading-model",
                 $$"""{"pid":30660,"model":"loading-model","port":{{port}},"started":"2026-09-13T00:00:00Z"}""");
 
         var proc = new LiveProc();

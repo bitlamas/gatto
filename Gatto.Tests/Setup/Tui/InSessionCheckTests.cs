@@ -56,6 +56,26 @@ public class InSessionCheckTests
         Assert.DoesNotContain("your next message", text, StringComparison.OrdinalIgnoreCase);
     }
 
+    //several holders take the plural, and the model's own server up beside them starts nothing
+    [Theory]
+    [InlineData(false, false, "so b-model's server stops and {m}'s starts in its place.")]
+    [InlineData(true, false, "so the servers of b-model and c-model stop and {m}'s starts in their place.")]
+    [InlineData(false, true, "so b-model's server stops while it runs.")]
+    [InlineData(true, true, "so the servers of b-model and c-model stop while it runs.")]
+    public void THE_CONSENT_NAMES_EVERY_HOLDER_AND_WHAT_STARTS(bool several, bool beside, string said)
+    {
+        var ask = CheckStep(new SetupFlow(new FakeSetupProbes
+        {
+            Llama = @"C:\llama\llama-server.exe",
+            ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
+            HeldBy = several ? null : "b-model",
+            HeldByMany = several ? ["b-model", "c-model"] : null,
+            OwnUpBeside = beside,
+        }));
+
+        Assert.Contains(ask.BodyRows!, r => r.Text.EndsWith(said.Replace("{m}", Incoming), StringComparison.Ordinal));
+    }
+
     //two rows, the added model then what happens to the held server (gatto can't see what talks to a server)
     [Fact]
     public void THE_ASK_SAYS_THE_MODEL_IS_ADDED_AND_WHAT_HAPPENS_TO_THE_SERVER()
@@ -176,7 +196,7 @@ public class InSessionCheckTests
         flow.Answer(SetupFlow.AddUnchecked);
 
         Assert.Empty(probes.ServerDeeds);
-        Assert.Equal(Serving, probes.ServerHeldByAnother(Incoming));
+        Assert.Equal([Serving], probes.ServerHeldByAnother(Incoming));
     }
 
     //press both answers, a dispatch with no arm for a key throws on the answer while the screen renders fine

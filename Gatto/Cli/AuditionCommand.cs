@@ -33,6 +33,8 @@ internal static class AuditionCommand
                 glyphs);
             frameOpen = true;
 
+            //a terminal is asked before a run beside another server of ours, and with none the runner refuses
+            var terminal = !Console.IsInputRedirected && !Console.IsOutputRedirected;
             using var console = new AuditionConsole(Console.Out, theme is not null, paint);
             var verdict = await Gatto.Roles.Audition.AuditionRunner
                 .RunAsync(home, modelId, console, CancellationToken.None,
@@ -40,7 +42,8 @@ internal static class AuditionCommand
                     //the runner is in Roles and has no vocabulary, so a serve failure is reported through ServeLines handed in here
                     serveVoice: w => new ServeLines(new CliSurface(w, null, glyphs), glyphs),
                     //the runner commits each loading rung as a note, with the words taken from LoadingRow
-                    loadingWords: elapsed => LoadingRow.Words(elapsed, modelId, GattoApp.AuditionSize(home, modelId), glyphs));
+                    loadingWords: elapsed => LoadingRow.Words(elapsed, modelId, GattoApp.AuditionSize(home, modelId), glyphs),
+                    besideOthers: terminal ? others => AskBeside(theme, glyphs, others) : null);
             console.Finish();       //the ticks come down before the report goes up
 
             cli.Blank();
@@ -71,6 +74,19 @@ internal static class AuditionCommand
         {
             if (frameOpen) cli.Close();
         }
+    }
+
+    private const string BesideFooter = "Esc to cancel, nothing is measured";
+
+    //one question with no default of yes, the first row is no and Esc reads as no
+    private static bool AskBeside(Theme? theme, GlyphSet glyphs, IReadOnlyList<string> others)
+    {
+        var (names, plural) = Gatto.Roles.Serve.HeldWords.Of(others);
+        var question = plural
+            ? $"{names} are currently loaded and they may affect the audition results. Proceed anyway?"
+            : $"{names} is currently loaded and it may affect the audition results. Proceed anyway?";
+        var ask = Install.UninstallConsent.Prompter(theme, new ConsoleSurface(), new ConsoleKeySource(), glyphs, BesideFooter);
+        return ask(question, ["No", "Yes"]) == 1;
     }
 
     //maps ReportInk onto the theme, so the colour decision stays in Cli where Theme lives

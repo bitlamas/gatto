@@ -40,5 +40,9 @@ internal static class ModelId
         if (id.IndexOfAny(['/', '\\']) >= 0 || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new Gatto.Core.GattoConfigException(
                 $"model id '{id}' is not valid — it becomes a directory name, so no path separators or special characters");
+        //windows resolves models\a. to the folder a, so a trailing dot or space would give one model a second record
+        if (id.EndsWith('.') || id.EndsWith(' '))
+            throw new Gatto.Core.GattoConfigException(
+                $"model id '{id}' is not valid: Windows drops a trailing dot or space from a folder name");
     }
 }

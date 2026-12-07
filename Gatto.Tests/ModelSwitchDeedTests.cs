@@ -4,6 +4,7 @@ using Gatto.Cli;
 using Gatto.Repl.Prompts;
 using Gatto.Roles.Models;
 using Gatto.Roles.Serve;
+using Gatto.Tests.Fakes;
 
 namespace Gatto.Tests;
 
@@ -52,12 +53,13 @@ public class ModelSwitchDeedTests : IDisposable
         return Model.Load(Path.Combine(_home, "models"), id);
     }
 
-    //serving answers from a real serve.json, and nothing may be spawned since every arm under test refuses before a start is asked for
+    //serving answers from a real record that replaces the last one, and nothing may be spawned since every arm under test refuses before a start is asked for
     private ServeManager Manager(string? servingModelId)
     {
         File.WriteAllText(Path.Combine(_home, "llama-server.exe"), "");
+        ServeRecords.Clear(_home);
         if (servingModelId is not null)
-            File.WriteAllText(Path.Combine(_home, "serve.json"),
+            ServeRecords.Plant(_home, servingModelId,
                 $$"""{"pid":30660,"model":{{JsonSerializer.Serialize(servingModelId)}},"port":9,"started":"2026-09-02T00:00:00Z"}""");
 
         var proc = new FakeProc();
@@ -93,7 +95,7 @@ public class ModelSwitchDeedTests : IDisposable
         var outgoing = WriteModel(Serving, 9);
         var log = new Log();
 
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving), 9,
             _ => "Yes", confirmed: false, _ => { }, log.Seams());
 
         Assert.Equal(["swap"], log.Steps);
@@ -110,12 +112,12 @@ public class ModelSwitchDeedTests : IDisposable
         var outgoing = WriteModel(Serving, 9);
 
         var ok = new Log();
-        Assert.Null(ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving),
+        Assert.Null(ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving), 9,
             _ => "Yes", confirmed: false, _ => { }, ok.Seams()));
         Assert.Equal(["swap"], ok.Steps);
 
         var failed = new Log { SwapSucceeds = false };
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving), 9,
             _ => "Yes", confirmed: false, _ => { }, failed.Seams());
 
         Assert.Equal(["swap"], failed.Steps);
@@ -133,7 +135,7 @@ public class ModelSwitchDeedTests : IDisposable
         WriteModel(Serving, 9);
         var failed = new Log { SwapSucceeds = false };
 
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), session, Manager(Serving),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), session, Manager(Serving), 9,
             _ => "Yes", confirmed: false, _ => { }, failed.Seams());
 
         Assert.Equal([(Serving, Incoming)], failed.Swaps);
@@ -167,7 +169,7 @@ public class ModelSwitchDeedTests : IDisposable
         var outgoing = WriteModel(Serving, 9);
         var log = new Log();
 
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving), 9,
             _ => "No, stay", confirmed: false, _ => { }, log.Seams());
 
         Assert.Empty(log.Steps);
@@ -182,7 +184,7 @@ public class ModelSwitchDeedTests : IDisposable
         var outgoing = WriteModel("session-model", 9);
         var log = new Log();
 
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving), 9,
             _ => "No, keep", confirmed: false, _ => { }, log.Seams());
 
         Assert.Empty(log.Steps);
@@ -196,7 +198,7 @@ public class ModelSwitchDeedTests : IDisposable
         var incoming = WriteModel(Incoming, 9);
         var log = new Log();
 
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), null, Manager(Incoming),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), null, Manager(Incoming), 9,
             _ => throw new Xunit.Sdk.XunitException("nothing may be asked on this arm"),
             confirmed: false, _ => { }, log.Seams());
 
@@ -211,7 +213,7 @@ public class ModelSwitchDeedTests : IDisposable
         var incoming = WriteModel(Incoming, 9);
         var log = new Log();
 
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), null, Manager(null),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), null, Manager(null), 9,
             _ => "Yes", confirmed: false, _ => { }, log.Seams());
 
         Assert.Equal(["start"], log.Steps);
@@ -226,7 +228,7 @@ public class ModelSwitchDeedTests : IDisposable
         var outgoing = WriteModel(Serving, 9);
         var log = new Log();
 
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving), 9,
             _ => throw new Xunit.Sdk.XunitException("the wizard already asked; this must not ask"),
             confirmed: true, _ => { }, log.Seams());
 
@@ -242,7 +244,7 @@ public class ModelSwitchDeedTests : IDisposable
         var incoming = WriteModel(Incoming, 9, autoServe: null);
         var log = new Log();
 
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), null, Manager(null),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), null, Manager(null), 9,
             _ => throw new Xunit.Sdk.XunitException("nothing may be asked on this road"),
             confirmed: true, _ => { }, log.Seams());
 
@@ -261,13 +263,13 @@ public class ModelSwitchDeedTests : IDisposable
 
         //the check ran, so the new model holds the server. going back must restart the previous one.
         var afterCheck = new Log();
-        Assert.Null(ModelSwitchDeed.Run(answer, previous, Manager(Incoming),
+        Assert.Null(ModelSwitchDeed.Run(answer, previous, Manager(Incoming), 9,
             _ => throw new Xunit.Sdk.XunitException("the wizard already asked"),
             confirmed: true, _ => { }, afterCheck.Seams()));
 
         //no check ran, so the previous model never stopped serving. nothing may change.
         var noCheck = new Log();
-        Assert.Null(ModelSwitchDeed.Run(answer, previous, Manager(Serving),
+        Assert.Null(ModelSwitchDeed.Run(answer, previous, Manager(Serving), 9,
             _ => throw new Xunit.Sdk.XunitException("the wizard already asked"),
             confirmed: true, _ => { }, noCheck.Seams()));
 
@@ -288,7 +290,7 @@ public class ModelSwitchDeedTests : IDisposable
         var log = new Log();
         var asked = new List<WizardAsk>();
 
-        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving),
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, Manager(Serving), 9,
             a => { asked.Add(a); return "Yes"; },
             confirmed: false, _ => { }, log.Seams());
 
@@ -297,5 +299,116 @@ public class ModelSwitchDeedTests : IDisposable
         Assert.Contains(screen.Options!, o => o.Label.Contains(Serving, StringComparison.Ordinal));
         Assert.Equal(["swap"], log.Steps);
         Assert.Null(settled);
+    }
+
+    //a planted server lives until it is killed, so a real stop is seen by the process it reached
+    private sealed class Proc(int pid) : ServeManager.IServeProcess
+    {
+        public int Pid => pid;
+        public bool Killed { get; private set; }
+        public bool HasExited => Killed;
+        public string ProcessName => "llama-server";
+        public void Kill() => Killed = true;
+    }
+
+    private sealed class HealthUp : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+    }
+
+    //the real stop, start and wait over planted records, health always up and each spawn recorded, so no process and no port is reached
+    private sealed class Servers
+    {
+        private readonly Dictionary<int, Proc> _procs = [];
+        public List<ProcessStartInfo> Spawned { get; } = [];
+        public List<string> Said { get; } = [];
+        public ServeManager Manager { get; }
+
+        public Servers(string home)
+        {
+            File.WriteAllText(Path.Combine(home, "llama-server.exe"), "");
+            ServeRecords.Clear(home);
+            Manager = new ServeManager(home, Path.Combine(home, "llama-server.exe"),
+                spawn: psi => { Spawned.Add(psi); return _procs[7777] = new Proc(7777); },
+                lookup: pid => _procs.TryGetValue(pid, out var p) && !p.Killed ? p : null,
+                http: new HttpClient(new HealthUp()) { Timeout = Timeout.InfiniteTimeSpan },
+                pollInterval: TimeSpan.FromMilliseconds(5), pollTimeout: TimeSpan.FromSeconds(5));
+        }
+
+        public Proc Plant(string home, string model, int pid, int port)
+        {
+            ServeRecords.Plant(home, model, $$"""{"pid":{{pid}},"model":{{JsonSerializer.Serialize(model)}},"port":{{port}},"started":"2026-09-02T00:00:00Z"}""");
+            return _procs[pid] = new Proc(pid);
+        }
+
+        public ModelSwitchDeed.Seams Seams(string modelsDir, int sessionPort) => new(
+            Swap: (served, to) =>
+            {
+                var (back, cannot) = ServeCommand.RestoreTarget(modelsDir, served);
+                return ServeCommand.SwapServerAsync(Manager, served, sessionPort, back, to, Said.Add, Gatto.Terminal.GlyphSet.Unicode, cannot)
+                    .GetAwaiter().GetResult();
+            },
+            Start: m => Gatto.Cli.Launch.ServerStart.StartAndWaitAsync(Manager, m, Said.Add, CancellationToken.None, Gatto.Terminal.GlyphSet.Unicode, onPort: sessionPort)
+                .GetAwaiter().GetResult());
+
+        public string PortOfSpawn => Spawned.Single().ArgumentList.SkipWhile(a => a != "--port").Skip(1).First();
+    }
+
+    private string ModelsDir => Path.Combine(_home, "models");
+
+    [Fact]
+    public void A_SWITCH_STOPS_THE_SERVER_ON_THE_SESSIONS_PORT_ALONE_AND_STARTS_THERE()
+    {
+        var incoming = WriteModel(Incoming, 9);
+        var outgoing = WriteModel(Serving, 9);
+        WriteModel(SessionModel, 10);
+        var servers = new Servers(_home);
+        var here = servers.Plant(_home, Serving, 30660, 9);
+        var elsewhere = servers.Plant(_home, SessionModel, 30661, 10);
+
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), outgoing, servers.Manager, 9,
+            _ => "Yes", confirmed: false, servers.Said.Add, servers.Seams(ModelsDir, 9));
+
+        Assert.Null(settled);
+        Assert.True(here.Killed);
+        Assert.False(elsewhere.Killed);
+        Assert.Equal("9", servers.PortOfSpawn);
+        Assert.Equal(9, servers.Manager.Running(Incoming)!.Port);
+        Assert.NotNull(servers.Manager.Running(SessionModel));
+    }
+
+    [Fact]
+    public void A_SWITCH_WITH_NOTHING_ON_THE_SESSIONS_PORT_STARTS_THERE_AND_STOPS_NOTHING()
+    {
+        var incoming = WriteModel(Incoming, 9, autoServe: true);
+        WriteModel(SessionModel, 10);
+        var servers = new Servers(_home);
+        var elsewhere = servers.Plant(_home, SessionModel, 30661, 10);
+
+        var settled = ModelSwitchDeed.Run(Outcome(incoming), null, servers.Manager, 9,
+            _ => "Yes", confirmed: false, servers.Said.Add, servers.Seams(ModelsDir, 9));
+
+        Assert.Null(settled);
+        Assert.False(elsewhere.Killed);
+        Assert.Equal("9", servers.PortOfSpawn);
+    }
+
+    //the quant restart is the same swap with the model replacing itself, so a neighbour on another port is left running
+    [Fact]
+    public void A_QUANT_SWITCH_STOPS_ITS_OWN_SERVER_ALONE_AND_STARTS_ON_THE_SESSIONS_PORT()
+    {
+        var model = WriteModel(Serving, 9);
+        WriteModel(SessionModel, 10);
+        var servers = new Servers(_home);
+        var own = servers.Plant(_home, Serving, 30660, 9);
+        var neighbour = servers.Plant(_home, SessionModel, 30661, 10);
+
+        Assert.True(ServeCommand.SwapServerAsync(servers.Manager, Serving, 9, model, model, servers.Said.Add, Gatto.Terminal.GlyphSet.Unicode)
+            .GetAwaiter().GetResult());
+
+        Assert.True(own.Killed);
+        Assert.False(neighbour.Killed);
+        Assert.Equal("9", servers.PortOfSpawn);
     }
 }

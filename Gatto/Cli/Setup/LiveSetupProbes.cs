@@ -60,6 +60,12 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
     {
         public bool SawReady { get; private set; }
 
+        //a start refused because another server took its port, which the restore's second pass starts again without the port
+        public bool SawPortHeld { get; private set; }
+
+        //the port a start moved off and the one it took, which the restore words as a row of its own
+        public (int Wanted, int Took)? Moved { get; private set; }
+
         public void Refused(string model, int pid) => inner.Refused(model, pid);
         public void Ready(string model, int port, int pid) { SawReady = true; inner.Ready(model, port, pid); }
         public void Loading(TimeSpan elapsed) => inner.Loading(elapsed);
@@ -68,44 +74,72 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         public void Exited(string model, int? exitCode) => inner.Exited(model, exitCode);
         public void Stopping(string model, int pid) => inner.Stopping(model, pid);
         public void KillFailed(int pid, string message) => inner.KillFailed(pid, message);
-        public void DiedDuringLoad(IReadOnlyList<string> tail, bool logAbsent) => inner.DiedDuringLoad(tail, logAbsent);
-        public void NotServingOnStop() => inner.NotServingOnStop();
+        public void DiedDuringLoad(string model, IReadOnlyList<string> tail, bool logAbsent) => inner.DiedDuringLoad(model, tail, logAbsent);
+        public void NotServingOnStop(string? model) => inner.NotServingOnStop(model);
         public void Stopped(string model, int pid) => inner.Stopped(model, pid);
         public void StoppedPortHeld(string model, int pid, int port) => inner.StoppedPortHeld(model, pid, port);
         public void NotOurs(int pid, string processName) => inner.NotOurs(pid, processName);
         public void StaleOnStop(int pid, string model) => inner.StaleOnStop(pid, model);
         public void NotServingOnStatus() => inner.NotServingOnStatus();
-        public void StaleOnStatus(int pid, string model) => inner.StaleOnStatus(pid, model);
         public void DiedOnStatus(string model, int pid, int? exitCode, string? exitedAt, IReadOnlyList<string>? tail) =>
             inner.DiedOnStatus(model, pid, exitCode, exitedAt, tail);
-        public void Status(string model, int port, int pid, bool healthy) => inner.Status(model, port, pid, healthy);
-        public void PumpFault(Gatto.Roles.Serve.ServeLogFault fault) => inner.PumpFault(fault);
+        public void Servers(IReadOnlyList<Gatto.Roles.Serve.ServerRow> rows, int width) => inner.Servers(rows, width);
+        public void Unreadable(string file, bool cleaned) => inner.Unreadable(file, cleaned);
+        public void PumpFault(string model, Gatto.Roles.Serve.ServeLogFault fault) => inner.PumpFault(model, fault);
         public void WrongDevice(string model, int pid, string wanted, string got, string index) => inner.WrongDevice(model, pid, wanted, got, index);
         public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed, string? profile) => inner.CardNotListed(model, wanted, listed, profile);
         public void DeviceUnread(string model, string wanted, bool foreground) => inner.DeviceUnread(model, wanted, foreground);
+        public void RecordNotWritten(string model) => inner.RecordNotWritten(model);
+        public void PortMoved(string model, int wanted, int took) { Moved = (wanted, took); inner.PortMoved(model, wanted, took); }
+        public void PortHeld(string model, int port) { SawPortHeld = true; inner.PortHeld(model, port); }
+        public void StartBusy(string model) => inner.StartBusy(model);
     }
 
     //the server this wizard started and therefore must stop, a server that was already running belongs to somebody else
     private Gatto.Roles.Serve.ServeManager? _started;
 
+    //the model of that server, so its stop and the held read name it by id
+    private string? _startedId;
+
+    //the id as its folder spells it, so a record is matched by the name it was written under. the id as given when it does not load
+    private string LoadedId(string modelId)
+    {
+        try { return Model.Load(Path.Combine(homePath, "models"), modelId).Id; }
+        catch (GattoConfigException) { return modelId; }
+    }
+
     //the one read of the serving fact, and an unreadable machine answers Idle rather than throwing
     private Gatto.Roles.Serve.ServingState Serving(string modelId)
     {
-        if (_started is not null) return _started.Serving(modelId);   //ours, this wizard run started it
+        if (_started is not null) return _started.Serving(LoadedId(modelId));   //ours, this wizard run started it
         try
         {
             var config = GattoConfig.Load(homePath);
             //the lookup is null in production and the manager asks the OS, a test passes one to avoid a live llama-server process
-            return Manager(config, serverLookup).Serving(modelId);
+            return Manager(config, serverLookup).Serving(LoadedId(modelId));
         }
         catch (Exception) { return new Gatto.Roles.Serve.ServingState.Idle(); }
     }
 
-    //the id of the other model being served, taken from the ServingOther record rather than compared as a string
-    public string? ServerHeldByAnother(string modelId) => Serving(modelId).Match<string?>(
-        idle: () => null,
-        servingThis: _ => null,
-        servingOther: r => r.Model);
+    //every live server but the model's own and the one this wizard started, whether or not the model's own is up
+    public IReadOnlyList<string>? ServerHeldByAnother(string modelId)
+    {
+        try
+        {
+            var config = GattoConfig.Load(homePath);
+            var others = Others(Manager(config, serverLookup), LoadedId(modelId));
+            return others.Count > 0 ? [.. others.Select(r => r.Model)] : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    //the live servers a release would stop, in the records' order
+    private List<Gatto.Roles.Serve.RunningInfo> Others(Gatto.Roles.Serve.ServeManager manager, string id) =>
+        [.. manager.Running().Where(r => !string.Equals(r.Model, id, StringComparison.Ordinal)
+            && !string.Equals(r.Model, _startedId, StringComparison.Ordinal))];
+
+    //the model's own server up while others are, so the check would stop the others and start nothing
+    public bool UpBesideOthers(string modelId) => ServerAlreadyUp(modelId);
 
     //the other half of the same read, asked through the same Match
     public bool ServerAlreadyUp(string modelId) => Serving(modelId).Match(
@@ -120,25 +154,25 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
     public string? LiveKeyFor(string modelId, string ggufPath) =>
         Gatto.Roles.Models.ModelFiles.LiveKey(Path.Combine(homePath, "models"), modelId, ggufPath);
 
-    //stops the session's server after a yes to the swap, leaves the wizard's own to Dispose, and answers false on a failed stop
-    public bool ReleaseHeldServer()
+    //stops every other server after a yes to the swap, leaves the model's own and the wizard's own, and answers false on a failed stop
+    public bool ReleaseHeldServer(string modelId)
     {
         try
         {
             var config = GattoConfig.Load(homePath);
             var manager = Manager(config);
-
-            //read the held model's id before the stop, the restart needs a Model and a stale record would pretend it still loads
-            var held = manager.DescribeRunning()?.Model;
-
-            var log = new StringWriter();
-            if (manager.StopAsync(Lines(log), CancellationToken.None).GetAwaiter().GetResult() == 0)
+            foreach (var held in Others(manager, LoadedId(modelId)))
             {
-                _released = held;
-                return true;
+                var log = new StringWriter();
+                if (manager.Stop(held.Model, Lines(log)) is { Result: Gatto.Roles.Serve.ServeManager.StopResult.KillFailed })
+                {
+                    Note("couldn't stop the running server. " + log.ToString().Trim());
+                    return false;
+                }
+                //remembered the moment it stops, with its port, so a later failed stop still restores this one where it was
+                _released.Add((held.Model, held.Port));
             }
-            Note("couldn't stop the running server. " + log.ToString().Trim());
-            return false;
+            return true;
         }
         catch (Exception ex)
         {
@@ -149,9 +183,9 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
 
     //maps the runner's stumble for the screen, and the log path comes from ServeManager rather than being spelled here
     internal static CheckStumble StumbleFrom(
-        Gatto.Roles.Audition.AuditionRunner.AuditionStumbleException ex, string homePath) =>
+        Gatto.Roles.Audition.AuditionRunner.AuditionStumbleException ex, string homePath, string modelId) =>
         ex.Kind == Gatto.Roles.Audition.AuditionStumbleKind.ExitedWhileLoading
-            ? new CheckStumble.Exited(ex.LastLines, Gatto.Roles.Serve.ServeManager.LogPathFor(homePath))
+            ? new CheckStumble.Exited(ex.LastLines, Gatto.Roles.Serve.ServeManager.LogPathFor(homePath, modelId))
             : new CheckStumble.Stopped(ex.LastLines);
 
     //every failure answers null, and the floor comes from the header the predicate read rather than being recomputed here
@@ -178,24 +212,30 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         catch (Exception) { return null; }
     }
 
+    private static string RunningServers(IReadOnlyList<string> up)
+    {
+        var held = Gatto.Roles.Serve.HeldWords.Of(up);
+        return held.Plural ? $"{held.Text} are the running servers" : $"{held.Text} is the running server";
+    }
+
     //one server lives from here to Dispose, shared by the audition and prove-it. the return is null while serving, or a short reason the caller must use
     private string? EnsureServer(string modelId,
         IProgress<Gatto.Roles.Audition.AuditionProgress>? progress = null)   //the wizard's live screen through the model load, prove-it passes null because it reports its own arrival
     {
-        if (_started is not null) return null;                  //ours already and still running, so nothing to start
+        //ours only while its record is live, so a server stopped since this walk started it is started again
+        if (_started is { } ours && _startedId is { } oursId && ours.Running(oursId) is not null
+            && string.Equals(oursId, LoadedId(modelId), StringComparison.Ordinal)) return null;
         if (_startFailure is not null) return _startFailure;    //the first failure comes back, there is no second attempt
         try
         {
             var config = GattoConfig.Load(homePath);
             var manager = Manager(config);
-            //one read with three arms, and the refusal names what the record says is loaded
-            var answer = manager.Serving(modelId).Match(
-                idle: () => (Start: true, Why: (string?)null),
-                servingThis: _ => (Start: false, Why: (string?)null),   //already serving the model we asked for
-                servingOther: r => (Start: false, Why: (string?)$"{r.Model} is the running server"));
-            if (!answer.Start) return answer.Why;
-
             var model = Gatto.Roles.Models.Model.Load(System.IO.Path.Combine(homePath, "models"), modelId);
+            //any other server of ours refuses the check, the wizard's own included, so setup never measures beside another
+            List<string> others = [.. manager.Running().Select(r => r.Model).Where(m => !string.Equals(m, model.Id, StringComparison.Ordinal))];
+            if (others.Count > 0) return RunningServers(others);
+            if (manager.Running(model.Id) is not null) return null;   //already serving the model we asked for
+
             working?.Invoke();
 
             var log = new StringWriter();
@@ -205,12 +245,13 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
                 return _startFailure = $"the server for '{modelId}' did not start";
             }
             _started = manager;
+            _startedId = model.Id;
             //only here, the process is up and the weights are not in yet, so loading the model is true
             progress?.Report(Gatto.Roles.Audition.AuditionProgress.Note($"serving {modelId}"));
 
             var last = TimeSpan.Zero;
             var readiness = manager.AwaitReadyAsync(
-                model.Profile.Port, readyBudget ?? Gatto.Roles.Audition.AuditionRunner.ReadyBudget,
+                model.Id, readyBudget ?? Gatto.Roles.Audition.AuditionRunner.ReadyBudget,
                 elapsed =>
                 {
                     if (elapsed - last < TimeSpan.FromSeconds(30)) return;
@@ -268,13 +309,14 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         //no early return, the restore below must run even when nothing was started, and Dispose's lines go through afterWalk
         var console = afterWalk ?? notes ?? TextWriter.Null;
         using var line = new TickLine(console, rich);
-        if (_started is { } manager)
+        if (_started is { } manager && _startedId is { } id)
         {
             _started = null;
+            _startedId = null;
             try
             {
                 var log = new StringWriter();
-                if (manager.StopAsync(Lines(log), CancellationToken.None).GetAwaiter().GetResult() != 0)
+                if (manager.Stop(id, Lines(log)) is { Result: Gatto.Roles.Serve.ServeManager.StopResult.KillFailed })
                     Say(line, "couldn't stop the server setup started, run gatto serve stop. " + log.ToString().Trim());
             }
             catch (Exception ex)
@@ -299,9 +341,21 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
     //restores on every exit and only after the stop, so the stop can't take the restored server back down
     private void RestoreReleased(TickLine line)
     {
-        if (_released is not { Length: > 0 } id) return;
-        _released = null;
+        if (_released.Count == 0) return;
+        var released = _released.ToList();
+        _released.Clear();
 
+        //each on the port it held, so a session pinned to that port finds its model there again
+        var moved = new List<Gatto.Roles.Models.Model>();
+        foreach (var (id, port) in released)
+            if (PutBack(line, id, port, said: false) is { } held) moved.Add(held);
+        //then each whose port was taken meanwhile, without the port, after every owed port is back with its server
+        foreach (var model in moved) PutBack(line, model.Id, onPort: null, said: true);
+    }
+
+    //one start of a released server. answers the model when its port was held, for the second pass, and null otherwise
+    private Gatto.Roles.Models.Model? PutBack(TickLine line, string id, int? onPort, bool said)
+    {
         try
         {
             var config = GattoConfig.Load(homePath);
@@ -310,22 +364,31 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
             catch (GattoConfigException ex)
             {
                 Say(line, $"couldn't put {id} back: {ex.Message}");
-                return;
+                return null;
             }
 
-            //the number on the line is the elapsed time the poll measured
+            //the number on the line is the elapsed time the poll measured, and a second start says no second putting row
             var putting = "  " + Gatto.Terminal.TermText.Sanitize($"putting {id} back{_glyphs.Ellipsis}");
-            if (line.Rich) line.Live(putting); else line.Note(putting);
+            if (!said) { if (line.Rich) line.Live(putting); else line.Note(putting); }
 
             var manager = Manager(config);
             var log = new StringWriter();
-            var start = new StartOutcome(Lines(log, elapsed => line.Live($"{putting} {Gatto.Core.ElapsedText.Of(elapsed)}")));
-            if (manager.StartAsync(model, start, CancellationToken.None).GetAwaiter().GetResult() != 0)
+            var start = new StartOutcome(said ? Lines(log) : Lines(log, elapsed => line.Live($"{putting} {Gatto.Core.ElapsedText.Of(elapsed)}")));
+            var code = manager.StartAsync(model, start, CancellationToken.None, onPort: onPort).GetAwaiter().GetResult();
+            if (onPort is not null && start.SawPortHeld) return model;
+            if (code != 0)
             {
                 Say(line, $"couldn't put {id} back, run gatto serve start {id}. " + log.ToString().Trim());
-                return;
+                return null;
             }
 
+            //the moved port is said as the start said it, before the server is said to be back
+            if (start.Moved is { } m)
+            {
+                var row = new StringWriter();
+                Lines(row).PortMoved(model.Id, m.Wanted, m.Took);
+                Say(line, "  " + row.ToString().Trim());
+            }
             //a zero from StartAsync means ready or a poll that ran out, and the start's own report says which
             Say(line, start.SawReady ? $"{id} is back" : "still loading, gatto serve status shows when it answers");
         }
@@ -333,10 +396,11 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         {
             Say(line, $"couldn't put {id} back, run gatto serve start {id}. {ex.Message}");
         }
+        return null;
     }
 
-    //the id of the server ReleaseHeldServer stopped, cleared by the restore so a second Dispose can't start it twice
-    private string? _released;
+    //the servers ReleaseHeldServer stopped, each with its port, cleared by the restore so a second Dispose can't start them twice
+    private readonly List<(string Id, int Port)> _released = [];
 
     //the two names cleaned for the screen, read off the same run as Hardware so name and memory figure can't disagree
     public HardwareNames HardwareNames() => HardwareNaming.Clean(Reading().CpuName, Reading().GpuName);
@@ -480,16 +544,13 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         catch (Exception) { return null; }   //an address that does not answer is a state of its own
     }
 
-    //asks DescribeRunning so the pid rule decides, a foreign server on gatto's port answers null
+    //asks the live record on the port so the pid rule decides, a foreign server on gatto's port answers null
     public string? GattoServingOn(int port)
     {
         try
         {
             var config = GattoConfig.Load(homePath);
-            var manager = Manager(config);
-            return manager.DescribeRunning() is { } running && running.Port == port
-                ? running.Model
-                : null;
+            return Manager(config).OnPort(port)?.Model;
         }
         catch (Exception) { return null; }   //cannot say is the same answer as no
     }
@@ -632,9 +693,10 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         Gatto.Roles.Models.ModelScaffold.ModelForHubRow(
             System.IO.Path.Combine(homePath, "models"), repoId, ggufFileName);
 
-    //the address a launch would talk to, the endpoint's base_url or else the default model's own port, null when neither reads
-    private string? DefaultEndpointUrl(GattoConfig config, Gatto.Core.Client.EndpointConfig ep)
+    //the address a launch would talk to: on local the default model's live server, then the endpoint's base_url, then the model's own port
+    private string? DefaultEndpointUrl(GattoConfig config, string endpointName, Gatto.Core.Client.EndpointConfig ep)
     {
+        if (LiveUrl(config, endpointName, config.DefaultModel) is { } live) return live;
         if (ep.BaseUrl is { Length: > 0 } url) return url;
         if (config.DefaultModel is not { } id) return null;
         return $"http://127.0.0.1:{Model.Load(System.IO.Path.Combine(homePath, "models"), id).Profile.Port}";
@@ -648,7 +710,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
             var config = GattoConfig.Load(homePath);
             var endpointName = config.DefaultEndpoint ?? "local";
             if (!config.Endpoints.TryGetValue(endpointName, out var ep)) return null;
-            if (DefaultEndpointUrl(config, ep) is not { } baseUrl) return null;
+            if (DefaultEndpointUrl(config, endpointName, ep) is not { } baseUrl) return null;
 
             using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -678,7 +740,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
             var config = GattoConfig.Load(homePath);
             var endpointName = config.DefaultEndpoint ?? "local";
             if (!config.Endpoints.TryGetValue(endpointName, out var ep)) return null;
-            if (DefaultEndpointUrl(config, ep) is not { } baseUrl) return null;
+            if (DefaultEndpointUrl(config, endpointName, ep) is not { } baseUrl) return null;
 
             using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -805,7 +867,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         catch (Gatto.Roles.Audition.AuditionRunner.AuditionStumbleException ex)
         {
             Note(ex.Message);
-            return new AuditionCheck(AuditionOutcome.CouldNotRun, Stumble: StumbleFrom(ex, homePath));
+            return new AuditionCheck(AuditionOutcome.CouldNotRun, Stumble: StumbleFrom(ex, homePath, modelId));
         }
         catch (Exception ex)
         {
@@ -1232,7 +1294,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         {
             //ask who holds the server before starting one, a held server is a state rather than a start failure
             if (modelId is { Length: > 0 } want && ServerHeldByAnother(want) is { } holding)
-                return new ProveOutcome(false, $"{holding} is the running server", TimeSpan.Zero,
+                return new ProveOutcome(false, RunningServers(holding), TimeSpan.Zero,
                     ServedByAnother: holding);
 
             if (modelId is { Length: > 0 } wanted && EnsureServer(wanted) is { } why)
@@ -1246,7 +1308,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
             if (!config.Endpoints.TryGetValue(endpointName, out var ep))
                 return new ProveOutcome(false, "no endpoint is configured to talk to", TimeSpan.Zero);
 
-            var baseUrl = ep.BaseUrl;
+            var baseUrl = LiveUrl(config, endpointName, modelId ?? config.DefaultModel) ?? ep.BaseUrl;
             if (baseUrl is null && (modelId ?? config.DefaultModel) is { } id)
             {
                 var model = Gatto.Roles.Models.Model.Load(System.IO.Path.Combine(homePath, "models"), id);
@@ -1268,5 +1330,13 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
             return Gatto.Core.Acquire.ProveIt.RunAsync(client, modelId ?? config.DefaultModel ?? "", cts.Token).GetAwaiter().GetResult();
         }
         catch (Exception ex) { return new ProveOutcome(false, ex.Message, TimeSpan.Zero); }
+    }
+
+    //on the endpoint gatto serves, the address of the model's live server, which a start moves off a held port. null on any other endpoint or doubt
+    private string? LiveUrl(GattoConfig config, string endpointName, string? modelId)
+    {
+        if (endpointName != "local" || modelId is not { Length: > 0 }) return null;
+        try { return Manager(config, serverLookup).Running(LoadedId(modelId)) is { } up ? $"http://127.0.0.1:{up.Port}" : null; }
+        catch (Exception) { return null; }
     }
 }

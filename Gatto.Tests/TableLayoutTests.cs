@@ -367,3 +367,30 @@ public class TableThresholdTests
         }
     }
 }
+
+//a literal cell is laid out as its text, so a model id or a card name keeps what inline markdown would eat
+public class TableLiteralTests
+{
+    private static readonly Theme Plain = new(TermCaps.Plain);
+
+    [Theory]
+    [InlineData("qwen-_q4_")]
+    [InlineData("a*b*")]
+    [InlineData("card `x` 9")]
+    public void A_literal_cell_keeps_every_character_and_its_width(string cell)
+    {
+        var spec = new TableSpec(["m"], [ColumnAlign.Left], [[cell]]);
+
+        Assert.Equal(cell, TableLayout.AlignedRows(spec, Plain, 80, literal: true)[^1].Text);
+        Assert.Equal(cell.Length, TableLayout.Natural(spec, literal: true)[0]);
+    }
+
+    //the parsed cell is the default, which the literal mode exists to avoid
+    [Fact]
+    public void The_same_cell_parsed_loses_its_backticks()
+    {
+        var spec = new TableSpec(["m"], [ColumnAlign.Left], [["card `x` 9"]]);
+
+        Assert.Equal("card x 9", TermText.StripAnsiForWidth(TableLayout.AlignedRows(spec, Plain, 80)[^1].Text));
+    }
+}

@@ -106,6 +106,12 @@ internal static class AuditionReport
             s.AppendLine(Ink($"  stopped early. Enough tasks had failed that the result was already clear, so "
                 + $"{(skipped.Count == 1 ? "one task was" : $"{skipped.Count} tasks were")} not run",
                 ReportInk.Dim));
+        //a run measured beside other servers says so once, the badge itself does not record them
+        if (verdict.Beside is { Count: > 0 } beside)
+        {
+            var (names, plural) = Gatto.Roles.Serve.HeldWords.Of(beside);
+            s.AppendLine(Ink($"  measured while {sanitize(names)} {(plural ? "were" : "was")} loaded", ReportInk.Dim));
+        }
         s.AppendLine();
 
         //what each task did, the label column is as wide as the widest label so the timings line up

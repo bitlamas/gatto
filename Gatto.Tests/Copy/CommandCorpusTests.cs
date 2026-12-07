@@ -444,5 +444,16 @@ public class CommandCorpusTests : IDisposable
         "serve-start-died-empty-log-Dark", "serve-start-died-empty-log-Plain",
         "serve-start-wrong-device-Dark", "serve-start-wrong-device-Plain",
         "serve-start-device-unread-Dark", "serve-start-device-unread-Plain",
+        "serve-status-two-at-a-terminal-Dark", "serve-status-two-at-a-terminal-Plain",
+        "serve-status-two-not-interactive-Dark", "serve-status-two-not-interactive-Plain",
+        "serve-status-underscores-Dark", "serve-status-underscores-Plain",
+        "serve-status-one-dead-Dark", "serve-status-one-dead-Plain",
+        "serve-status-two-dead-Dark", "serve-status-two-dead-Plain",
+        "serve-status-unreadable-Dark", "serve-status-unreadable-Plain",
+        "serve-start-moved-port-Dark", "serve-start-moved-port-Plain",
+        "serve-stop-pick-Dark", "serve-stop-pick-Plain",
+        "serve-start-port-held-Dark", "serve-start-port-held-Plain",
+        "serve-start-busy-Dark", "serve-start-busy-Plain",
+        "serve-start-record-not-written-Dark", "serve-start-record-not-written-Plain",
     ];
 }

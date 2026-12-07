@@ -884,6 +884,24 @@ public class GattoAppTests : IDisposable
         Assert.Contains("via-cli", stdout.ToString());
     }
 
+    //the session's model string is the folder's casing, so the record it reads and the request it sends name one model
+    [Fact]
+    public async Task Launch_DashM_in_another_case_runs_as_the_folders_id()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local"}""");
+        WriteModel("qwen", port: 1235);
+        server.Enqueue(Completion("via-folder"));
+
+        var stdout = new StringWriter();
+        Console.SetOut(stdout);
+        var exit = await GattoApp.RunAsync(new[] { "-m", "QWEN", "-p", "hi" });
+
+        Assert.Equal(0, exit);
+        Assert.Equal("qwen", server.LastRequestBody!.Value.GetProperty("model").GetString());
+    }
+
     [Fact]
     public async Task Launch_RoleModel_WinsOverDefaultModel()
     {
@@ -3624,7 +3642,184 @@ public class GattoAppTests : IDisposable
         Assert.Equal(0, server.RequestCount);
     }
 
-    //with the key on, a quit calls the stop, which deletes an unreadable record. with the key off the record stays, and no server means no stop
+    //a planted server the factory's lookup keeps alive until it is killed, so a stop is seen by the process it reached
+    private sealed class LiveProc(int pid) : ServeManager.IServeProcess
+    {
+        public int Pid => pid;
+        public int Kills { get; private set; }
+        public bool HasExited => false;
+        public string ProcessName => "llama-server";
+        public void Kill() => Kills++;
+    }
+
+    private sealed class HealthUp : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+    }
+
+    private int _spawns;
+
+    //every manager the launch and the session build comes from here, the planted processes alive, health up and each spawn counted
+    private IDisposable Servers(params LiveProc[] live) => GattoApp.ManagerScope((home, binary) => new ServeManager(home, binary,
+        spawn: _ => { _spawns++; throw new InvalidOperationException("nothing may be spawned"); },
+        lookup: pid => live.FirstOrDefault(p => p.Pid == pid),
+        http: new HttpClient(new HealthUp()) { Timeout = Timeout.InfiniteTimeSpan },
+        pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromMilliseconds(30)));
+
+    private string PlantServer(string model, int pid, int port) =>
+        ServeRecords.Plant(_home, model, $$"""{"pid":{{pid}},"model":"{{model}}","port":{{port}},"started":"2026-09-15T12:00:00Z"}""");
+
+    //a session with the key on and its server answering, the records planted by the caller, quit at once
+    private async Task<(int Exit, string Stdout, string Stderr)> QuitWithTheKey(FakeOpenAiServer server, string input = "/quit")
+    {
+        WriteConfig($$$"""
+            {"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},
+             "default_endpoint":"local","default_model":"model-x","stop_server_on_exit":true}
+            """);
+        WriteModelWithOwnFile("model-x", port: 1);
+        server.PropsResponse = new FakeResponse(Body: """{"model_path": "model-x.gguf"}""");
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        Console.SetIn(new StringReader(input));
+        Console.SetOut(stdout);
+        Console.SetError(stderr);
+        var exit = await GattoApp.RunAsync(Array.Empty<string>());
+        return (exit, stdout.ToString(), stderr.ToString());
+    }
+
+    //the key stops the session's server, a live record of its model on its port, and leaves a server of another model on another port running
+    [Fact]
+    public async Task THE_EXIT_STOP_STOPS_THE_SESSIONS_SERVER_ALONE()
+    {
+        await using var server = new FakeOpenAiServer();
+        using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
+        UseHome();
+        var port = new Uri(server.BaseUrl).Port;
+        LiveProc a = new(7001), c = new(7002);
+        using var servers = Servers(a, c);
+        var mine = PlantServer("model-x", a.Pid, port);
+        var theirs = PlantServer("model-c", c.Pid, port + 1);
+
+        var (exit, stdout, _) = await QuitWithTheKey(server);
+
+        Assert.Equal(0, exit);
+        Assert.Equal((1, 0), (a.Kills, c.Kills));
+        Assert.False(File.Exists(mine));
+        Assert.True(File.Exists(theirs));
+        Assert.Contains("llama-server stopped", stdout, StringComparison.Ordinal);
+    }
+
+    //a live record of the session's model elsewhere refuses the launch, so the record on another port is a dead one, and it is not the session's to clear
+    [Fact]
+    public async Task A_SESSION_ON_A_SERVER_GATTO_DOES_NOT_RUN_STOPS_NOTHING()
+    {
+        await using var server = new FakeOpenAiServer();
+        using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
+        UseHome();
+        using var servers = Servers();
+        var elsewhere = PlantServer("model-x", 7001, new Uri(server.BaseUrl).Port + 1);
+
+        var (exit, stdout, _) = await QuitWithTheKey(server);
+
+        Assert.Equal(0, exit);
+        Assert.True(File.Exists(elsewhere));
+        Assert.Contains("gatto won't close a server gatto didn't start", stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_SESSION_WHOSE_SERVER_DIED_CLEARS_ITS_RECORD()
+    {
+        await using var server = new FakeOpenAiServer();
+        using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
+        UseHome();
+        using var servers = Servers();
+        var record = PlantServer("model-x", 7001, new Uri(server.BaseUrl).Port);
+
+        var (exit, stdout, _) = await QuitWithTheKey(server);
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(record));
+        Assert.Contains("gatto's server already stopped on its own.", stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_SESSION_WHOSE_PORT_HOLDS_ANOTHER_MODEL_STOPS_NOTHING()
+    {
+        await using var server = new FakeOpenAiServer();
+        using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
+        UseHome();
+        var y = new LiveProc(7002);
+        using var servers = Servers(y);
+        var record = PlantServer("model-y", y.Pid, new Uri(server.BaseUrl).Port);
+
+        var (exit, stdout, _) = await QuitWithTheKey(server);
+
+        Assert.Equal(0, exit);
+        Assert.Equal(0, y.Kills);
+        Assert.True(File.Exists(record));
+        Assert.Contains("gatto won't close a server gatto didn't start", stdout, StringComparison.Ordinal);
+    }
+
+    //a record that does not parse names no port and no model, so the exit leaves it for serve stop
+    [Fact]
+    public async Task AN_UNREADABLE_RECORD_OUTLIVES_A_QUIT_WITH_THE_KEY_ON()
+    {
+        await using var server = new FakeOpenAiServer();
+        using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
+        UseHome();
+        using var servers = Servers();
+        var record = ServeRecords.Plant(_home, "model-x", "{ not json");
+
+        var (exit, stdout, _) = await QuitWithTheKey(server);
+
+        Assert.Equal(0, exit);
+        Assert.True(File.Exists(record));
+        Assert.Contains("gatto won't close a server gatto didn't start", stdout, StringComparison.Ordinal);
+    }
+
+    //the launch keeps its address, so its model up on another port is said on stderr and nothing is started or asked
+    [Fact]
+    public async Task A_LAUNCH_OF_A_MODEL_SERVED_ON_ANOTHER_PORT_EXITS_1()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        var port = new Uri(server.BaseUrl).Port;
+        var x = new LiveProc(7001);
+        using var servers = Servers(x);
+        PlantServer("model-x", x.Pid, port + 1);
+
+        var (exit, stdout, stderr) = await QuitWithTheKey(server);
+
+        Assert.Equal(1, exit);
+        Assert.Contains(ServeNotice.ServedElsewhere("model-x", port + 1, port), stderr, StringComparison.Ordinal);
+        Assert.Equal(0, _spawns);
+        Assert.Equal(0, x.Kills);
+        Assert.Equal(0, server.RequestCount);
+    }
+
+    //a session cannot move its address, so /model to a model up on another port is refused and that server keeps running
+    [Fact]
+    public async Task MODEL_TO_A_MODEL_SERVED_ON_ANOTHER_PORT_IS_REFUSED()
+    {
+        await using var server = new FakeOpenAiServer();
+        using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
+        UseHome();
+        var port = new Uri(server.BaseUrl).Port;
+        var c = new LiveProc(7002);
+        using var servers = Servers(c);
+        WriteModelWithOwnFile("model-c", port: 1);
+        var record = PlantServer("model-c", c.Pid, port + 1);
+
+        var (exit, stdout, stderr) = await QuitWithTheKey(server, "/model model-c\n/quit\n");
+
+        Assert.Equal(0, exit);
+        Assert.Contains(ServeNotice.ServedElsewhereFromSession("model-c", port + 1, server.BaseUrl), stdout + stderr, StringComparison.Ordinal);
+        Assert.Equal(0, c.Kills);
+        Assert.True(File.Exists(record));
+    }
+
+    //with the key on, a quit stops the session's own server, a live record of its model on its port. with the key off it stays, and a launch with no answer stops it too
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, true)]
@@ -3646,9 +3841,10 @@ public class GattoAppTests : IDisposable
             server.PropsResponse = new FakeResponse(Body: """{"model_path": "model-x.gguf"}""");
         }
         else WriteModel("model-x", port: 1, profileExtra: "#auto_serve#: false".Replace('#', '"'));
-        //an unreadable record is removed before any process lookup, so the stop reaches no real process on this machine.
-        var record = Path.Combine(_home, "serve.json");
-        File.WriteAllText(record, "{ not json");
+        //the session's server lives through the factory's lookup, so the stop reaches no real process on this machine
+        var ours = new LiveProc(7001);
+        using var servers = Servers(ours);
+        var record = PlantServer("model-x", ours.Pid, new Uri(server.BaseUrl).Port);
 
         var stdout = new StringWriter();
         var stderr = new StringWriter();
@@ -3659,10 +3855,11 @@ public class GattoAppTests : IDisposable
         Assert.Equal(0, await GattoApp.RunAsync(Array.Empty<string>()));
 
         Assert.Equal(!key, File.Exists(record));
+        Assert.Equal(key ? 1 : 0, ours.Kills);
         //the end of a session reaches stdout in one order, and stderr holds none of it
-        Assert.Equal(key && serverUp, stdout.ToString().Contains("gatto won't close a server gatto didn't start", StringComparison.Ordinal));
+        Assert.Equal(key, stdout.ToString().Contains("llama-server stopped", StringComparison.Ordinal));
         Assert.Equal(!key && serverUp, stdout.ToString().Contains("model still loaded", StringComparison.Ordinal));
-        Assert.DoesNotContain("gatto won't close", stderr.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("llama-server stopped", stderr.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("model still loaded", stderr.ToString(), StringComparison.Ordinal);
     }
 
@@ -3733,8 +3930,10 @@ public class GattoAppTests : IDisposable
              "default_endpoint":"cloudy","default_model":"served-model","stop_server_on_exit":true}
             """);
         server.PropsResponse = new FakeResponse(Body: """{"model_path": "theirs.gguf"}""");
-        var record = Path.Combine(_home, "serve.json");
-        File.WriteAllText(record, "{ not json");
+        //a live record on the endpoint's own port, which a stop that ran would kill and delete
+        var theirs = new LiveProc(7001);
+        using var servers = Servers(theirs);
+        var record = PlantServer("served-model", theirs.Pid, new Uri(server.BaseUrl).Port);
         Console.SetIn(new StringReader("/quit"));
         Console.SetOut(new StringWriter());
         Console.SetError(new StringWriter());
@@ -3742,6 +3941,7 @@ public class GattoAppTests : IDisposable
         Assert.Equal(0, await GattoApp.RunAsync(Array.Empty<string>()));
 
         Assert.True(File.Exists(record), "a connect session removed the record of the local server");
+        Assert.Equal(0, theirs.Kills);
     }
 
     //the exit hint must price the whole shard set, model_path names one shard only. it runs the real launch, the defect was the number the site computes

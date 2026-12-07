@@ -9,13 +9,14 @@ public class AddedClosingTests
 {
     private const string Holder = "qwen3.6-35b-a3b";
 
-    private static (SetupFlow Flow, FakeSetupProbes Probes) Started()
+    private static (SetupFlow Flow, FakeSetupProbes Probes) Started(IReadOnlyList<string>? holders = null)
     {
         var probes = new FakeSetupProbes
         {
             Llama = @"C:\llama\llama-server.exe",
             Snapshot = ShelfFixtures.Snapshot("unified"),
-            HeldBy = Holder,
+            HeldBy = holders is null ? Holder : null,
+            HeldByMany = holders,
             Found = ShelfFixtures.LocalScan(
                 (@"C:\m\alpha-Q4_K_M.gguf", "llama", "8B", 5),
                 (@"C:\m\beta-Q4_K_M.gguf", "qwen3", "270M", 1)),
@@ -52,6 +53,16 @@ public class AddedClosingTests
         Assert.Contains($"not checked while {Holder} holds the server", rows[0]);
         Assert.DoesNotContain("/model", rows[0]);
         Assert.Contains("/model beta", rows[1]);
+    }
+
+    [Fact]
+    public void SEVERAL_HOLDERS_TAKE_THE_PLURAL_IN_THE_CLOSING()
+    {
+        var (flow, _) = Started(["b-model", "c-model"]);
+        AddAnother(flow, 0, "alpha");
+        flow.MarkLeaving();
+
+        Assert.Contains("not checked while b-model and c-model hold their servers", flow.AddedClosings.Single().Text);
     }
 
     //a leave at the check ask says the user left, the holder clause belongs to a model added for another

@@ -104,6 +104,8 @@ public sealed record Model(string Id, ModelProfile Profile, string? SystemAppend
 
     public static Model Load(string modelsDir, string id)
     {
+        Gatto.Core.Models.ModelId.Validate(id);
+        id = FolderName(modelsDir, id);
         var dir = Path.Combine(modelsDir, id);
         var profilePath = Path.Combine(dir, "profile.json");
         if (!File.Exists(profilePath))
@@ -131,6 +133,20 @@ public sealed record Model(string Id, ModelProfile Profile, string? SystemAppend
 
         //scorecard.json is deliberately not read here, its presence means nothing to the loader
         return new Model(id, profile, systemAppend, repair) { ProfilePath = profilePath };
+    }
+
+    //the folder's own casing is the id, so -m QWEN and -m qwen name one record and one log
+    private static string FolderName(string modelsDir, string id)
+    {
+        if (!Directory.Exists(modelsDir)) return id;
+        string? folded = null;
+        foreach (var dir in Directory.EnumerateDirectories(modelsDir))
+        {
+            var name = Path.GetFileName(dir);
+            if (string.Equals(name, id, StringComparison.Ordinal)) return name;
+            if (folded is null && string.Equals(name, id, StringComparison.OrdinalIgnoreCase)) folded = name;
+        }
+        return folded ?? id;
     }
 
     private static ModelProfile LoadProfile(string path, string id)

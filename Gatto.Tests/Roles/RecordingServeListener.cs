@@ -28,24 +28,24 @@ internal sealed class RecordingServeListener : IServeListener
     public void Stopping(string model, int pid) => Add(nameof(Stopping), model, pid);
     public void KillFailed(int pid, string message) => Add(nameof(KillFailed), pid, message);
 
-    public void DiedDuringLoad(IReadOnlyList<string> tail, bool logAbsent) =>
-        Add(nameof(DiedDuringLoad), tail, logAbsent);
+    public void DiedDuringLoad(string model, IReadOnlyList<string> tail, bool logAbsent) =>
+        Add(nameof(DiedDuringLoad), model, tail, logAbsent);
 
-    public void NotServingOnStop() => Add(nameof(NotServingOnStop));
+    public void NotServingOnStop(string? model) => Add(nameof(NotServingOnStop), model);
     public void Stopped(string model, int pid) => Add(nameof(Stopped), model, pid);
     public void StoppedPortHeld(string model, int pid, int port) => Add(nameof(StoppedPortHeld), model, pid, port);
     public void NotOurs(int pid, string processName) => Add(nameof(NotOurs), pid, processName);
     public void StaleOnStop(int pid, string model) => Add(nameof(StaleOnStop), pid, model);
     public void NotServingOnStatus() => Add(nameof(NotServingOnStatus));
-    public void StaleOnStatus(int pid, string model) => Add(nameof(StaleOnStatus), pid, model);
 
     public void DiedOnStatus(string model, int pid, int? exitCode, string? exitedAt, IReadOnlyList<string>? tail) =>
         Add(nameof(DiedOnStatus), model, pid, exitCode, exitedAt, tail);
 
-    public void Status(string model, int port, int pid, bool healthy) =>
-        Add(nameof(Status), model, port, pid, healthy);
+    public void Servers(IReadOnlyList<ServerRow> rows, int width) => Add(nameof(Servers), rows, width);
 
-    public void PumpFault(ServeLogFault fault) => Add(nameof(PumpFault), fault);
+    public void Unreadable(string file, bool cleaned) => Add(nameof(Unreadable), file, cleaned);
+
+    public void PumpFault(string model, ServeLogFault fault) => Add(nameof(PumpFault), model, fault);
 
     public void WrongDevice(string model, int pid, string wanted, string got, string index) =>
         Add(nameof(WrongDevice), model, pid, wanted, got, index);
@@ -53,4 +53,9 @@ internal sealed class RecordingServeListener : IServeListener
     public void CardNotListed(string model, string wanted, IReadOnlyList<string> listed, string? profile) => Add(nameof(CardNotListed), model, wanted, listed, profile!);
 
     public void DeviceUnread(string model, string wanted, bool foreground) => Add(nameof(DeviceUnread), model, wanted, foreground);
+
+    public void RecordNotWritten(string model) => Add(nameof(RecordNotWritten), model);
+    public void PortMoved(string model, int wanted, int took) => Add(nameof(PortMoved), model, wanted, took);
+    public void PortHeld(string model, int port) => Add(nameof(PortHeld), model, port);
+    public void StartBusy(string model) => Add(nameof(StartBusy), model);
 }

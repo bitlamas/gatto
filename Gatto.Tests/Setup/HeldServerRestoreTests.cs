@@ -80,7 +80,7 @@ public class HeldServerRestoreTests : IDisposable
         {
             using (probes)
             {
-                if (how != Exit.EscapedBefore) probes.ReleaseHeldServer();
+                if (how != Exit.EscapedBefore) probes.ReleaseHeldServer("other-model");
 
                 //the released server must stay down until the exit, since the check runs in between and needs that port
                 Assert.Null(spawn.LastStartedModelId);
@@ -102,7 +102,7 @@ public class HeldServerRestoreTests : IDisposable
 
         using (probes)
         {
-            probes.ReleaseHeldServer();
+            probes.ReleaseHeldServer("other-model");
             //a different model keeps the two spawns distinguishable, since restarting the held model would make both arguments identical
             probes.ProveIt("other-model");
         }
@@ -124,7 +124,7 @@ public class HeldServerRestoreTests : IDisposable
 
         using (probes)
         {
-            probes.ReleaseHeldServer();
+            probes.ReleaseHeldServer("other-model");
             probes.ProveIt("other-model");
         }
 
@@ -143,7 +143,7 @@ public class HeldServerRestoreTests : IDisposable
 
         using (probes)
         {
-            Assert.False(probes.ReleaseHeldServer());
+            Assert.False(probes.ReleaseHeldServer("other-model"));
         }
 
         Assert.Empty(spawn.Spawned);
@@ -158,7 +158,7 @@ public class HeldServerRestoreTests : IDisposable
         var spawn = new RecordingSpawn();
         var probes = ProbesOver(spawn);
 
-        probes.ReleaseHeldServer();
+        probes.ReleaseHeldServer("other-model");
         probes.Dispose();
         probes.Dispose();
 
@@ -175,7 +175,7 @@ public class HeldServerRestoreTests : IDisposable
 
         using (probes)
         {
-            probes.ReleaseHeldServer();
+            probes.ReleaseHeldServer("other-model");
             //the profile is deleted after the release, so the id is remembered and the load fails.
             Directory.Delete(Path.Combine(_home, "models", "held-model"), true);
         }
@@ -194,7 +194,7 @@ public class HeldServerRestoreTests : IDisposable
         var notes = new StringWriter();
         var probes = ProbesOver(new ThrowingSpawn(), notes);
 
-        using (probes) { probes.ReleaseHeldServer(); }
+        using (probes) { probes.ReleaseHeldServer("other-model"); }
 
         var said = notes.ToString();
         Assert.Contains("held-model", said, StringComparison.Ordinal);
@@ -215,7 +215,7 @@ public class HeldServerRestoreTests : IDisposable
         using (probes)
         {
             SetupSession.Run(new AltScreen(surface, title: null),
-                () => { probes.ReleaseHeldServer(); return 0; },
+                () => { probes.ReleaseHeldServer("other-model"); return 0; },
                 () => ["the record"], console, notes: () => face.CapturedNotes,
                 registerHooks: false, take: () => null, giveBack: _ => { });
         }
@@ -240,7 +240,7 @@ public class HeldServerRestoreTests : IDisposable
             pollTimeout: TimeSpan.FromSeconds(30), rich: true,
             clientTimeout: TimeSpan.FromSeconds(30));
 
-        using (probes) { probes.ReleaseHeldServer(); }
+        using (probes) { probes.ReleaseHeldServer("other-model"); }
 
         var text = said.ToString();
         //the assertion targets a tick line, the ellipsis followed by elapsed time, which the first render before polling omits
@@ -255,7 +255,7 @@ public class HeldServerRestoreTests : IDisposable
         var said = new StringWriter();
         var probes = ProbesOver(new RecordingSpawn(), said);   //no server answers on the held model's port here.
 
-        using (probes) { probes.ReleaseHeldServer(); }
+        using (probes) { probes.ReleaseHeldServer("other-model"); }
 
         Assert.Contains("still loading, gatto serve status shows when it answers", said.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("is back", said.ToString(), StringComparison.Ordinal);
@@ -272,7 +272,7 @@ public class HeldServerRestoreTests : IDisposable
             pollTimeout: TimeSpan.FromSeconds(30), rich: true,
             clientTimeout: TimeSpan.FromSeconds(30));
 
-        using (probes) { probes.ReleaseHeldServer(); }
+        using (probes) { probes.ReleaseHeldServer("other-model"); }
 
         Assert.EndsWith("held-model is back" + Environment.NewLine + Environment.NewLine, said.ToString(),
             StringComparison.Ordinal);
@@ -289,7 +289,7 @@ public class HeldServerRestoreTests : IDisposable
             pollTimeout: TimeSpan.FromSeconds(30), rich: true,
             clientTimeout: TimeSpan.FromSeconds(30));
 
-        using (probes) { probes.ReleaseHeldServer(); }
+        using (probes) { probes.ReleaseHeldServer("other-model"); }
 
         Assert.EndsWith("held-model is back", said.ToString().TrimEnd(), StringComparison.Ordinal);
     }
@@ -340,7 +340,7 @@ public class HeldServerRestoreTests : IDisposable
             working: working);
     }
 
-    //builds a home whose serve.json names a different model as the live holder, the only state where the release applies
+    //builds a home whose one record names a different model as the live holder, the only state where the release applies
     private void WriteHome(int heldPort)
     {
         File.WriteAllText(Path.Combine(_home, "llama-server.exe"), "");
@@ -369,7 +369,7 @@ public class HeldServerRestoreTests : IDisposable
             }
             """);
 
-        File.WriteAllText(Path.Combine(_home, "serve.json"),
-            $$"""{ "pid": {{HeldPid}}, "model": "held-model", "port": 41888, "started": "2026-09-10T10:00:00Z" }""");
+        ServeRecords.Plant(_home, "held-model",
+            $$"""{ "pid": {{HeldPid}}, "model": "held-model", "port": {{heldPort}}, "started": "2026-09-10T10:00:00Z" }""");
     }
 }

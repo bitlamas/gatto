@@ -16,6 +16,15 @@ public static class ServeArgs
         ("min_p", "--min-p"),
     };
 
+    //the start picks its port after the device listing, so it replaces the value composed here and keeps every argument the listing moved
+    public static IReadOnlyList<string> AtPort(IReadOnlyList<string> argv, int port)
+    {
+        var placed = argv.ToList();
+        var at = placed.IndexOf("--port");
+        if (at >= 0 && at + 1 < placed.Count) placed[at + 1] = port.ToString(CultureInfo.InvariantCulture);
+        return placed;
+    }
+
     //the file holding the model's api_key, written by the caller with tight permissions, required whenever the profile sets ApiKey
     public static IReadOnlyList<string> Compose(ModelProfile p, string? apiKeyFile = null)
     {

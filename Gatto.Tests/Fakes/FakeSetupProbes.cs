@@ -312,6 +312,12 @@ internal sealed class FakeSetupProbes : ISetupProbes
     //the id of the model holding the server, or null when nothing is served.
     public string? HeldBy { get; init; }
 
+    //the other models holding servers when there are several, the one-server fixture stays HeldBy
+    public IReadOnlyList<string>? HeldByMany { get; init; }
+
+    //the model's own server up beside the holders, where the check would unload nothing
+    public bool OwnUpBeside { get; init; }
+
     //record the id the check loaded, since the check takes the server. a server never taken stays held
     private string? _checkTook;
 
@@ -325,8 +331,12 @@ internal sealed class FakeSetupProbes : ISetupProbes
 
     private enum Serve { Idle, This, Other }
 
-    public string? ServerHeldByAnother(string modelId) =>
-        State(modelId) == Serve.Other ? HeldBy : null;
+    public IReadOnlyList<string>? ServerHeldByAnother(string modelId) =>
+        _released ? null
+        : HeldByMany is { Count: > 0 } many ? many
+        : State(modelId) == Serve.Other ? [HeldBy!] : null;
+
+    public bool UpBesideOthers(string modelId) => OwnUpBeside;
 
     //reads the same state as the holding question, from its other arm.
     public bool ServerAlreadyUp(string modelId)
@@ -363,10 +373,10 @@ internal sealed class FakeSetupProbes : ISetupProbes
     public Gatto.Core.Acquire.Badge? BadgeForFile(string fileName) =>
         Badges.TryGetValue(fileName, out var b) ? b : null;
 
-    public bool ReleaseHeldServer()
+    public bool ReleaseHeldServer(string modelId)
     {
         Deed("release");
-        if (HeldBy is not { Length: > 0 }) return false;
+        if (HeldBy is not { Length: > 0 } && HeldByMany is not { Count: > 0 }) return false;
         _released = true;
         return true;
     }
@@ -491,12 +501,13 @@ internal sealed class FakeSetupProbes : ISetupProbes
     {
         Proofs++;
         //pass the serving note through the member the real prove uses, the waiting screen takes its server row from there
-        if (ServerHeldByAnother(modelId ?? "") is not { Length: > 0 })
+        if (ServerHeldByAnother(modelId ?? "") is null)
             progress?.Report(Gatto.Roles.Audition.AuditionProgress.Note($"serving {modelId}"));
 
         //no guard here, since the three-arm state forbids naming another holder with the wanted model's own id
-        return ServerHeldByAnother(modelId ?? "") is { Length: > 0 } h
-            ? new ProveOutcome(false, $"{h} is the running server", TimeSpan.Zero, ServedByAnother: h)
+        return ServerHeldByAnother(modelId ?? "") is { } h
+            ? new ProveOutcome(false, Gatto.Roles.Serve.HeldWords.Of(h) is { Plural: true } many
+                ? $"{many.Text} are the running servers" : $"{h[0]} is the running server", TimeSpan.Zero, ServedByAnother: h)
             : Prove;
     }
 }

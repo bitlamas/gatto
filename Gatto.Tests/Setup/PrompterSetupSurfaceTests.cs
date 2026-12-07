@@ -389,7 +389,7 @@ public class PrompterSetupSurfaceTests
             SetupRunner.Run(
                 new SetupFlow(InSessionProbes(home,
                     prove: new Gatto.Core.Acquire.ProveOutcome(false, "held", TimeSpan.Zero,
-                        ServedByAnother: "lfm2.5-1.2b-thinking"))),
+                        ServedByAnother: ["lfm2.5-1.2b-thinking"]))),
                 surface, out _, home, modelSegmentOnly: true);
 
             var offered = EverythingOffered(prompter, sink);
@@ -628,7 +628,7 @@ public class PrompterSetupSurfaceTests
             var prompter = new FakePrompter(FirstRowLabel, "Yes, check it", "next");
             var probes = InSessionProbes(home, prove: new Gatto.Core.Acquire.ProveOutcome(
                 false, "lfm2.5-1.2b-thinking is the running server", TimeSpan.Zero,
-                ServedByAnother: "lfm2.5-1.2b-thinking"));
+                ServedByAnother: ["lfm2.5-1.2b-thinking"]));
 
             SetupRunner.Run(new SetupFlow(probes), new PrompterSetupSurface(prompter, sink),
                 out _, home, modelSegmentOnly: true);
@@ -641,6 +641,30 @@ public class PrompterSetupSurfaceTests
         }
         finally { try { Directory.Delete(home, true); } catch (Exception) { } }
     }
+    //several servers taken after the offer take the plural of each of the three sentences
+    [Fact]
+    public void SEVERAL_SERVERS_TAKEN_AFTER_THE_OFFER_TAKE_THE_PLURAL()
+    {
+        var home = Directory.CreateTempSubdirectory("gatto-held-several-").FullName;
+        try
+        {
+            var sink = new StringWriter();
+            var prompter = new FakePrompter(FirstRowLabel, "Yes, check it", "next");
+            var probes = InSessionProbes(home, prove: new Gatto.Core.Acquire.ProveOutcome(
+                false, "b-model and c-model are the running servers", TimeSpan.Zero,
+                ServedByAnother: ["b-model", "c-model"]));
+
+            SetupRunner.Run(new SetupFlow(probes), new PrompterSetupSurface(prompter, sink),
+                out _, home, modelSegmentOnly: true);
+
+            var narrated = sink.ToString();
+            Assert.Contains("b-model and c-model are still the running servers", narrated, StringComparison.Ordinal);
+            Assert.Contains("Once b-model and c-model are no longer running", narrated, StringComparison.Ordinal);
+            Assert.Contains("gatto serve stop --all, then gatto serve start", narrated, StringComparison.Ordinal);
+        }
+        finally { try { Directory.Delete(home, true); } catch (Exception) { } }
+    }
+
     //the other guards here are all negative, so this phrase proves the collector can see a body row
     [Fact]
     public void THE_WALKS_ORACLE_READS_BODY_ROWS()

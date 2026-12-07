@@ -23,9 +23,8 @@ public class SyncWaitCensusTests
     private static readonly Dictionary<string, int> Pins = new(StringComparer.Ordinal)
     {
         ["Gatto/Cli/GattoApp.cs"] = 1,
-        ["Gatto/Cli/Install/UninstallCommand.cs"] = 1,
         ["Gatto/Cli/Launch/LaunchState.cs"] = 6,
-        ["Gatto/Cli/Setup/LiveSetupProbes.cs"] = 20,
+        ["Gatto/Cli/Setup/LiveSetupProbes.cs"] = 18,
         ["Gatto/Cli/Setup/SetupFlow.Check.cs"] = 4,
         ["Gatto/Cli/Setup/SetupFlow.Done.cs"] = 1,
         ["Gatto/Cli/Setup/SetupFlow.Engine.cs"] = 2,
@@ -52,7 +51,6 @@ public class SyncWaitCensusTests
         new("Gatto/Cli/ServeLines.cs", "outcome", typeof(ServeManager.StopOutcome), 2),
         new("Gatto/Core/Loop/HookBus.cs", "p", typeof(HookPayload), 2),
         new("Gatto/Roles/CitationGate.cs", "payload", typeof(HookPayload), 1),
-        new("Gatto/Roles/Serve/ServeManager.cs","Stop(listener)", typeof(ServeManager.StopOutcome), 1),
     ];
 
     private static List<(string Rel, string Source)> ProductionTree() =>

@@ -7,9 +7,11 @@ public class ServerBinaryCensusTests
 
     private static string Source() => string.Concat(SourceTree.LaunchAndCommands().Select(File.ReadAllText));
 
+    //a site that builds through the launch's factory picks its binary on the same line, so the factory's call counts as a construction
     private static string[] Constructions(string src) =>
         [.. src.Split('\n').Where(l => l.Contains("new ServeManager(", StringComparison.Ordinal)
-            || l.Contains("new Gatto.Roles.Serve.ServeManager(", StringComparison.Ordinal))];
+            || l.Contains("new Gatto.Roles.Serve.ServeManager(", StringComparison.Ordinal)
+            || l.Contains("ManagerFor(", StringComparison.Ordinal))];
 
     [Fact]
     public void NO_SERVE_MANAGER_IS_BUILT_FROM_A_HAND_ROLLED_BINARY()
@@ -31,6 +33,16 @@ public class ServerBinaryCensusTests
     {
         var planted = Source()
             + "\n        var oops = new Gatto.Roles.Serve.ServeManager(home, reloaded.Profile.LlamaServer ?? \"\");\n";
+
+        Assert.Contains(Constructions(planted), l => l.Contains(Needle, StringComparison.Ordinal));
+    }
+
+    //the same defect through the factory is seen too
+    [Fact]
+    public void AND_THE_SAME_LINE_THROUGH_THE_FACTORY()
+    {
+        var planted = Source()
+            + "\n        var oops = ManagerFor(home, reloaded.Profile.LlamaServer ?? \"\");\n";
 
         Assert.Contains(Constructions(planted), l => l.Contains(Needle, StringComparison.Ordinal));
     }

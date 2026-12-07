@@ -64,7 +64,8 @@ public class ServeLinesTests
     public void A_LOG_FAULT_SAYS_THE_SERVER_IS_UNAFFECTED()
     {
         var (lines, sink) = Plain();
-        lines.PumpFault(ServeLogFault.NotOpened);
+        lines.PumpFault("a", ServeLogFault.NotOpened);
+        Assert.Contains("a.log could not be opened", sink.ToString(), StringComparison.Ordinal);
         Assert.Contains("could not be opened", sink.ToString(), StringComparison.Ordinal);
         Assert.Contains("the server is fine", sink.ToString(), StringComparison.Ordinal);
     }

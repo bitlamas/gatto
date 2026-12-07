@@ -18,10 +18,10 @@ internal sealed partial class SetupFlow
         if (probes.ServerHeldByAnother(modelId) is { } holding)
         {
             //in a session the server is held by the model the user talks to, so the check is a swap they can consent to. the refusal stays right for setup
-            if (_addRoad) { _heldSaid = true; _heldBy = holding; return InSessionCheckAsk(holding, modelId); }
+            if (_addRoad) { _heldSaid = true; _heldBy = holding; return InSessionCheckAsk(holding, modelId, probes.UpBesideOthers(modelId)); }
             //remembered so the completion does not say the same thing twice on this walk
             _heldSaid = true;
-            return HeldScreen(holding, modelId);
+            return HeldScreen(holding, modelId, probes.UpBesideOthers(modelId));
         }
         //the ask comes before the explanation, body rows render above the question so both live in the body in that order
         return Emit(new SetupScreen.Choice(
@@ -48,25 +48,32 @@ internal sealed partial class SetupFlow
     }
 
     //state the cost before the answer, the check stops the answering model's server and the conversation re-reads after
-    private SetupScreen InSessionCheckAsk(string holding, string modelId) => Emit(new SetupScreen.Choice(
-        InSessionCheckKey,
-        $"Check {modelId} now?",
-        [
-            new ChoiceOption(Yes, "Check it now"),
-            //this road has no switch, so the label promises adding unchecked
-            new ChoiceOption(AddUnchecked, AddUncheckedLabel, EscVerb: "add it unchecked"),
-            new ChoiceOption(AddAnother, AddAnotherLabel),
-        ],
-        BodyRows:
-        [
-            //the model is already added by the time this ask runs, the scaffold wrote first
-            new SetupRow($"{modelId} is added to gatto."),
-            //name servers, that is what the record holds
-            new SetupRow($"The check runs it on the server, so {holding}'s server stops and "
-                + $"{modelId}'s starts in its place."),
-            //one row only, gatto cannot see what a client of the server does
-        ]),
-        InSessionCheckKey);
+    private SetupScreen InSessionCheckAsk(IReadOnlyList<string> holders, string modelId, bool beside)
+    {
+        var (holding, plural) = Gatto.Roles.Serve.HeldWords.Of(holders);
+        //name servers, that is what the record holds. with the model's own up beside them nothing starts
+        var stops = plural ? $"the servers of {holding} stop" : $"{holding}'s server stops";
+        return Emit(new SetupScreen.Choice(
+            InSessionCheckKey,
+            $"Check {modelId} now?",
+            [
+                new ChoiceOption(Yes, "Check it now"),
+                //this road has no switch, so the label promises adding unchecked
+                new ChoiceOption(AddUnchecked, AddUncheckedLabel, EscVerb: "add it unchecked"),
+                new ChoiceOption(AddAnother, AddAnotherLabel),
+            ],
+            BodyRows:
+            [
+                //the model is already added by the time this ask runs, the scaffold wrote first
+                new SetupRow($"{modelId} is added to gatto."),
+                new SetupRow(beside
+                    ? $"The check runs it on the server, so {stops} while it runs."
+                    : $"The check runs it on the server, so {stops} and "
+                        + $"{modelId}'s starts in {(plural ? "their" : "its")} place."),
+                //one row only, gatto cannot see what a client of the server does
+            ]),
+            InSessionCheckKey);
+    }
 
     private SetupScreen InSessionEnding()
     {
@@ -79,31 +86,39 @@ internal sealed partial class SetupFlow
     {
         if (key == AddAnother && _modelId is not null) return AddAnotherModel();
         if (_modelId is null || key != Yes) return Done();
-        probes.ReleaseHeldServer();
+        probes.ReleaseHeldServer(_modelId);
         return StartAudition(_modelId);
     }
 
     //gatto audition refuses while a model holds the server, so the sentence offers it for after and names the model that must stop first
-    private SetupScreen HeldScreen(string holding, string modelId) => Emit(new SetupScreen.Choice(
-        AuditionHeldKey,
-        CheckTitle,
-        [new ChoiceOption(AuditionHeldNext, "next"),
-         new ChoiceOption(AuditionHeldLeave, "leave", Advances: false)],
-        BodyRows:
-        [
-            new SetupRow("gatto can't check this model right now.", Glyph: RowGlyph.Warn),
-            "",
-            CheckFacts.Row("server", $"{holding} is running", lift: holding),
-            CheckFacts.Cont($"checking {modelId} would unload it"),
-            "",
-            //accent the command rather than backtick it, the terminal shows the marks to the reader
-            new SetupRow($"The check couldn't run, so gatto can't judge this model yet. Once "
-                + $"{holding} is no longer running, type gatto audition {modelId} in a terminal to "
-                + "run the same check.",
-                RowTone.Aside, Highlight: [$"gatto audition {modelId}"]),
-            "",
-        ],
-        KeysOnly: true), AuditionHeldKey);
+    private SetupScreen HeldScreen(IReadOnlyList<string> holders, string modelId, bool beside)
+    {
+        var (holding, plural) = Gatto.Roles.Serve.HeldWords.Of(holders);
+        var verb = plural ? "are" : "is";
+        return Emit(new SetupScreen.Choice(
+            AuditionHeldKey,
+            CheckTitle,
+            [new ChoiceOption(AuditionHeldNext, "next"),
+             new ChoiceOption(AuditionHeldLeave, "leave", Advances: false)],
+            BodyRows:
+            [
+                new SetupRow("gatto can't check this model right now.", Glyph: RowGlyph.Warn),
+                "",
+                CheckFacts.Row("server", $"{holding} {verb} running", lift: holding),
+                //with the model's own server up beside them the check would unload nothing, the neighbours are the reason
+                CheckFacts.Cont(beside
+                    ? $"{holding} being loaded may affect the check of {modelId}"
+                    : $"checking {modelId} would unload {(plural ? "them" : "it")}"),
+                "",
+                //accent the command rather than backtick it, the terminal shows the marks to the reader
+                new SetupRow($"The check couldn't run, so gatto can't judge this model yet. Once "
+                    + $"{holding} {verb} no longer running, type gatto audition {modelId} in a terminal to "
+                    + "run the same check.",
+                    RowTone.Aside, Highlight: [$"gatto audition {modelId}"]),
+                "",
+            ],
+            KeysOnly: true), AuditionHeldKey);
+    }
 
     //the only screen on this step that may name a cause, the header arithmetic decides it before any spawn
     private SetupScreen IncompleteScreen(CheckStumble.Incomplete filed) => Emit(new SetupScreen.Choice(

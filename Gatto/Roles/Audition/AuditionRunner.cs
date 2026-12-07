@@ -36,7 +36,9 @@ internal sealed record AuditionVerdict(bool Pass, bool Disqualified,
     //the folder holding each task's conversation, null when it could not be written, so a failed check can be read and not only believed
     string? Transcripts = null,
     //one cold read of the prefix a session in this home sends, both null when it was not handed in or the read failed
-    int? PrefixTokens = null, double? PrefillTokS = null)
+    int? PrefixTokens = null, double? PrefillTokS = null,
+    //the other servers of ours live when the run began, null when it ran alone
+    IReadOnlyList<string>? Beside = null)
 {
     //the tally both the report and the wizard read, M counts the tasks that ran and a skipped task is neither pass nor failure
     public (int Passed, int Ran) Tally()
@@ -71,9 +73,11 @@ internal static class AuditionRunner
     public static Task<AuditionVerdict> RunAsync(string homePath, string modelId,
         IProgress<AuditionProgress>? progress, CancellationToken ct, EngineMarks? engineMarks = null,
         Func<TextWriter, IServeListener>? serveVoice = null,
-        Func<TimeSpan, string>? loadingWords = null, SessionPrefix? prefix = null)
+        Func<TimeSpan, string>? loadingWords = null, SessionPrefix? prefix = null,
+        Func<IReadOnlyList<string>, bool>? besideOthers = null)
         => RunAsync(homePath, modelId, progress, ct, manager: null, readyBudget: null,
-            engineMarks: engineMarks, serveVoice: serveVoice, loadingWords: loadingWords, prefix: prefix);
+            engineMarks: engineMarks, serveVoice: serveVoice, loadingWords: loadingWords, prefix: prefix,
+            besideOthers: besideOthers);
 
     //ten minutes for a server to become ready, a shorter budget would fail a slow load and the verdict would blame the model
     internal static readonly TimeSpan ReadyBudget = TimeSpan.FromMinutes(10);
@@ -98,7 +102,9 @@ internal static class AuditionRunner
         IProgress<AuditionProgress>? progress, CancellationToken ct,
         ServeManager? manager, TimeSpan? readyBudget, EngineMarks? engineMarks = null,
         Func<TextWriter, IServeListener>? serveVoice = null,
-        Func<TimeSpan, string>? loadingWords = null, SessionPrefix? prefix = null)
+        Func<TimeSpan, string>? loadingWords = null, SessionPrefix? prefix = null,
+        //asked with the other servers' ids when any is live, null refuses as no one is there to ask
+        Func<IReadOnlyList<string>, bool>? besideOthers = null)
     {
         var marks = engineMarks ?? EngineMarks.Unicode;
         var config = GattoConfig.Load(homePath);
@@ -108,18 +114,25 @@ internal static class AuditionRunner
 
         manager ??= new ServeManager(homePath, config.LlamaServer ?? "");
 
-        //one read of the serving fact, and its three arms are the three things that can be true: idle, this model, another model
-        var stopAfter = manager.Serving(modelId).Match(
-            idle: () => true,
-            servingThis: r =>
-            {
-                progress?.Report(AuditionProgress.Reusing($"using the server already running for {r.Model}"));
-                return false;
-            },
-            //refuse before asking for a spawn, taking this server would unload the model the user is mid-conversation with and no one consented
-            servingOther: r => throw new GattoConfigException(
-                $"'{r.Model}' is the running server, so the check for '{modelId}' could not start "
-                + $"one. Nothing was measured, and this says nothing about the model."));
+        //the others are read once, before the model's own, and asked about whether the model is down or its server is reused
+        List<string> others = [.. manager.Running().Select(r => r.Model).Where(m => !string.Equals(m, model.Id, StringComparison.Ordinal))];
+        if (others.Count > 0)
+        {
+            var held = HeldWords.Of(others);
+            //with no one to ask, refuse before any spawn, a measurement beside another server is one nobody agreed to
+            if (besideOthers is null)
+                throw new GattoConfigException(
+                    (held.Plural ? $"{held.Text} are the running servers" : $"{held.Text} is the running server")
+                    + $", so the check for '{modelId}' could not start "
+                    + $"one. Nothing was measured, and this says nothing about the model.");
+            if (!besideOthers(others)) throw new GattoConfigException("nothing was measured");
+        }
+
+        //the model's own server is reused when it is up, by the id its folder spells
+        var own = manager.Running(model.Id);
+        if (own is not null)
+            progress?.Report(AuditionProgress.Reusing($"using the server already running for {own.Model}"));
+        var stopAfter = own is null;
 
         //after the refusal, so a refused run reads nothing, and before the spawn, so the read never competes with the server's load
         var sha256 = await LiveKeyOrReadAsync(homePath, modelId, model, progress, ct).ConfigureAwait(false);
@@ -145,11 +158,13 @@ internal static class AuditionRunner
                 readyBudget ?? ReadyBudget, progress, loadingWords, ct).ConfigureAwait(false);
 
             using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };  //the client shape every gatto call site uses
-            var endpoint = new EndpointConfig($"http://127.0.0.1:{model.Profile.Port}",
+            //the record's port, which a start moves off a held profile port
+            var port = manager.Running(model.Id)?.Port ?? model.Profile.Port;
+            var endpoint = new EndpointConfig($"http://127.0.0.1:{port}",
                 Context: model.Profile.Context);
             //name the runner's own endpoint in the down hint, the generic network/base_url advice points at things this endpoint does not have
             var client = new OpenAiCompatClient(http, "audition", endpoint,
-                downHint: $"the server for '{modelId}' on port {model.Profile.Port} stopped answering. "
+                downHint: $"the server for '{modelId}' on port {port} stopped answering. "
                           + $"Run gatto serve status, then gatto audition {modelId} again");
 
             var loaded = await ServeProbe.ProbeAsync(http, endpoint.BaseUrl!, ct).ConfigureAwait(false);
@@ -157,25 +172,26 @@ internal static class AuditionRunner
             var (thinkingBody, thinkingSuffix) = Thinking.ResolveEntry(model.Profile.Thinking, EffortFor(model));
             try
             {
-                return await RunBatteryAsync(client, homePath, modelId,
+                var verdict = await RunBatteryAsync(client, homePath, modelId,
                     StampFor(model, loaded, sha256), progress, ct,
                     //pass the model's own reasoning_history, the default would measure a heavier setup than the model actually runs
                     reasoning: model.Profile.ReasoningHistory,
                     thinkingBody: thinkingBody, promptSuffix: thinkingSuffix, prefix: prefix).ConfigureAwait(false);
+                return others.Count > 0 ? verdict with { Beside = others } : verdict;
             }
-            catch (GattoConnectionException) when (manager.DescribeRunning() is null)
+            catch (GattoConnectionException) when (manager.Running(model.Id) is null)
             {
                 //the condition is the recorded pid being gone, an ordinary connection error from a live server must not be caught here
                 throw new AuditionStumbleException(
                     $"the server for '{modelId}' stopped while the check was running. Nothing was "
-                    + $"measured, and this says nothing about the model." + LogTail(manager),
-                    AuditionStumbleKind.StoppedMidCheck, manager.RecentLogLines(TailLines));
+                    + $"measured, and this says nothing about the model." + LogTail(manager, model.Id),
+                    AuditionStumbleKind.StoppedMidCheck, manager.RecentLogLines(model.Id, TailLines));
             }
         }
         finally
         {
-            //leave as found, stopping a server this run did not start would be the audition helping itself to the machine
-            if (stopAfter) await StopAndSayIfItFailedAsync(manager, progress, serveVoice).ConfigureAwait(false);
+            //leave as found, stopping a server this run did not start would be the audition helping itself to the machine, and another server is never touched
+            if (stopAfter) StopAndSayIfItFailed(manager, model.Id, progress, serveVoice);
         }
     }
 
@@ -187,7 +203,7 @@ internal static class AuditionRunner
         //the loading words and their moments come from the caller, a table of seconds here would be a second home for that decision
         var lastWords = "";
         var readiness = await manager.AwaitReadyAsync(
-            model.Profile.Port, budget,
+            model.Id, budget,
             elapsed =>
             {
                 if (loadingWords?.Invoke(elapsed) is not { } words || words == lastWords) return;
@@ -204,8 +220,8 @@ internal static class AuditionRunner
             case ServerReadiness.Died:
                 throw new AuditionStumbleException(
                     $"the server for '{modelId}' exited while loading the model. Nothing was measured."
-                    + LogTail(manager),
-                    AuditionStumbleKind.ExitedWhileLoading, manager.RecentLogLines(TailLines));
+                    + LogTail(manager, model.Id),
+                    AuditionStumbleKind.ExitedWhileLoading, manager.RecentLogLines(model.Id, TailLines));
 
             default:
                 throw new GattoConfigException(ours
@@ -220,15 +236,14 @@ internal static class AuditionRunner
     }
 
     //a stop that fails is said out loud, and a throw from it must not replace the exception the run already has
-    private static async Task StopAndSayIfItFailedAsync(ServeManager manager,
+    private static void StopAndSayIfItFailed(ServeManager manager, string id,
         IProgress<AuditionProgress>? progress, Func<TextWriter, IServeListener>? serveVoice)
     {
         try
         {
             var log = new StringWriter();
-            var code = await manager.StopAsync(
-                serveVoice?.Invoke(log) ?? NullServeListener.Instance, CancellationToken.None).ConfigureAwait(false);
-            if (code == 0) return;
+            if (manager.Stop(id, serveVoice?.Invoke(log) ?? NullServeListener.Instance)
+                is not { Result: ServeManager.StopResult.KillFailed }) return;
             progress?.Report(AuditionProgress.Note(
                 "couldn't stop the server audition started. Run gatto serve stop. "
                 + log.ToString().Trim()));
@@ -267,9 +282,9 @@ internal static class AuditionRunner
     //four at the screen, ten in the message, a 30-row terminal cannot hold ten wrapped lines plus the frame
     internal const int TailLines = 4;
 
-    private static string LogTail(ServeManager manager)
+    private static string LogTail(ServeManager manager, string id)
     {
-        var tail = manager.RecentLogLines(10);
+        var tail = manager.RecentLogLines(id, 10);
         //a blank line before the evidence, the sentence is the finding and the log lines are the exhibit
         return tail.Count == 0
             ? string.Empty

@@ -71,7 +71,7 @@ internal static class SwapConfirm
         ];
 
     //the prompter form and the wizard's done step are one composition, so this delegates. the concrete block is gone, since absent now means yes and nothing asks
-    public static WizardAsk Compose(Model outgoing, Model incoming, string servingModelId) =>   //the serving id is the model the running server actually holds, from serve.json. it is what gets unloaded, so it is what the screen names
+    public static WizardAsk Compose(Model outgoing, Model incoming, string servingModelId) =>   //the serving id is the model the running server actually holds, from its record. it is what gets unloaded, so it is what the screen names
         InSessionDone(outgoing.Id, incoming.Id, servingModelId);
 
     //the ask only, because the done step already drew the model's file, size and config path. the swap itself stays with GattoApp

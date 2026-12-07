@@ -20,18 +20,18 @@ internal static class UninstallConsent
     //null is Esc, anything else is the index of the chosen row
     internal delegate int? Asker(string question, IReadOnlyList<string> options);
 
-    //screens 1 and 2 here, and null means the user left at either of them
-    internal static (bool StopServer, bool DeleteHome)? Ask(
-        Asker ask, string home, Gatto.Roles.Serve.RunningInfo? running)
+    //one stop question per running server in the records' order, then the scope. null means the user left at any of them
+    internal static (IReadOnlyList<string> Stop, bool DeleteHome)? Ask(
+        Asker ask, string home, IReadOnlyList<Gatto.Roles.Serve.RunningInfo> running)
     {
-        var stop = false;
-        if (running is { } live)
+        var stop = new List<string>();
+        foreach (var live in running)
         {
             //only ask when a server is running (a question about stopping nothing teaches the user their answer does not matter)
             var answer = ask($"Stop the llama-server gatto started for {live.Model}?",
                 ["Stop it now", "Leave it running"]);
             if (answer is null) return null;
-            stop = answer == 0;
+            if (answer == 0) stop.Add(live.Model);
         }
 
         var scope = ask($"Also remove your settings, model setups, sessions and memory at {home}?",

@@ -14,11 +14,12 @@ internal static class ModelSwitchDeed
         Func<string, Model, bool> Swap,
         Func<Model, bool> Start);
 
-    //a null return means the caller arms. confirmed comes from the wizard that already asked, so only the swap confirm is skipped
+    //a null return means the caller arms. confirmed comes from the wizard that already asked, so only the swap confirm is skipped. sessionPort is the port this session talks to
     internal static ModelSwitchResult? Run(
         ModelSwitchOutcome outcome,
         Model? outgoing,
         ServeManager manager,
+        int? sessionPort,
         Func<WizardAsk, string?>? ask,
         bool confirmed,
 
@@ -67,11 +68,10 @@ internal static class ModelSwitchDeed
             return null;
         }
 
-        //when the server already holds the requested model nothing changes, no confirm and no swap, only the recompose
-        if (manager.Serving(outcome.Model!.Id).Match<ModelSwitchResult?>(
-                idle: ArmWithNothingServing,
-                servingThis: _ => null,
-                servingOther: ConfirmAndSwap) is { } decided)
+        //only the server on the session's port is read, so a server elsewhere is neither swapped nor stopped. one holding the requested model arms with no swap
+        var here = sessionPort is int port ? manager.OnPort(port) : null;
+        if (here is null) return ArmWithNothingServing();
+        if (!string.Equals(here.Model, outcome.Model!.Id, StringComparison.Ordinal) && ConfirmAndSwap(here) is { } decided)
             return decided;
 
         //a switch writes nothing, /model moves the session and the picker's d key sets the default

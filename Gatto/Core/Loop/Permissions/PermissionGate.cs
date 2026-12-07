@@ -24,7 +24,7 @@ public sealed class PermissionGate(
     //the places of gatto's own folder a command may name unasked in wild mode. a command is read as text, so a delete there passes too
     internal static readonly string[] WildOpenPlaces =
     [
-        "sessions", "wire", "audition", "cache", "serve.log", "history.txt", "mailbox", Path.Combine("profile", "mailbox"),
+        "sessions", "wire", "audition", "cache", Path.Combine("servers", "logs"), "history.txt", "mailbox", Path.Combine("profile", "mailbox"),
     ];
 
     //the only places of gatto's own folder a file tool writes unasked in wild mode, since a letter is the seat's own work

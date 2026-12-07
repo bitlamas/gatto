@@ -16,7 +16,7 @@ internal static class StatusCommand
         //the one-line banner takes the glyph set so a host without those glyphs still draws the cat
         CommandBanner.WriteHeader(ctx.Out, ctx.Theme, "status", CommandBanner.GlyphsFor(ctx.Home),
             stamp: ctx.Stamp);
-        var code = await Status.RunAsync(ctx.Home, cwd, ctx.Out, http, CancellationToken.None);
+        var code = await Status.RunAsync(ctx.Home, cwd, ctx.Out, http, TableWidth.Of(ctx), CancellationToken.None);
         ctx.Surface().Close();   //the frame's closing row, paired with the header above it
         return code;
     }

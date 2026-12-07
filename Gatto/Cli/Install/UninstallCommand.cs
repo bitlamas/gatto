@@ -35,14 +35,14 @@ internal static class UninstallCommand
         var cli = ctx.Surface();
         var ask = ctx.Prompter();
 
-        //the screen offers to stop a running server, advice to run gatto serve stop afterwards is unfollowable once gatto is gone
+        //the screen offers to stop each running server, advice to run gatto serve stop afterwards is unfollowable once gatto is gone
         ServeManager? serve = null;
-        Gatto.Roles.Serve.RunningInfo? running = null;
+        IReadOnlyList<Gatto.Roles.Serve.RunningInfo> running = [];
         try
         {
             var cfg = GattoConfig.Load(home);
-            serve = new ServeManager(home, cfg.LlamaServer ?? "");
-            running = serve.DescribeRunning();
+            serve = deeds.ManagerFor(home, cfg.LlamaServer ?? "");
+            running = serve.Running();
         }
         catch (Exception) { } //no readable config means nothing to say about a server
 
@@ -78,7 +78,7 @@ internal static class UninstallCommand
 
         //the caller reads whether a weights file has no model row and passes the fact in, the map never reads the disk
         var map = Uninstall.Map(installDir, home, deleteHome, install, llamaServer, models,
-            consent.Value.StopServer ? running : null,
+            [.. running.Where(r => consent.Value.Stop.Contains(r.Model))],
             otherWeightFiles: Uninstall.HasUnnamedWeights(home, models));
         cli.Blank();
         //nothing is removed until the map and the PATH entry are in place, so gatto can always say what it did
@@ -109,15 +109,15 @@ internal static class UninstallCommand
             return 0;
         }
 
-        //the stop comes before anything is removed, so a declined one can name the running server
-        if (consent.Value.StopServer && serve is not null)
+        //the stops come before anything is removed, in the records' order, and each one declined names its running server
+        foreach (var server in running)
         {
-            //the stop writes through the writer it is handed, so it gets ServeLines built over this screen's layer
-            serve.StopAsync(new ServeLines(cli, glyphs), CancellationToken.None)
-                .GetAwaiter().GetResult();
+            //a stop writes through the writer it is handed, so it gets ServeLines built over this screen's layer
+            if (serve is not null && consent.Value.Stop.Contains(server.Model))
+                serve.Stop(server.Model, new ServeLines(cli, glyphs));
+            else
+                cli.Say(UninstallConsent.LeftRunning(server));
         }
-        else if (running is { } left)
-            cli.Say(UninstallConsent.LeftRunning(left));
 
         //the hooks of this install end before anything is removed, since gatto is leaving, and each wait is bounded by the deed itself
         deeds.EndInboxHooks(home);

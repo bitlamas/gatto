@@ -40,9 +40,11 @@ internal sealed record UninstallActs(
     Func<string, string?> RemovePathEntry,   //null means success, and the off-PATH sentence is computed from this outcome
     Func<string, IReadOnlyList<string>, IReadOnlyList<RemovalFailure>> RemoveTree,   //takes the keep set the map produced, so the removal cannot derive its own
     Action<string> ArmSweeper,   //armed last, and it draws nothing
-    Action<string> EndInboxHooks)   //the hooks of this install end before anything is removed, since gatto is leaving
+    Action<string> EndInboxHooks,   //the hooks of this install end before anything is removed, since gatto is leaving
+    Func<string, string, Gatto.Roles.Serve.ServeManager> ManagerFor)   //reads and stops the home's servers, so a test scripts their processes
 {
     public static UninstallActs Production => new(
         PathInstaller.Remove, Uninstall.RemoveTree, UninstallCommand.ArmSweeper,
-        home => InboxState.EndHooks(home, System.Diagnostics.Process.GetCurrentProcess().ProcessName));
+        home => InboxState.EndHooks(home, System.Diagnostics.Process.GetCurrentProcess().ProcessName),
+        (home, binary) => GattoApp.ManagerFor(home, binary));
 }

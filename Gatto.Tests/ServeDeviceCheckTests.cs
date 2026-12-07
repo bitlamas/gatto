@@ -3,6 +3,7 @@ using System.Net;
 using Gatto.Roles.Models;
 using Gatto.Roles.Serve;
 using Gatto.Tests.Roles;
+using Gatto.Tests.Fakes;
 
 namespace Gatto.Tests;
 
@@ -31,8 +32,8 @@ public class ServeDeviceCheckTests : IDisposable
         public void Kill() { KillCount++; if (KillThrows is not null) throw KillThrows; }
     }
 
-    private string ServeJson => Path.Combine(_home, "serve.json");
-    private string ServeLog => Path.Combine(_home, "serve.log");
+    private string ServeJson => ServeRecords.Record(_home, "test-model");
+    private string ServeLog => ServeRecords.Log(_home, "test-model");
 
     private string FakeLlama()
     {
@@ -58,7 +59,7 @@ public class ServeDeviceCheckTests : IDisposable
 
     private async Task<List<string>> ArgvOf(Model model, Func<string, string, string, string?> deviceFor, bool foreground = false)
     {
-        File.WriteAllText(ServeLog, "");
+        ServeRecords.PlantLog(_home, "test-model", "");
         File.Delete(ServeJson);   //a second start in 1 test must not be refused as already running
         var argv = new List<string>();
         var proc = new FakeProc { HasExited = foreground };
@@ -154,7 +155,7 @@ public class ServeDeviceCheckTests : IDisposable
     [InlineData(true)]
     public async Task A_LISTING_WITHOUT_THE_NAMED_CARD_STARTS_NOTHING(bool foreground)
     {
-        File.WriteAllText(ServeLog, "");
+        ServeRecords.PlantLog(_home, "test-model", "");
         var argv = new List<string>();
         var heard = new RecordingServeListener();
         string[] listed = ["Invented Card B", "Invented Card C"];
@@ -190,7 +191,7 @@ public class ServeDeviceCheckTests : IDisposable
     [Fact]
     public async Task A_CANCEL_DURING_THE_LISTING_ENDS_THE_START_BEFORE_ANY_SPAWN()
     {
-        File.WriteAllText(ServeLog, "");
+        ServeRecords.PlantLog(_home, "test-model", "");
         var argv = new List<string>();
         using var cts = new CancellationTokenSource();
         using var release = new ManualResetEventSlim();
@@ -212,7 +213,7 @@ public class ServeDeviceCheckTests : IDisposable
         File.WriteAllText(engine, "@echo off\r\necho Available devices:\r\n"
             + "echo   Vulkan0: Invented Card B (8000 MiB, 7000 MiB free)\r\n"
             + "echo   Vulkan1: Invented Card A (16000 MiB, 15000 MiB free)\r\n");
-        File.WriteAllText(ServeLog, "");
+        ServeRecords.PlantLog(_home, "test-model", "");
         var argv = new List<string>();
         var proc = new FakeProc();
         var manager = new ServeManager(_home, engine,
@@ -242,7 +243,7 @@ public class ServeDeviceCheckTests : IDisposable
     [Fact]
     public async Task A_MOVED_CARD_STILL_ANSWERS_TO_THE_CHECK_AFTER_THE_SPAWN()
     {
-        File.WriteAllText(ServeLog, TookB);
+        ServeRecords.PlantLog(_home, "test-model", TookB);
         var proc = new FakeProc();
         var heard = new RecordingServeListener();
 
@@ -259,7 +260,7 @@ public class ServeDeviceCheckTests : IDisposable
     [Fact]
     public async Task THE_OTHER_CARD_IN_THE_LOG_STOPS_THE_SERVER_AND_NAMES_BOTH()
     {
-        File.WriteAllText(ServeLog, "loading\n" + TookB);
+        ServeRecords.PlantLog(_home, "test-model", "loading\n" + TookB);
         var proc = new FakeProc();
         var heard = new RecordingServeListener();
 
@@ -275,7 +276,7 @@ public class ServeDeviceCheckTests : IDisposable
     [Fact]
     public async Task THE_SAME_CARD_IN_THE_LOG_SAYS_NOTHING_AND_REACHES_READY()
     {
-        File.WriteAllText(ServeLog, TookA);
+        ServeRecords.PlantLog(_home, "test-model", TookA);
         var proc = new FakeProc();
         var heard = new RecordingServeListener();
 
@@ -292,7 +293,7 @@ public class ServeDeviceCheckTests : IDisposable
     [Fact]
     public async Task A_NAME_WITH_PARENTHESES_IS_READ_WHOLE()
     {
-        File.WriteAllText(ServeLog, "0.00.1 I llama_prepare_model_devices: using device Vulkan0 (Invented (TM) Card A) (unknown id) - 1 MiB free\n");
+        ServeRecords.PlantLog(_home, "test-model", "0.00.1 I llama_prepare_model_devices: using device Vulkan0 (Invented (TM) Card A) (unknown id) - 1 MiB free\n");
         var proc = new FakeProc();
         var heard = new RecordingServeListener();
 
@@ -305,7 +306,7 @@ public class ServeDeviceCheckTests : IDisposable
     [Fact]
     public async Task NO_LINE_BY_READY_IS_SAID_ONCE_AND_THE_SERVER_RUNS()
     {
-        File.WriteAllText(ServeLog, "loading\n");
+        ServeRecords.PlantLog(_home, "test-model", "loading\n");
         var proc = new FakeProc();
         var heard = new RecordingServeListener();
 
@@ -321,7 +322,7 @@ public class ServeDeviceCheckTests : IDisposable
     [Fact]
     public async Task A_PROFILE_WITHOUT_A_NAME_IS_NOT_CHECKED()
     {
-        File.WriteAllText(ServeLog, TookB);
+        ServeRecords.PlantLog(_home, "test-model", TookB);
         var proc = new FakeProc();
         var heard = new RecordingServeListener();
 
@@ -343,10 +344,11 @@ public class ServeDeviceCheckTests : IDisposable
         Assert.Equal(new object?[] { "test-model", "Invented Card A", true }, heard.Facts("DeviceUnread"));
     }
 
-    //the engine keeps serve.log open for writing while it loads, so the line must be readable beside that writer
+    //the engine keeps its log open for writing while it loads, so the line must be readable beside that writer
     [Fact]
     public async Task THE_LINE_IS_READ_WHILE_THE_ENGINE_HOLDS_THE_LOG_OPEN()
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(ServeLog)!);
         using var writer = new FileStream(ServeLog, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
         var bytes = System.Text.Encoding.UTF8.GetBytes(TookB);
         writer.Write(bytes, 0, bytes.Length);
@@ -364,7 +366,7 @@ public class ServeDeviceCheckTests : IDisposable
     [Fact]
     public async Task A_KILL_THAT_FAILS_KEEPS_THE_RECORD()
     {
-        File.WriteAllText(ServeLog, TookB);
+        ServeRecords.PlantLog(_home, "test-model", TookB);
         var proc = new FakeProc { KillThrows = new InvalidOperationException("access denied") };
         var heard = new RecordingServeListener();
 

@@ -129,7 +129,7 @@ public class ServeNoticeTests
     [Fact]
     public void The_gone_line_names_the_code_and_both_commands()
     {
-        var line = ServeLines.GoneLine(new("qwen3.6-35b-a3b", 4276, 1, null), GlyphSet.Unicode);
+        var line = ServeLines.GoneLine(new("qwen3.6-35b-a3b", 4276, 1, null, 1235), GlyphSet.Unicode);
         Assert.Equal("llama-server for qwen3.6-35b-a3b is not running (exited with code 1) · gatto serve status for more info, "
             + "and gatto serve start qwen3.6-35b-a3b brings it back", line);
         Assert.Null(ServeLines.GoneLine(null, GlyphSet.Unicode));

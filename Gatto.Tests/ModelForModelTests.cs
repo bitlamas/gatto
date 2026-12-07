@@ -62,4 +62,18 @@ public class ModelForModelTests
         Assert.EndsWith("gemma-4-26b-a4b-it",
             ModelLocation.ForModel(@"C:\home", null, "gemma-4-26b-a4b-it"), StringComparison.Ordinal);
     }
+
+    //windows reads models\a. as models\a, so a trailing dot or space would let one model own two records
+    [Theory]
+    [InlineData("a.")]
+    [InlineData("a ")]
+    public void An_id_ending_in_a_dot_or_a_space_is_refused(string id) =>
+        Assert.Throws<GattoConfigException>(() => Gatto.Core.Models.ModelId.Validate(id));
+
+    //a dot inside the id and a reserved device name stay legal, a folder of either loads today
+    [Theory]
+    [InlineData("qwen3.5-9b")]
+    [InlineData("aux")]
+    public void A_dot_inside_and_a_device_name_are_accepted(string id) =>
+        Gatto.Core.Models.ModelId.Validate(id);
 }

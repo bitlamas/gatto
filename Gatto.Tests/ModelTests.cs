@@ -937,4 +937,40 @@ public class ModelTests : IDisposable
         Assert.Contains("auto_serve", ex.Message, StringComparison.Ordinal);
         Assert.Contains("true or false", ex.Message, StringComparison.Ordinal);
     }
+
+    //the folder's casing is the id, so a record and a log are named once whatever the user typed
+    [Fact]
+    public void Load_of_an_id_in_another_case_takes_the_folders_casing()
+    {
+        WriteProfile("qwen", """{"files": [{"path": "m.gguf", "active": true}], "port": 1235, "context": 8192}""");
+
+        Assert.Equal("qwen", Model.Load(_modelsDir, "QWEN").Id);
+    }
+
+    //an id that climbs out of the models folder is refused before any file is read
+    [Fact]
+    public void Load_of_a_climbing_id_is_a_config_error_and_reads_nothing_outside()
+    {
+        var root = Directory.CreateTempSubdirectory("gatto-models-climb-").FullName;
+        try
+        {
+            var models = Path.Combine(root, "models");
+            Directory.CreateDirectory(models);
+            Directory.CreateDirectory(Path.Combine(root, "x"));
+            File.WriteAllText(Path.Combine(root, "x", "profile.json"),
+                """{"files": [{"path": "m.gguf", "active": true}], "port": 1235, "context": 8192}""");
+
+            Assert.Throws<GattoConfigException>(() => Model.Load(models, Path.Combine("..", "x")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    //a home with no models folder answers with the loader's own refusal, never a raw directory error
+    [Fact]
+    public void Load_with_no_models_folder_is_a_config_error()
+    {
+        var missing = Path.Combine(_modelsDir, "absent");
+
+        Assert.Throws<GattoConfigException>(() => Model.Load(missing, "qwen"));
+    }
 }

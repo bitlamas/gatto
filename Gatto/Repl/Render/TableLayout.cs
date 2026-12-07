@@ -12,9 +12,11 @@ public static class TableLayout
     //the verticals plus one padding cell either side of every column
     internal static int Chrome(int columns) => (columns + 1) + (columns * 2);
 
-    //sanitize then parse the inline markdown, and measure the span text, because a markdown marker would inflate the column
-    internal static IReadOnlyList<StyledSpan> CellSpans(string cell) =>
-        InlineStyler.Parse(TermText.Sanitize(cell));
+    //sanitize then parse the inline markdown, and measure the span text, because a markdown marker would inflate the column. a literal cell is its text, so an id keeps its underscores
+    internal static IReadOnlyList<StyledSpan> CellSpans(string cell, bool literal = false) =>
+        literal
+            ? (TermText.Sanitize(cell) is { Length: > 0 } text ? [new StyledSpan(text, SpanFlags.None)] : [])
+            : InlineStyler.Parse(TermText.Sanitize(cell));
 
     private static int SpanWidth(IReadOnlyList<StyledSpan> spans)
     {
@@ -24,24 +26,24 @@ public static class TableLayout
     }
 
     //the widest cell width per column over its header and rows, measured in display cells so CJK and emoji count 2
-    internal static int[] Natural(TableSpec spec)
+    internal static int[] Natural(TableSpec spec, bool literal = false)
     {
         var w = new int[spec.Headers.Count];
-        for (var c = 0; c < w.Length; c++) w[c] = SpanWidth(CellSpans(spec.Headers[c]));
+        for (var c = 0; c < w.Length; c++) w[c] = SpanWidth(CellSpans(spec.Headers[c], literal));
         foreach (var row in spec.Rows)
             for (var c = 0; c < w.Length && c < row.Count; c++)
-                w[c] = Math.Max(w[c], SpanWidth(CellSpans(row[c])));
+                w[c] = Math.Max(w[c], SpanWidth(CellSpans(row[c], literal)));
         return w;
     }
 
     //the fewest cells each column can take, 2 where a cell holds a wide character since one cell cannot draw it
-    internal static int[] Floors(TableSpec spec)
+    internal static int[] Floors(TableSpec spec, bool literal = false)
     {
         var f = new int[spec.Headers.Count];
         for (var c = 0; c < f.Length; c++)
         {
             var cells = spec.Rows.Select(r => c < r.Count ? r[c] : "").Prepend(spec.Headers[c]);
-            f[c] = cells.Any(cell => CellSpans(cell).Any(s => s.Text.EnumerateRunes().Any(r => UnicodeWidth.OfRune(r) > 1))) ? 2 : 1;
+            f[c] = cells.Any(cell => CellSpans(cell, literal).Any(s => s.Text.EnumerateRunes().Any(r => UnicodeWidth.OfRune(r) > 1))) ? 2 : 1;
         }
         return f;
     }
@@ -193,13 +195,13 @@ public static class TableLayout
     }
 
     //the borderless form for the prose listings, the grid's measurement with no box glyphs. it shares Natural and Allocate with the grid, so the forms can't drift
-    public static IReadOnlyList<RenderedRow> AlignedRows(TableSpec spec, Theme theme, int width)
+    public static IReadOnlyList<RenderedRow> AlignedRows(TableSpec spec, Theme theme, int width, bool literal = false)
     {
         var n = spec.Headers.Count;
         if (n == 0) return Array.Empty<RenderedRow>();
 
         var gaps = 2 * (n - 1);
-        var w = Allocate(Natural(spec), Math.Max(n, width - gaps), Floors(spec));
+        var w = Allocate(Natural(spec, literal), Math.Max(n, width - gaps), Floors(spec, literal));
         var rows = new List<RenderedRow>();
 
         void Emit(IReadOnlyList<string> cells)
@@ -207,7 +209,7 @@ public static class TableLayout
             var wrapped = new List<IReadOnlyList<IReadOnlyList<StyledSpan>>>();
             for (var c = 0; c < n; c++)
             {
-                var spans = CellSpans(c < cells.Count ? cells[c] : "");
+                var spans = CellSpans(c < cells.Count ? cells[c] : "", literal);
                 wrapped.Add(w[c] <= 0 || spans.Count == 0
                     ? new List<IReadOnlyList<StyledSpan>> { Array.Empty<StyledSpan>() }
                     : SpanWrap.Wrap(spans, w[c], w[c]));

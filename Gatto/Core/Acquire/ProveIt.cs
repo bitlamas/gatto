@@ -6,7 +6,7 @@ namespace Gatto.Core.Acquire;
 
 //the result of running a just-written config, with the first token measured so a slow cold load is reported as a wait
 internal sealed record ProveOutcome(bool Ok, string Detail, TimeSpan FirstToken,
-    bool StartFailed = false, int? ServerAnswered = null, string? ServedByAnother = null,   //the headline reads the start flag, a null status means nothing replied, and serving another model is a decline and no failure
+    bool StartFailed = false, int? ServerAnswered = null, IReadOnlyList<string>? ServedByAnother = null,   //the headline reads the start flag, a null status means nothing replied, and serving another model is a decline and no failure
     double? TokensPerSecond = null,   //the server's own decode rate, and without it the speed row is dropped rather than taken from the wall clock
     bool StreamedEmpty = false);   //the server streamed and closed with no content, which a screen tells apart from a server that never streamed
 

@@ -1,0 +1,2 @@
+port 1235 is held · qwen3.6-35b-a3b takes 1236
+serving qwen3.6-35b-a3b · ready on http://127.0.0.1:1236 (pid 7777)

@@ -38,6 +38,14 @@ internal static class ServeNotice
             + $"talk to {served}. Running several servers at once comes later.";
     }
 
+    //a launch stays on its own address, so its model served on another port is named with both ports
+    public static string ServedElsewhere(string model, int servedPort, int launchPort) =>
+        $"{model} is being served on port {servedPort}, and this launch is on port {launchPort}.";
+
+    //a session cannot move its address, so a model up elsewhere is opened in a new session
+    public static string ServedElsewhereFromSession(string model, int servedPort, string? sessionUrl) =>
+        $"{model} is being served on port {servedPort}, and this session is on {sessionUrl}. Open it with gatto -m {model} in a new session.";
+
     //the hint when stop_server_on_exit is off, the size is what makes it worth reading. answers null when nothing is running
     public static InkedLine? ExitHint(bool serverRunning, long? sizeBytes, Gatto.Terminal.GlyphSet glyphs)
     {

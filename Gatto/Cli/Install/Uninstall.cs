@@ -37,12 +37,12 @@ internal static class Uninstall
     public static IReadOnlyList<OwnedItem> Map(
         string installDir, string home, bool deleteHome, InstallFacts install,
         string? llamaServerPath, IReadOnlyList<(string Id, string ModelPath)> models,
-        Gatto.Roles.Serve.RunningInfo? stopping = null, bool otherWeightFiles = false)
+        IReadOnlyList<Gatto.Roles.Serve.RunningInfo>? stopping = null, bool otherWeightFiles = false)
     {
         var items = new List<OwnedItem>();
 
-        //the install rows are conditional, so a machine with no installed gatto gives an empty map. the server row comes first when there is one
-        if (stopping is { } server)
+        //the install rows are conditional, so a machine with no installed gatto gives an empty map. the server rows come first, one per server stopped
+        foreach (var server in stopping ?? [])
             items.Add(new($"llama-server for {server.Model}", $"port {server.Port}, pid {server.Pid}",
                 UninstallMark.Stopped));
 

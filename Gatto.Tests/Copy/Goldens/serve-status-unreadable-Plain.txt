@@ -1,0 +1,3 @@
+unreadable record qwen3.6-35b-a3b.json
+not serving
+run gatto serve start [model] to launch one.

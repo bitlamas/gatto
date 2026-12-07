@@ -41,7 +41,7 @@ public class NoticeChannelCensusTests
         Assert.Matches(NoticeIntoWarning, """
             warn.Warn(ServeNotice.Reusing(
                 launchLoaded.ModelPath,
-                new ServeManager(home, config.LlamaServer ?? "").DescribeRunning()?.Started,
+                new ServeManager(home, config.LlamaServer ?? "").Running(model.Id)?.Started,
                 DateTimeOffset.Now,
                 servedBytes));
             """);

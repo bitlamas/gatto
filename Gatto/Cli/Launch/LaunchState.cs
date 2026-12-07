@@ -285,7 +285,7 @@ internal sealed class LaunchState(
             role = role with { Model = effectiveModel };
 
             model = Model.Load(modelsDir, effectiveModel);
-            modelString = effectiveModel;
+            modelString = model.Id;
             //the model holds the api key and the endpoint's client sends it, so it goes on the EndpointConfig, untouched when there is none
             var resolved = model.Profile.ApiKey is { Length: > 0 } modelApiKey
                 ? ep with { ApiKey = modelApiKey }
@@ -618,18 +618,31 @@ internal sealed class LaunchState(
         }
         var skills = ReadSkills(compatAtCwd);
 
+        //captured before the swap, since model still names the outgoing one and the deed's confirm and failure message name it
+        var outgoing = Model;
+        var serveManager = GattoApp.ManagerFor(home, ServeCommand.ServerBinaryFor(outgoing, config));
+        var sessionPort = ServeCommand.PortOf(LaunchBaseUrl);
+
+        //the target's own record is read before the port guard, which would refuse it by its profile's port. up here arms, up elsewhere is refused
+        int? livePort = null;
+        if (LoadedIdOrNull(modelsDir, requestedModel) is { } targetId && serveManager.Running(targetId) is { } up)
+        {
+            if (up.Port != sessionPort)
+                return new ModelSwitchResult(false, targetId, null, null,
+                    ServeNotice.ServedElsewhereFromSession(targetId, up.Port, LaunchBaseUrl), null, null);
+            livePort = up.Port;
+        }
+
         //the index and the list are cut against the model being switched to, so each is a delegate rather than a value read up front
         var outcome = ModelSwitch.Decide(
             modelsDir, home, requestedModel, Role, contextFiles, Endpoint.Thinking, LaunchBaseUrl, SessionId, cwd,
             loadMemory: LoadMemory, policyLines: PolicyFor(Role),
-            cutSkills: config.SkillsList ? m => SkillList.Cut(skills.Skills, SkillsBudget(m)) : null);
+            cutSkills: config.SkillsList ? m => SkillList.Cut(skills.Skills, SkillsBudget(m)) : null,
+            livePort: livePort);
         if (!outcome.Success || outcome.Model is null || outcome.Composition is null)
             return new ModelSwitchResult(false, outcome.ModelId, outcome.SystemText, outcome.ContextBudget,
                 outcome.Message, null, null);   //no probe on a failed switch, nothing changed
 
-        //captured before the swap, since model still names the outgoing one and the deed's confirm and failure message name it
-        var outgoing = Model;
-        var serveManager = new ServeManager(home, ServeCommand.ServerBinaryFor(outgoing, config));
 
         //a delegate rather than the prompter, so the deed does not know which face answers (a driver can make it throw)
         Func<Gatto.Repl.Prompts.WizardAsk, string?>? deedAsk =
@@ -642,13 +655,13 @@ internal sealed class LaunchState(
             Swap: (served, to) =>
             {
                 var (back, cannotRestore) = ServeCommand.RestoreTarget(modelsDir, served);
-                return ServeCommand.SwapServerAsync(serveManager, back, to, warn.Warn, glyphs, cannotRestore)
+                return ServeCommand.SwapServerAsync(serveManager, served, sessionPort, back, to, warn.Warn, glyphs, cannotRestore)
                     .GetAwaiter().GetResult();
             },
-            Start: m => ServerStart.StartAndWaitAsync(serveManager, m, warn.Warn, CancellationToken.None, glyphs)
+            Start: m => ServerStart.StartAndWaitAsync(serveManager, m, warn.Warn, CancellationToken.None, glyphs, onPort: sessionPort)
                 .GetAwaiter().GetResult());
 
-        if (ModelSwitchDeed.Run(outcome, outgoing, serveManager,   //the serving change, then the persist, then the arm, in that order
+        if (ModelSwitchDeed.Run(outcome, outgoing, serveManager, sessionPort,   //the serving change, then the persist, then the arm, in that order
                 deedAsk, confirmed, warn.Warn, deed) is { } settled)   //confirmed means the wizard's done step already asked, and it reaches only the deed's swap confirm
             return settled;
 
@@ -694,6 +707,13 @@ internal sealed class LaunchState(
             SwapConfirm.SwitchNotice(confirmed, outgoing?.Id, outcome.ModelId) ?? outcome.Message,
             loaded?.NCtx, ThinkingFooterName(), ThinkCap == ThinkCapability.Toggle,
             ThinkingUnavailable(), NextBaseline(Comp.Sources));
+    }
+
+    //the id as its folder spells it, so a record is matched by the name it was written under. null when it does not load, and the switch says why
+    private static string? LoadedIdOrNull(string modelsDir, string requested)
+    {
+        try { return Model.Load(modelsDir, requested).Id; }
+        catch (GattoConfigException) { return null; }
     }
 
     //read from disk on each open, since the launch snapshot would miss a default written this session or keep one whose write failed

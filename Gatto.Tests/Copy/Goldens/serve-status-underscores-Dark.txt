@@ -1,0 +1,2 @@
+model      card               port  pid   state
+qwen-_q4_  Invented *Card* B  1235  2844  up

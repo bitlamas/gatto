@@ -26,7 +26,7 @@ public class UninstallConsentTests
     }
 
     private static IReadOnlyList<OwnedItem> Map(bool deleteHome = false, int models = 1,
-        Gatto.Roles.Serve.RunningInfo? stopping = null) =>
+        IReadOnlyList<Gatto.Roles.Serve.RunningInfo>? stopping = null) =>
         Uninstall.Map(
             @"C:\install", @"C:\home", deleteHome,
             new InstallFacts(ExePresent: true, ExeBytes: 1_000_000, OnPath: true),
@@ -39,7 +39,7 @@ public class UninstallConsentTests
     {
         //the path routes through SelectPrompt, so no screen parses a typed character. questions and options are both checked (a bracketed letter is wrong either way)
         var script = new Script(0, 0);
-        UninstallConsent.Ask(script.Ask, @"C:\home", Running());
+        UninstallConsent.Ask(script.Ask, @"C:\home", [Running()]);
         UninstallConsent.Confirm(script.Ask);
 
         var said = string.Join(" | ", script.Questions.Concat(script.Options.SelectMany(o => o)));
@@ -69,22 +69,50 @@ public class UninstallConsentTests
     {
         //asking to stop a server that isn't running teaches the user their answer doesn't matter. the scope question always appears, so check its wording too
         var withServer = new Script(0, 0);
-        UninstallConsent.Ask(withServer.Ask, @"C:\home", Running());
+        UninstallConsent.Ask(withServer.Ask, @"C:\home", [Running()]);
         Assert.Equal(2, withServer.Questions.Count);
         Assert.Contains("Stop the llama-server", withServer.Questions[0], StringComparison.Ordinal);
 
         var without = new Script(0);
-        UninstallConsent.Ask(without.Ask, @"C:\home", null);
+        UninstallConsent.Ask(without.Ask, @"C:\home", []);
         Assert.Single(without.Questions);
         Assert.DoesNotContain("Stop", without.Questions[0], StringComparison.Ordinal);
+    }
+
+    //one stop question per server in the order given, and the answer lists the ones chosen to stop
+    [Fact]
+    public void EACH_RUNNING_SERVER_GETS_ITS_OWN_STOP_QUESTION()
+    {
+        var script = new Script(1, 0, 0);
+
+        var answer = UninstallConsent.Ask(script.Ask, @"C:\home",
+            [new("a-model", 1235, "2026-08-17T00:00:00Z", 101), new("b-model", 1236, "2026-08-17T00:00:00Z", 102)]);
+
+        Assert.Equal(
+            ["Stop the llama-server gatto started for a-model?", "Stop the llama-server gatto started for b-model?"],
+            script.Questions.Take(2));
+        Assert.Equal(["b-model"], answer!.Value.Stop);
+        Assert.False(answer.Value.DeleteHome);
+        Assert.Null(UninstallConsent.Ask(new Script(0, null).Ask, @"C:\home",
+            [new("a-model", 1235, "2026-08-17T00:00:00Z", 101), new("b-model", 1236, "2026-08-17T00:00:00Z", 102)]));
+    }
+
+    [Fact]
+    public void THE_MAP_HAS_ONE_STOPPED_ROW_PER_SERVER_STOPPED()
+    {
+        var stopped = Map(stopping: [Running(101), new("b-model", 1236, "2026-08-17T00:00:00Z", 102)])
+            .Where(i => i.Mark == UninstallMark.Stopped).ToList();
+
+        Assert.Equal(["llama-server for lfm2.5-1.2b-thinking", "llama-server for b-model"], stopped.Select(i => i.What));
+        Assert.Equal("port 1236, pid 102", stopped[1].Where);
     }
 
     [Fact]
     public void ESC_AT_ANY_SCREEN_MEANS_NOTHING_IS_REMOVED()
     {
         //a null answer from either screen must leave the whole path as null. it must never become a default that quietly proceeds.
-        Assert.Null(UninstallConsent.Ask(new Script((int?)null).Ask, @"C:\home", Running()));
-        Assert.Null(UninstallConsent.Ask(new Script(0, null).Ask, @"C:\home", Running()));
+        Assert.Null(UninstallConsent.Ask(new Script((int?)null).Ask, @"C:\home", [Running()]));
+        Assert.Null(UninstallConsent.Ask(new Script(0, null).Ask, @"C:\home", [Running()]));
         Assert.False(UninstallConsent.Confirm(new Script((int?)null).Ask));
     }
 
@@ -93,7 +121,7 @@ public class UninstallConsentTests
     {
         //the cursor opens on row zero, so row zero must be the safe answer. the check asserts the order, since the order is what makes the default safe.
         var script = new Script(0, 0);
-        UninstallConsent.Ask(script.Ask, @"C:\home", Running());
+        UninstallConsent.Ask(script.Ask, @"C:\home", [Running()]);
 
         Assert.Equal("Leave it running", script.Options[0][1]);
         Assert.Equal("Keep them", script.Options[1][0]);
@@ -136,7 +164,7 @@ public class UninstallConsentTests
         //the marks paint by meaning, removed red and stays green. the three marks need three distinct colours, since collapsing them would undo the label distinction.
         var w = new StringWriter();
         var cli = new CliSurface(w, new Gatto.Terminal.Theme(new Gatto.Terminal.TermCaps(true, true)), glyphs: GlyphSet.Unicode);
-        UninstallConsent.WriteMap(cli, Map(deleteHome: true, models: 1, stopping: Running()));
+        UninstallConsent.WriteMap(cli, Map(deleteHome: true, models: 1, stopping: [Running()]));
 
         var marks = Enum.GetValues<UninstallMark>().Select(Uninstall.Word).ToList();
         var painted = w.ToString()
@@ -180,7 +208,7 @@ public class UninstallConsentTests
     public void A_RUNNING_SERVER_BEING_STOPPED_IS_ITS_OWN_MARK()
     {
         //a running process is neither a deletion nor a survival, so it gets its own mark. the map states exactly what the confirm covers
-        var row = Assert.Single(Map(stopping: Running()), i => i.Mark == UninstallMark.Stopped);
+        var row = Assert.Single(Map(stopping: [Running()]), i => i.Mark == UninstallMark.Stopped);
 
         Assert.Contains("llama-server", row.What, StringComparison.Ordinal);
         Assert.Contains("31416", row.Where, StringComparison.Ordinal);

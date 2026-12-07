@@ -71,8 +71,11 @@ internal interface ISetupProbes
         IProgress<Gatto.Roles.Audition.AuditionProgress>? progress = null,
         CancellationToken ct = default);
 
-    //the id of a different model already holding gatto's server, or null. read-only and cheap, so the offer can ask before it offers
-    string? ServerHeldByAnother(string modelId) => null;
+    //the ids of the other models gatto serves, or null and never an empty list. read-only and cheap, so the offer can ask before it offers
+    IReadOnlyList<string>? ServerHeldByAnother(string modelId) => null;
+
+    //whether this model's own server is up beside the others, where the check would unload nothing and start nothing
+    bool UpBesideOthers(string modelId) => false;
 
     //whether this model's server is already up. a bool on purpose, since the neighbour's null cannot tell nothing serving from this model
     bool ServerAlreadyUp(string modelId) => false;
@@ -83,8 +86,8 @@ internal interface ISetupProbes
     //the hash a model's profile entry holds for the file while its size and write time still match, by one stat and no read
     string? LiveKeyFor(string modelId, string ggufPath) => null;
 
-    //stop the server another model holds, and report whether one was released. call it only after the user confirms the swap
-    bool ReleaseHeldServer() => false;
+    //stop every server another model holds, and report whether the stops held. call it only after the user confirms the swap
+    bool ReleaseHeldServer(string modelId) => false;
 
     //which llama.cpp asset this machine wants, or null when the hardware could not be read. an unreadable machine is never steered to one of thirteen builds
     Gatto.Roles.Serve.LlamaAsset? ChooseLlamaAsset();

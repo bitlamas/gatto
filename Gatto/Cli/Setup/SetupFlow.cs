@@ -512,7 +512,7 @@ internal sealed partial class SetupFlow(ISetupProbes probes)
     private bool _heldSaid;
 
     //remember which model held the server at the ask, a later read would answer a different question than the one asked the user
-    private string? _heldBy;
+    private IReadOnlyList<string>? _heldBy;
 
 
     //keep the skip load's outcome, the completion screen reports it and a second call would repeat the wait

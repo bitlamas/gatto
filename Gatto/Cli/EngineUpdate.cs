@@ -18,14 +18,14 @@ internal sealed record EngineProfile(string Id, string Path, string? OwnServer, 
 //a home's engine facts, gathered once before anything is decided, with the probe and the running server read through the caller's functions
 internal sealed record EngineSite(
     bool ConfigPresent, string? Server, ProbeResult? Banner, string? GattoFolder,
-    IReadOnlyList<EngineProfile> Profiles, string? RunningModel)
+    IReadOnlyList<EngineProfile> Profiles, IReadOnlyList<string> RunningModels)
 {
-    public static EngineSite Probe(string home, Func<string, ProbeResult> probe, Func<string, string?> running)
+    public static EngineSite Probe(string home, Func<string, ProbeResult> probe, Func<string, IReadOnlyList<string>> running)
     {
-        if (!File.Exists(Path.Combine(home, "gatto.json"))) return new(false, null, null, null, [], null);
+        if (!File.Exists(Path.Combine(home, "gatto.json"))) return new(false, null, null, null, [], []);
 
         var configured = GattoConfig.Load(home).LlamaServer;
-        if (string.IsNullOrWhiteSpace(configured)) return new(true, null, null, null, ReadProfiles(home), null);
+        if (string.IsNullOrWhiteSpace(configured)) return new(true, null, null, null, ReadProfiles(home), []);
 
         var exe = LlamaAssetSteering.ResolveServerExe(configured);
         return new(true, exe, probe(exe) with { Ran = exe }, GattoFolderOf(home, exe), ReadProfiles(home), running(exe));
@@ -89,8 +89,8 @@ internal sealed record EngineActs(
         (pair, progress) => { using var p = new LiveSetupProbes(home, glyphs, TextWriter.Null); return p.FetchEngine(pair, progress); },
         exe => LlamaServerProbe.Run(exe, TimeSpan.FromSeconds(10)));
 
-    public static Func<string, string?> Running(string home) =>
-        exe => new ServeManager(home, exe).DescribeRunning()?.Model;
+    public static Func<string, IReadOnlyList<string>> Running(string home) =>
+        exe => [.. GattoApp.ManagerFor(home, exe).Running().Select(r => r.Model)];
 }
 
 //the engine phase of gatto update. every refusal returns before the first write, and a write waits on the landed build answering with the pin
@@ -146,9 +146,12 @@ internal static class EngineUpdate
             return 0;
         }
 
-        if (here.RunningModel is { } model)
+        if (here.RunningModels.Count > 0)
         {
-            cli.Say($"{model} is being served. Stop it with gatto serve stop, then run gatto update again. Nothing was changed.");
+            var (names, plural) = HeldWords.Of(here.RunningModels);
+            cli.Say(plural
+                ? $"{names} are being served. Stop them with gatto serve stop --all, then run gatto update again. Nothing was changed."
+                : $"{names} is being served. Stop it with gatto serve stop {names}, then run gatto update again. Nothing was changed.");
             return 1;
         }
 

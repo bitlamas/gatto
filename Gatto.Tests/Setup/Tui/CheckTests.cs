@@ -697,6 +697,32 @@ public class CheckTests
         Assert.IsNotType<SetupScreen.Choice>(leave.Answer(SetupFlow.AuditionHeldLeave));
     }
 
+    //several holders take the plural, and the model's own server up beside them is a neighbour, not a server to unload
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void THE_HELD_SCREEN_NAMES_EVERY_HOLDER(bool several, bool beside)
+    {
+        var said = string.Join("\n", Held(new SetupFlow(new FakeSetupProbes
+        {
+            Llama = @"C:\llama\llama-server.exe",
+            ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
+            HeldBy = several ? null : "b-model",
+            HeldByMany = several ? ["b-model", "c-model"] : null,
+            OwnUpBeside = beside,
+        })).BodyRows!);
+        var who = several ? "b-model and c-model" : "b-model";
+        var verb = several ? "are" : "is";
+
+        Assert.Contains($"{who} {verb} running", said, StringComparison.Ordinal);
+        Assert.Contains(beside
+            ? $"{who} being loaded may affect the check of gemma-4-26B-A4B-it"
+            : $"checking gemma-4-26B-A4B-it would unload {(several ? "them" : "it")}", said, StringComparison.Ordinal);
+        Assert.Contains($"Once {who} {verb} no longer running", said, StringComparison.Ordinal);
+    }
+
     //the audition command refuses while another model holds the server, so the screen offers it for later and names what must stop first
     [Fact]
     public void THE_COMMAND_IS_OFFERED_FOR_AFTER_NEVER_WHENEVER_YOU_WANT()
@@ -836,7 +862,7 @@ public class CheckTests
     public void THE_EXITED_ARM_RENDERS_AT_100()
     {
         var (_, settled) = Walk(
-            Stumbled(new CheckStumble.Exited(ServerSaid, @"C:\Users\you\.gatto\serve.log")),
+            Stumbled(new CheckStumble.Exited(ServerSaid, @"C:\Users\you\.gatto\servers\logs\gemma-4-26B-A4B-it.log")),
             SetupFlow.AuditionExitedKey);
 
         Golden.AssertEquals("s7", "exited", 100,
@@ -851,14 +877,14 @@ public class CheckTests
     public void THE_SERVERS_LAST_WORDS_ARE_WRAPPED_NEVER_CLIPPED(int width)
     {
         var (_, settled) = Walk(
-            Stumbled(new CheckStumble.Exited(ServerSaid, @"C:\Users\you\.gatto\serve.log")),
+            Stumbled(new CheckStumble.Exited(ServerSaid, @"C:\Users\you\.gatto\servers\logs\gemma-4-26B-A4B-it.log")),
             SetupFlow.AuditionExitedKey);
         var rows = WalkRender.SettledFrame(settled, width, $"exited-{width}").Rows;
 
         Assert.Contains(rows, r => r.Contains("model is corrupted or incomplete",
             StringComparison.Ordinal));
         Assert.DoesNotContain(rows, r => r.Contains('…'));
-        Assert.Contains(rows, r => r.Contains(@"full log: ~\.gatto\serve.log",
+        Assert.Contains(rows, r => r.Contains(@"full log: ~\.gatto\servers\logs\gemma-4-26B-A4B-it.log",
             StringComparison.Ordinal));
     }
 
@@ -892,7 +918,7 @@ public class CheckTests
     {
         foreach (var stumble in new CheckStumble[]
                  {
-                     new CheckStumble.Exited(ServerSaid, @"C:\Users\you\.gatto\serve.log"),
+                     new CheckStumble.Exited(ServerSaid, @"C:\Users\you\.gatto\servers\logs\gemma-4-26B-A4B-it.log"),
                      new CheckStumble.Stopped([]),
                  })
         {

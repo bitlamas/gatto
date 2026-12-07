@@ -3,6 +3,7 @@ using System.Text.Json;
 using Gatto.Core;
 using Gatto.Roles.Audition;
 using Gatto.Roles.Serve;
+using Gatto.Tests.Fakes;
 
 namespace Gatto.Tests.Audition;
 
@@ -159,7 +160,7 @@ public class AuditionServerReadinessTests : IDisposable
         var modelId = WriteHome(ClosedPort);
         var proc = new FakeProc { HasExited = true };            //an exited child fails the start inside its own poll
         var manager = LoadingForever(proc, out _);
-        File.WriteAllText(Path.Combine(_home, "serve.log"),
+        ServeRecords.PlantLog(_home, modelId,
             "load_model: loading model 'Some-Model-Q4_K_M.gguf'" + Environment.NewLine
             + "ggml_vulkan: device memory allocation of 21474836480 failed");
 
@@ -178,7 +179,7 @@ public class AuditionServerReadinessTests : IDisposable
         //only the loss of the recorded pid shows that the server died. a failed health check also describes a server that is still loading.
         var modelId = WriteHome(ClosedPort);
         var proc = new FakeProc();
-        File.WriteAllText(Path.Combine(_home, "serve.log"),
+        ServeRecords.PlantLog(_home, modelId,
             "load_model: loading model 'Some-Model-Q4_K_M.gguf'" + Environment.NewLine
             + "ggml_vulkan: device memory allocation of 21474836480 failed");
 
@@ -232,7 +233,7 @@ public class AuditionServerReadinessTests : IDisposable
         //a server whose recorded pid is gone is reported as stopped. the pid check keeps a live server's ordinary connection error out of that report.
         var modelId = WriteHome(ClosedPort);
         var proc = new FakeProc();
-        File.WriteAllText(Path.Combine(_home, "serve.log"),
+        ServeRecords.PlantLog(_home, modelId,
             "slot launch_slot_: id  0 | task 59 | processing task");
 
         //the fake server answers the health check so the battery starts, and no process has the recorded pid. readiness checks health first, so both hold without a race
@@ -307,7 +308,7 @@ public class AuditionServerReadinessTests : IDisposable
 
         Assert.DoesNotContain(progress.Notes, n => n.Contains("couldn't stop", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(1, KillCountOf(spawned));
-        Assert.False(File.Exists(Path.Combine(_home, "serve.json")));   //a successful stop also removes the serve.json record
+        Assert.False(File.Exists(Path.Combine(_home, "servers", "slow-model.json")));   //a successful stop also removes the model's record
     }
 
     [Fact]
@@ -330,7 +331,7 @@ public class AuditionServerReadinessTests : IDisposable
         //a failed run must not stop a server that another session started. the record names the same model, so the run reuses that server and starts nothing
         var modelId = WriteHome(ClosedPort);
         var proc = new FakeProc();
-        File.WriteAllText(Path.Combine(_home, "serve.json"),
+        ServeRecords.Plant(_home, modelId,
             $$"""{"pid":{{proc.Pid}},"model":"{{modelId}}","port":{{ClosedPort}},"started":"2026-08-11T00:00:00Z"}""");
 
         var manager = new ServeManager(_home, Path.Combine(_home, "llama-server.exe"),
@@ -345,7 +346,7 @@ public class AuditionServerReadinessTests : IDisposable
                 manager, readyBudget: TimeSpan.FromMilliseconds(120), serveVoice: Voice));
 
         Assert.Equal(0, KillCountOf(proc));
-        Assert.True(File.Exists(Path.Combine(_home, "serve.json")));
+        Assert.True(File.Exists(ServeRecords.Record(_home, modelId)));
         //the message for a reused server names gatto serve status, since that server still runs after the check ends
         Assert.Contains("gatto serve status", ex.Message, StringComparison.Ordinal);
     }
@@ -358,7 +359,7 @@ public class AuditionServerReadinessTests : IDisposable
     {
         var modelId = WriteHome(ClosedPort);                    //the wanted id is slow-model
         const string holder = "a-completely-different-model";   //the holder id must differ from the wanted id, or the test cannot tell which id the message names.
-        File.WriteAllText(Path.Combine(_home, "serve.json"),
+        ServeRecords.Plant(_home, holder,
             "{\"pid\":30660,\"model\":\"" + holder + "\",\"port\":9,\"started\":\"2026-08-22T00:00:00Z\"}");
 
         var proc = new FakeProc();                              //the default pid 30660 matches the record, and the process name is llama-server
@@ -386,12 +387,13 @@ public class AuditionServerReadinessTests : IDisposable
         await using var server = new Gatto.Tests.Fakes.FakeOpenAiServer();
         var port = new Uri(server.BaseUrl).Port;
         server.Enqueue(new Gatto.Tests.Fakes.FakeResponse(Status: 200, Body: "{}"));
+        ServeRecords.Plant(_home, "slow-model", $$"""{"pid":30660,"model":"slow-model","port":{{port}},"started":"2026-08-22T00:00:00Z"}""");
 
         var manager = new ServeManager(_home, Path.Combine(_home, "llama-server.exe"),
-            spawn: null, lookup: null, http: _http,
+            spawn: null, lookup: pid => pid == 30660 ? new FakeProc() : null, http: _http,
             pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromSeconds(1));
 
-        var readiness = await manager.AwaitReadyAsync(port, TimeSpan.Zero, null, CancellationToken.None);
+        var readiness = await manager.AwaitReadyAsync("slow-model", TimeSpan.Zero, null, CancellationToken.None);
 
         Assert.Equal(ServerReadiness.Ready, readiness);
     }
@@ -400,12 +402,186 @@ public class AuditionServerReadinessTests : IDisposable
     public async Task Cancelling_the_wait_propagates_rather_than_reading_as_still_loading()
     {
         //a cancel during a long load is the user's choice and must not be reported as a server that is still loading
+        ServeRecords.Plant(_home, "slow-model", $$"""{"pid":30660,"model":"slow-model","port":{{ClosedPort}},"started":"2026-08-22T00:00:00Z"}""");
         var manager = new ServeManager(_home, Path.Combine(_home, "llama-server.exe"),
-            spawn: null, lookup: null, http: _http,
+            spawn: null, lookup: pid => pid == 30660 ? new FakeProc() : null, http: _http,
             pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromSeconds(1));
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(30));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            manager.AwaitReadyAsync(ClosedPort, TimeSpan.FromSeconds(30), null, cts.Token));
+            manager.AwaitReadyAsync("slow-model", TimeSpan.FromSeconds(30), null, cts.Token));
+    }
+
+    //live servers of other models, each an invented process the lookup keeps alive, and a spawn that fails the test unless one is given
+    private ServeManager Beside(Dictionary<int, FakeProc> live,
+        Func<System.Diagnostics.ProcessStartInfo, ServeManager.IServeProcess>? spawn = null, IReadOnlySet<int>? listeners = null) =>
+        new(_home, Path.Combine(_home, "llama-server.exe"),
+            spawn: spawn ?? (_ => throw new Xunit.Sdk.XunitException("nothing may be spawned here")),
+            lookup: pid => live.TryGetValue(pid, out var p) && !p.HasExited ? p : null,
+            http: _http, pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromMilliseconds(30),
+            listeners: listeners is null ? null : () => listeners);
+
+    private FakeProc PlantLive(Dictionary<int, FakeProc> live, string model, int pid, int port)
+    {
+        ServeRecords.Plant(_home, model, $$"""{"pid":{{pid}},"model":"{{model}}","port":{{port}},"started":"2026-08-22T00:00:00Z"}""");
+        return live[pid] = new FakeProc { Pid = pid };
+    }
+
+    [Fact]
+    public async Task Beside_another_server_with_no_one_to_ask_it_refuses_and_names_it_unquoted()
+    {
+        var modelId = WriteHome(ClosedPort);
+        var live = new Dictionary<int, FakeProc>();
+        PlantLive(live, "b-model", 30661, 9);
+
+        var ex = await Assert.ThrowsAsync<GattoConfigException>(() =>
+            AuditionRunner.RunAsync(_home, modelId, null, CancellationToken.None, Beside(live), readyBudget: TimeSpan.FromMilliseconds(120)));
+
+        Assert.StartsWith("b-model is the running server, so the check for 'slow-model' could not start one.", ex.Message, StringComparison.Ordinal);
+    }
+
+    //a no is asked before the weights are read and before any spawn, so nothing is reported and nothing starts
+    [Fact]
+    public async Task A_no_beside_another_server_measures_nothing_and_starts_nothing()
+    {
+        var modelId = WriteHome(ClosedPort);
+        var live = new Dictionary<int, FakeProc>();
+        var b = PlantLive(live, "b-model", 30661, 9);
+        var asked = new List<IReadOnlyList<string>>();
+        var progress = new Recorder();
+
+        var ex = await Assert.ThrowsAsync<GattoConfigException>(() =>
+            AuditionRunner.RunAsync(_home, modelId, progress, CancellationToken.None, Beside(live),
+                readyBudget: TimeSpan.FromMilliseconds(120), besideOthers: o => { asked.Add(o); return false; }));
+
+        Assert.Equal("nothing was measured", ex.Message);
+        Assert.Equal(["b-model"], Assert.Single(asked));
+        Assert.Empty(progress.Events);
+        Assert.Equal(0, b.KillCount);
+    }
+
+    //a yes starts the model's own server beside the others, and the end stops that one alone
+    [Fact]
+    public async Task A_yes_beside_two_servers_names_both_starts_its_own_and_stops_only_that()
+    {
+        await using var server = new Gatto.Tests.Fakes.FakeOpenAiServer();
+        for (var i = 0; i < 40; i++) server.Enqueue(Plain());
+        var modelId = WriteHome(new Uri(server.BaseUrl).Port);
+        var live = new Dictionary<int, FakeProc>();
+        var b = PlantLive(live, "b-model", 30661, 9);
+        var c = PlantLive(live, "c-model", 30662, 10);
+        var started = new FakeProc { Pid = 30670 };
+        var asked = new List<IReadOnlyList<string>>();
+
+        var verdict = await AuditionRunner.RunAsync(_home, modelId, null, CancellationToken.None,
+            Beside(live, spawn: _ => live[started.Pid] = started),
+            readyBudget: TimeSpan.FromSeconds(30), besideOthers: o => { asked.Add(o); return true; });
+
+        Assert.Equal(["b-model", "c-model"], Assert.Single(asked));
+        Assert.Contains("  measured while b-model and c-model were loaded",
+            AuditionReport.Render(verdict, s => s, EngineMarks.Unicode).Split('\n').Select(l => l.TrimEnd('\r')));
+        Assert.Equal(1, started.KillCount);
+        Assert.Equal((0, 0), (b.KillCount, c.KillCount));
+    }
+
+    //a plain answer fails a task at once, so a run whose every request gets one ends after the few failures that decide it
+    private static FakeResponse Plain() => new(Frames:
+    [
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"no\"},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: [DONE]\n\n",
+    ]);
+
+    [Fact]
+    public async Task A_yes_beside_another_server_measures_starts_its_own_and_the_report_names_the_other()
+    {
+        await using var server = new Gatto.Tests.Fakes.FakeOpenAiServer();
+        for (var i = 0; i < 40; i++) server.Enqueue(Plain());
+        var modelId = WriteHome(new Uri(server.BaseUrl).Port);
+        var live = new Dictionary<int, FakeProc>();
+        var b = PlantLive(live, "b-model", 30661, 9);
+        var started = new FakeProc { Pid = 30670 };
+
+        var verdict = await AuditionRunner.RunAsync(_home, modelId, null, CancellationToken.None,
+            Beside(live, spawn: _ => live[started.Pid] = started),
+            readyBudget: TimeSpan.FromSeconds(30), besideOthers: _ => true);
+
+        Assert.Equal(["b-model"], verdict.Beside);
+        Assert.Contains("  measured while b-model was loaded",
+            AuditionReport.Render(verdict, s => s, EngineMarks.Unicode).Split('\n').Select(l => l.TrimEnd('\r')));
+        Assert.Equal(1, started.KillCount);
+        Assert.Equal(0, b.KillCount);
+    }
+
+    //only its own server live is no other model, whatever case the id was typed in, so nothing is refused and nothing is asked
+    [Fact]
+    public async Task Its_own_server_alone_is_never_refused_as_another_model()
+    {
+        await using var server = new Gatto.Tests.Fakes.FakeOpenAiServer();
+        for (var i = 0; i < 40; i++) server.Enqueue(Plain());
+        var port = new Uri(server.BaseUrl).Port;
+        WriteHome(port);
+        var live = new Dictionary<int, FakeProc>();
+        var own = PlantLive(live, "slow-model", 30660, port);
+        var progress = new Recorder();
+
+        var verdict = await AuditionRunner.RunAsync(_home, "SLOW-MODEL", progress, CancellationToken.None, Beside(live),
+            readyBudget: TimeSpan.FromSeconds(30));
+
+        Assert.Null(verdict.Beside);
+        Assert.Contains(progress.Events, e => e.Stage == AuditionStage.Reusing);
+        Assert.Equal(0, own.KillCount);
+    }
+
+    //the id is matched as its folder spells it, so its own live server is reused and only the other is asked about
+    [Fact]
+    public async Task Its_own_server_up_beside_another_asks_once_and_is_reused()
+    {
+        await using var server = new Gatto.Tests.Fakes.FakeOpenAiServer();
+        for (var i = 0; i < 40; i++) server.Enqueue(Plain());
+        var port = new Uri(server.BaseUrl).Port;
+        WriteHome(port);
+        var live = new Dictionary<int, FakeProc>();
+        var own = PlantLive(live, "slow-model", 30660, port);
+        var b = PlantLive(live, "b-model", 30661, 9);
+        var asked = new List<IReadOnlyList<string>>();
+        var progress = new Recorder();
+
+        await AuditionRunner.RunAsync(_home, "SLOW-MODEL", progress, CancellationToken.None, Beside(live),
+            readyBudget: TimeSpan.FromSeconds(30), besideOthers: o => { asked.Add(o); return true; });
+
+        Assert.Equal(["b-model"], Assert.Single(asked));
+        Assert.Contains(progress.Events, e => e.Text?.Contains("using the server already running for slow-model", StringComparison.Ordinal) == true);
+        Assert.Equal((0, 0), (own.KillCount, b.KillCount));
+    }
+
+    //the readiness poll and the checks go to the port the record holds after the start moved off a held profile port
+    [Fact]
+    public async Task A_start_that_moved_its_port_is_reached_at_its_records_port()
+    {
+        await using var server = new Gatto.Tests.Fakes.FakeOpenAiServer();
+        for (var i = 0; i < 40; i++) server.Enqueue(Plain());
+        var port = new Uri(server.BaseUrl).Port;
+        var modelId = WriteHome(port - 1);
+        var live = new Dictionary<int, FakeProc>();
+        var started = new FakeProc { Pid = 30670 };
+
+        await AuditionRunner.RunAsync(_home, modelId, null, CancellationToken.None,
+            Beside(live, spawn: _ => live[started.Pid] = started, listeners: new HashSet<int> { port - 1 }),
+            readyBudget: TimeSpan.FromSeconds(30));
+
+        Assert.True(server.RequestBodies.Count > 0, "no request reached the port the start moved to");
+    }
+
+    [Theory]
+    [InlineData(new[] { "b-model" }, "  measured while b-model was loaded")]
+    [InlineData(new[] { "b-model", "c-model" }, "  measured while b-model and c-model were loaded")]
+    public void The_report_says_what_was_loaded_beside_the_run(string[] beside, string row)
+    {
+        var verdict = new AuditionVerdict(true, false, [], new AuditionStamp("dev", "m.gguf", null, 4096, "greedy"),
+            TimeSpan.Zero, null, Beside: beside);
+
+        Assert.Contains(row, AuditionReport.Render(verdict, s => s, EngineMarks.Unicode).Split('\n').Select(l => l.TrimEnd('\r')));
+        Assert.DoesNotContain("measured while", AuditionReport.Render(verdict with { Beside = null }, s => s, EngineMarks.Unicode), StringComparison.Ordinal);
     }
 }

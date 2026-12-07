@@ -1655,7 +1655,7 @@ public class DoctorTests : IDisposable
         WriteGreenHome();
         var doctor = new Doctor(HealthyClient(),
             probeBinary: _ => new ProbeResult(ProbeShape.ClassicServer, "version: 10076 (fake)"),
-            describeRunning: () => new Gatto.Roles.Serve.RunningInfo("test-model", Port, DateTime.UtcNow.AddHours(-2).ToString("o")));
+            runningServers: () => [new Gatto.Roles.Serve.RunningInfo("test-model", Port, DateTime.UtcNow.AddHours(-2).ToString("o"))]);
         var output = new StringWriter();
 
         var exit = await doctor.RunAsync(_home, _cwd, output, CancellationToken.None);
@@ -1665,6 +1665,28 @@ public class DoctorTests : IDisposable
         Assert.StartsWith("i ", line);
         Assert.Contains("test-model", line);
         Assert.Contains("serve stop", line);
+    }
+
+    //one info row per server in the order read, each naming the stop that ejects it
+    [Fact]
+    public async Task Doctor_reports_each_running_server_on_its_own_row()
+    {
+        WriteGreenHome();
+        var started = DateTime.UtcNow.AddHours(-2).ToString("o");
+        var doctor = new Doctor(HealthyClient(),
+            probeBinary: _ => new ProbeResult(ProbeShape.ClassicServer, "version: 10076 (fake)"),
+            runningServers: () => [new("test-model", Port, started), new("other-model", Port + 1, started)]);
+        var output = new StringWriter();
+
+        Assert.Equal(0, await doctor.RunAsync(_home, _cwd, output, CancellationToken.None));
+
+        var rows = output.ToString().Split('\n').Select(l => l.TrimEnd()).Where(l => l.Contains("llama-server is running", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.StartsWith("i ", r));
+        Assert.Contains($"test-model (port {Port}, started", rows[0], StringComparison.Ordinal);
+        Assert.EndsWith("gatto serve stop test-model to eject", rows[0], StringComparison.Ordinal);
+        Assert.Contains($"other-model (port {Port + 1}, started", rows[1], StringComparison.Ordinal);
+        Assert.EndsWith("gatto serve stop other-model to eject", rows[1], StringComparison.Ordinal);
     }
 
     //price all three shard files, and go through Line() so a missing row fails before the size check
@@ -1690,7 +1712,7 @@ public class DoctorTests : IDisposable
 
         var doctor = new Doctor(HealthyClient(),
             probeBinary: _ => new ProbeResult(ProbeShape.ClassicServer, "version: 10076 (fake)"),
-            describeRunning: () => new Gatto.Roles.Serve.RunningInfo("test-model", Port, DateTime.UtcNow.AddHours(-2).ToString("o")));
+            runningServers: () => [new Gatto.Roles.Serve.RunningInfo("test-model", Port, DateTime.UtcNow.AddHours(-2).ToString("o"))]);
         var output = new StringWriter();
 
         await doctor.RunAsync(_home, _cwd, output, CancellationToken.None);
@@ -1793,10 +1815,10 @@ public class DoctorTests : IDisposable
     private static Theme RichTheme() => new(new TermCaps(Rich: true, TrueColor: true));
 
     private static Doctor NewThemedDoctor(
-        HttpClient http, Theme theme, Func<Gatto.Roles.Serve.RunningInfo?>? describeRunning = null) =>
+        HttpClient http, Theme theme, Func<IReadOnlyList<Gatto.Roles.Serve.RunningInfo>>? runningServers = null) =>
         new(http,
             probeBinary: _ => new ProbeResult(ProbeShape.ClassicServer, "version: 10076 (fake)"),
-            describeRunning: describeRunning,
+            runningServers: runningServers,
             theme: theme);
 
     [Fact]
@@ -1832,8 +1854,8 @@ public class DoctorTests : IDisposable
         var output = new StringWriter();
 
         await NewThemedDoctor(HealthyClient(), theme,
-                describeRunning: () => new Gatto.Roles.Serve.RunningInfo(
-                    "test-model", Port, DateTime.UtcNow.AddHours(-2).ToString("o")))
+                runningServers: () => [new Gatto.Roles.Serve.RunningInfo(
+                    "test-model", Port, DateTime.UtcNow.AddHours(-2).ToString("o"))])
             .RunAsync(_home, _cwd, output, CancellationToken.None);
 
         Assert.Contains(theme.Paint("i", Theme.Dim), output.ToString());

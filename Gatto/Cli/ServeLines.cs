@@ -1,3 +1,4 @@
+using Gatto.Repl.Render;
 using Gatto.Roles.Serve;
 using Gatto.Terminal;
 
@@ -36,7 +37,7 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
     public void Refused(string model, int pid)
     {
         Row(Happened("already serving "), Model(model), Machinery($" (pid {pid})"));
-        Row(Happened("stop it with "), CliSurface.Command("gatto serve stop"), Happened("."));
+        Row(Happened("stop it with "), CliSurface.Command($"gatto serve stop {model}"), Happened("."));
     }
 
     public void Ready(string model, int port, int pid) =>
@@ -76,16 +77,16 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
             Happened(" as administrator."));
     }
 
-    public void DiedDuringLoad(IReadOnlyList<string> tail, bool logAbsent)
+    public void DiedDuringLoad(string model, IReadOnlyList<string> tail, bool logAbsent)
     {
         Row(Happened("llama-server exited before it became ready"), Sep,
             Machinery("last 10 log lines"));
         if (tail.Count > 0)
             foreach (var line in tail) Under(line);
         else if (logAbsent)
-            Under("no serve.log, and a foreground start writes none");
+            Under("no log, and a foreground start writes none");
         else
-            Under("serve.log was empty");
+            Under($"{model}.log was empty");
     }
 
     //the engine took another card, so the server was stopped before it loaded. the row states both names and ends bare, the sentence after it says what to do
@@ -110,11 +111,26 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
 
     //nothing was checked and nothing stopped, so one row says so and names the card the profile means
     public void DeviceUnread(string model, string wanted, bool foreground) =>
-        Row(Happened(foreground ? "device not checked, a foreground start writes no log" : "device not read from serve.log"), Sep,
+        Row(Happened(foreground ? "device not checked, a foreground start writes no log" : $"device not read from {model}.log"), Sep,
             Machinery($"the profile names {wanted}"));
 
-    public void NotServingOnStop() =>
-        Row(Happened("not serving"), Machinery(" (no serve.json)"));
+    //a server no stop could find was stopped, so the reason is a sentence and nothing is left running
+    public void RecordNotWritten(string model) =>
+        Row(Model(model), Happened("'s record could not be written, so "), Model(model), Happened(" was stopped."));
+
+    //the port moved before the server started, so the row comes before the ready row and names both ports
+    public void PortMoved(string model, int wanted, int took) =>
+        Row(Happened($"port {wanted} is held"), Sep, Model(model), Happened($" takes {took}"));
+
+    public void PortHeld(string model, int port) =>
+        Row(Happened($"port {port} is held"), Sep, Model(model), Happened(" not started"));
+
+    //no screen quotes how long the start waited for the lock
+    public void StartBusy(string model) =>
+        Row(Happened("another gatto is starting a server"), Sep, Model(model), Happened(" not started"));
+
+    public void NotServingOnStop(string? model) =>
+        Row(model is null ? [Happened("not serving")] : [Happened("not serving "), Model(model)]);
 
     public void Stopped(string model, int pid) =>
         Row(Happened("stopped "), Model(model), Machinery($" (pid {pid})"));
@@ -129,9 +145,48 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
         Row(Machinery($"pid {pid}"), Happened(" is "), Model(processName),
             Happened(" now, not llama-server. gatto left it alone and cleared its record."));
 
+    //another server may still run, so the row names the model it cleared and claims nothing about the machine
     public void StaleOnStop(int pid, string model) =>
-        Row(Happened("not serving"), Sep,
-            Machinery($"stale serve.json (pid {pid} gone), cleaned up"));
+        Row(Model(model), Sep, Machinery($"stale record (pid {pid} gone), cleaned up"));
+
+    public void Unreadable(string file, bool cleaned) =>
+        Row(Happened("unreadable record "), Machinery(file), Happened(cleaned ? ", cleaned up" : ""));
+
+    //every cell is text, so an id keeps its underscores and stars, and the rows are plain so a pipe holds no escape byte
+    public void Servers(IReadOnlyList<ServerRow> rows, int width)
+    {
+        watch?.Finish();
+        var spec = new TableSpec(
+            ["model", "card", "port", "pid", "state"],
+            [.. Enumerable.Repeat(ColumnAlign.Left, 5)],
+            [.. rows.Select(r => (IReadOnlyList<string>)[r.Model, r.Device ?? "", Num(r.Port), Num(r.Pid), StateWord(r.State)])]);
+        foreach (var row in TableLayout.AlignedRows(spec, new Theme(TermCaps.Plain), width, literal: true))
+            cli.Say(row.Text);
+    }
+
+    private static string Num(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string StateWord(ServerState state) => state switch
+    {
+        ServerState.Up => "up",
+        ServerState.Loading => "loading",
+        _ => "dead",
+    };
+
+    //the pick of a bare stop with several servers up, its rows in the records' order and a last row for all
+    internal const string PickQuestion = "Stop which server?";
+
+    internal const string PickAll = "all of them";
+
+    internal const string PickFooter = "Esc to cancel, nothing is stopped";
+
+    internal static string PickRow(RunningInfo server, GlyphSet glyphs) => $"{server.Model} {glyphs.Dot} port {server.Port}";
+
+    public void NothingStopped() => Row(Happened("nothing stopped"));
+
+    //a bare stop with no terminal cannot ask which, so the sentence names them and the flag that stops every one
+    internal static string NeedsAModel(IReadOnlyList<string> ids) =>
+        $"gatto serve stop needs a model when several are served: {HeldWords.Of(ids).Text}. gatto serve stop --all stops every one.";
 
     public void NotServingOnStatus()
     {
@@ -146,28 +201,19 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
             Happened(" to launch one."));
     }
 
-    public void StaleOnStatus(int pid, string model)
-    {
-        Row(Happened("not serving"), Sep,
-            Machinery($"stale serve.json (pid {pid} is not a running llama-server)"));
-        Row(Happened("clear it with "), CliSurface.Command("gatto serve stop"),
-            Happened(", or replace it with "), CliSurface.Command("gatto serve start [model]"),
-            Happened("."));
-    }
-
-    //the code is known only when a foreground start saw the server end, and serve.log belongs only to a detached run
+    //the block follows the table and opens with the model, since the table above may show another server up. a log belongs only to a detached run
     public void DiedOnStatus(string model, int pid, int? exitCode, string? exitedAt, IReadOnlyList<string>? tail)
     {
         var ended = exitCode is int code
             ? $" exited with code {CodeWords(code)}" + (LocalTime(exitedAt) is { } at ? $" at {at}" : "")
             : " stopped running, exit code unknown";
-        Row(Happened("not serving"), Sep, Model(model), Machinery($" (pid {pid})"), Happened(ended));
+        Row(Model(model), Machinery($" (pid {pid})"), Happened(ended));
         if (tail is { Count: > 0 })
         {
-            Row(Machinery("last lines of serve.log"));
+            Row(Machinery($"last lines of {model}.log"));
             foreach (var line in tail) Under(line);
         }
-        else if (tail is not null) Under("serve.log was empty");
+        else if (tail is not null) Under($"{model}.log was empty");
         Row(Happened("start it again with "), CliSurface.Command($"gatto serve start {model}"), Happened("."));
     }
 
@@ -187,13 +233,9 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
             ? t.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
             : null;
 
-    public void Status(string model, int port, int pid, bool healthy) =>
-        Row(Happened("serving "), Model(model), Sep, Machinery($"port {port} (pid {pid})"), Sep,
-            Happened("health: " + (healthy ? "ok" : "not responding")));
-
     //the log fault leaves the server running, so the row says the server is fine or the reader goes looking for a fault
-    public void PumpFault(ServeLogFault fault) =>
-        Row(Happened("serve.log could not be opened. the server is fine, and its start-up log is missing."));
+    public void PumpFault(string model, ServeLogFault fault) =>
+        Row(Happened($"{model}.log could not be opened. the server is fine, and its start-up log is missing."));
 
     //the same events at exit, where nobody typed a stop, so the line has to say what happened to their server
     internal static class AtExit

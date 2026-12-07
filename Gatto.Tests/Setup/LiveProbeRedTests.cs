@@ -157,12 +157,12 @@ public class LiveProbeRedTests : IDisposable
         var stopped = new Gatto.Roles.Audition.AuditionRunner.AuditionStumbleException(
             "stopped", Gatto.Roles.Audition.AuditionStumbleKind.StoppedMidCheck, []);
 
-        var exited = Assert.IsType<CheckStumble.Exited>(LiveSetupProbes.StumbleFrom(died, _home));
+        var exited = Assert.IsType<CheckStumble.Exited>(LiveSetupProbes.StumbleFrom(died, _home, "some-model"));
         Assert.Equal(["boom"], exited.LastLines);
-        //the log path comes from ServeManager, this file doesn't spell it again
-        Assert.Equal(Gatto.Roles.Serve.ServeManager.LogPathFor(_home), exited.LogPath);
+        //the log path comes from ServeManager, this file doesn't spell it again, and it is the model's own log
+        Assert.Equal(Gatto.Roles.Serve.ServeManager.LogPathFor(_home, "some-model"), exited.LogPath);
 
         Assert.Empty(Assert.IsType<CheckStumble.Stopped>(
-            LiveSetupProbes.StumbleFrom(stopped, _home)).LastLines);
+            LiveSetupProbes.StumbleFrom(stopped, _home, "some-model")).LastLines);
     }
 }

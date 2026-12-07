@@ -1414,7 +1414,7 @@ public sealed class PermissionGateSkillTests : IDisposable
         foreach (var command in new[]
         {
             $"Get-ChildItem '{Path.Combine(Home, "sessions")}' -Recurse | Select-String needle",
-            $"Get-Content '{Path.Combine(Home, "serve.log")}' -Tail 20",
+            $"Get-Content '{Path.Combine(Home, "servers", "logs", "a.log")}' -Tail 20",
             $"Get-Content {Path.Combine(Home, "history.txt")}",
             $"Get-ChildItem \"{Path.Combine(Home, "profile", "mailbox")}\"",
             $"Get-Content '{Path.Combine(Home, "wire", "a.jsonl")}'; Get-Content '{Path.Combine(Home, "audition", "t.txt")}'",
@@ -1430,7 +1430,9 @@ public sealed class PermissionGateSkillTests : IDisposable
             $"Get-Content '{Path.Combine(Home, "sessions")}\\..\\secrets\\k.txt'",
             $"Get-ChildItem '{Path.Combine(Home, "extensions")}'",
             $"Get-ChildItem '{Path.Combine(Home, "profile")}'",
-            $"Get-Content '{Path.Combine(Home, "serve.log")}'; Remove-Item '{Path.Combine(Home, "roles", "a.json")}'",
+            $"Get-Content '{Path.Combine(Home, "servers", "logs", "a.log")}'; Remove-Item '{Path.Combine(Home, "roles", "a.json")}'",
+            $"Get-Content '{Path.Combine(Home, "servers", "a.json")}'",
+            $"Get-Content '{Path.Combine(Home, "serve.log")}'",
         ];
         var closed = new FakePrompter([.. asked.Select(_ => PermissionAnswer.Once)]);
         foreach (var command in asked) await Check(Gate(closed, wild: true), Shell(command));

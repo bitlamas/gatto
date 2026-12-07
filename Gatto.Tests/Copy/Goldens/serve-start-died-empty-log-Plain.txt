@@ -1,2 +1,2 @@
 llama-server exited before it became ready · last 10 log lines
-  serve.log was empty
+  qwen3.6-35b-a3b.log was empty

@@ -16,15 +16,15 @@ internal static class DoctorCommand
         var home = ctx.Home;
         var cwd = Environment.CurrentDirectory;
         using var http = DoctorClient(probes.Transport);
-        //the running-server row reads through ServeManager.DescribeRunning, which never spawns. an unreadable config leaves it null, and the config checks report that
-        Func<Gatto.Roles.Serve.RunningInfo?>? describe = null;
+        //the running-server rows read through ServeManager.Running, which never spawns. an unreadable config leaves it null, and the config checks report that
+        Func<IReadOnlyList<Gatto.Roles.Serve.RunningInfo>>? running = null;
         var configTheme = "auto";
         try
         {
             var cfgForServe = GattoConfig.Load(home);
             configTheme = cfgForServe.Theme;
             var mgr = new ServeManager(home, cfgForServe.LlamaServer ?? "");
-            describe = () => mgr.DescribeRunning();
+            running = () => mgr.Running();
         }
         catch (GattoConfigException) { } //doctor's config checks own this failure
 
@@ -32,7 +32,7 @@ internal static class DoctorCommand
         var theme = ctx.Theme;
         CommandBanner.WriteHeader(ctx.Out, theme, "doctor", CommandBanner.GlyphsFor(ctx.Home),
             stamp: ctx.Stamp);
-        var code = await new Doctor(http, describeRunning: describe, theme: theme,
+        var code = await new Doctor(http, runningServers: running, theme: theme,
             //the update check runs on a diagnostic's budget, 1s whole exchange and 500ms to connect
             checkUpdate: probes.CheckUpdate)
             .RunAsync(home, cwd, ctx.Out, CancellationToken.None);

@@ -20,7 +20,7 @@ namespace Gatto.Cli.Diagnose;
 public sealed class Doctor(
     HttpClient http,
     Func<string, ProbeResult>? probeBinary = null,
-    Func<Gatto.Roles.Serve.RunningInfo?>? describeRunning = null,
+    Func<IReadOnlyList<Gatto.Roles.Serve.RunningInfo>>? runningServers = null,
     Theme? theme = null,
     //the update fetch is injected like every outside-world seam here, null adds no line so the test suite stays hermetic
     Func<CancellationToken, Task<UpdateState?>>? checkUpdate = null,
@@ -97,7 +97,7 @@ public sealed class Doctor(
         //info lines are appended after the pass and fail block so they stay grouped, a null producer contributes no line
         if (CheckDownloadsLocation(loadedModels, g) is { } dlLine) results.Add(dlLine);
         if (CheckAutoCompactVeto(cwd, config, g) is { } acLine) results.Add(acLine);
-        if (CheckRunningServer(loadedModels, g) is { } runLine) results.Add(runLine);
+        results.AddRange(CheckRunningServers(loadedModels, g));
         if (CheckSingleServerConsistency(rolesDir, config, loadedModels, g) is { } oneLine) results.Add(oneLine);
         results.AddRange(CheckTintContrast(rolesDir));
         results.AddRange(CheckStores(home, cwd, g));
@@ -258,19 +258,21 @@ public sealed class Doctor(
         catch (GattoConfigException) { return null; }
     }
 
-    //info: a gatto-managed server is running
-    private CheckResult? CheckRunningServer(
+    //info: one row per gatto-managed server running, in the records' order
+    private IEnumerable<CheckResult> CheckRunningServers(
         IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels, Gatto.Terminal.GlyphSet g)
     {
-        if (describeRunning?.Invoke() is not { } run) return null;
-        //the size is the whole model's, so sum the shard set rather than price the active file
-        var size = "";
-        if (loadedModels.TryGetValue(run.Model, out var p) && p.Model is not null
-            && Gatto.Core.Acquire.ModelDiscovery.SetBytesOrNull(p.Model.Profile.ActivePath) is { } bytes)
-            size = ", " + SizeWords.Gb(bytes, approx: true);
-        return new CheckResult(true,
-            $"llama-server is running {g.Dot} {run.Model} (port {run.Port}, started {run.Started}{size}) {g.Dot} gatto serve stop to eject",
-            Info: true);
+        foreach (var run in runningServers?.Invoke() ?? [])
+        {
+            //the size is the whole model's, so sum the shard set rather than price the active file
+            var size = "";
+            if (loadedModels.TryGetValue(run.Model, out var p) && p.Model is not null
+                && Gatto.Core.Acquire.ModelDiscovery.SetBytesOrNull(p.Model.Profile.ActivePath) is { } bytes)
+                size = ", " + SizeWords.Gb(bytes, approx: true);
+            yield return new CheckResult(true,
+                $"llama-server is running {g.Dot} {run.Model} (port {run.Port}, started {run.Started}{size}) {g.Dot} gatto serve stop {run.Model} to eject",
+                Info: true);
+        }
     }
 
     //info: two roles target different gatto-managed servers. delete this line when several servers are supported, a stopgap built from what doctor already has
@@ -845,7 +847,7 @@ public static class Status
         };
     }
 
-    public static async Task<int> RunAsync(string home, string cwd, TextWriter output, HttpClient http, CancellationToken ct)
+    public static async Task<int> RunAsync(string home, string cwd, TextWriter output, HttpClient http, int width, CancellationToken ct)
     {
         //no status header here, CommandBanner already prints the command's name and version
         output.WriteLine($"home: {home}");
@@ -868,13 +870,14 @@ public static class Status
             ? $"role: {dr} (default_role; override with gatto <role>)"
             : "role: default (override with gatto <role>)");
 
-        var manager = new ServeManager(home, config?.LlamaServer ?? "", spawn: null, lookup: null,
-            http, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        var binary = config?.LlamaServer ?? "";
+        var manager = GattoApp.ManagerFor(home, binary, () => new ServeManager(home, binary, spawn: null, lookup: null,
+            http, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)));
         //this report is plain text, so the surface takes no theme
         var glyphs = CommandBanner.GlyphsFor(home);
         var elsewhere = config?.DefaultEndpoint is { } d && d != "local" ? d : null;
         await manager.StatusAsync(
-            new ServeLines(new CliSurface(output, null, glyphs), glyphs, elsewhere: elsewhere), ct).ConfigureAwait(false);
+            new ServeLines(new CliSurface(output, null, glyphs), glyphs, elsewhere: elsewhere), width, ct).ConfigureAwait(false);
 
         var sessions = new SessionStore(home, cwd);
         output.WriteLine($"sessions for this project: {sessions.CountForCwd()}");

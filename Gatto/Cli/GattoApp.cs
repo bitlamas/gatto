@@ -98,7 +98,7 @@ public static class GattoApp
         gatto, a terminal assistant that runs AI models on your own computer
         usage: gatto [role|command] [options]
           roles:    {roles}
-          commands: setup | serve start [model] [--detach] | serve stop|status | doctor | status | audition | model new [gguf] [id] | sessions sweep <date> | extensions | update | uninstall | inbox open|off
+          commands: setup | serve start [model] [--detach] | serve stop [model|--all] | serve status | doctor | status | audition | model new [gguf] [id] | sessions sweep <date> | extensions | update | uninstall | inbox open|off
           options:  -m <model>  -p <prompt>  -e <endpoint>  --effort <level>  --continue[ <id>]  --yes  --sandbox  --version  -h
         """;
 
@@ -150,6 +150,24 @@ public static class GattoApp
     {
         public void Dispose() => ProbeDeadlineOverride.Value = null;
     }
+
+    //a test's manager for every site that builds one, carried like the probe deadline, so no command under test reaches a real process. null in production
+    private static readonly AsyncLocal<Func<string, string, ServeManager>?> ManagerFactoryOverride = new();
+
+    internal static IDisposable ManagerScope(Func<string, string, ServeManager> make)
+    {
+        ManagerFactoryOverride.Value = make;
+        return new ManagerFactoryReset();
+    }
+
+    private sealed class ManagerFactoryReset : IDisposable
+    {
+        public void Dispose() => ManagerFactoryOverride.Value = null;
+    }
+
+    //every launch, session and serve command site builds its manager here, so a test's scope reaches each one. a site with its own timings passes them as the fallback
+    internal static ServeManager ManagerFor(string home, string binary, Func<ServeManager>? otherwise = null) =>
+        ManagerFactoryOverride.Value?.Invoke(home, binary) ?? otherwise?.Invoke() ?? new ServeManager(home, binary);
 
     //a test's own NuGet and temp folders for the sandbox, carried like the probe deadline, so a launch under test never reads or unplants the machine's
     private static readonly AsyncLocal<(string NuGet, string HttpCache, string TempParent)?> SandboxFoldersOverride = new();
@@ -934,12 +952,21 @@ public static class GattoApp
             servedInSession = false;
             if (state.ServedHere() && state.Model is not null && state.LaunchBaseUrl is not null)   //a one-shot probes too, since it is one bounded read and never a start
             {
+                //this launch keeps its own address, so its model served on another port is said and never started a second time
+                if (ServeCommand.PortOf(state.LaunchBaseUrl) is int launchPort
+                    && ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config)).Running(state.Model.Id) is { } elsewhere
+                    && elsewhere.Port != launchPort)
+                {
+                    Console.Error.WriteLine(ServeNotice.ServedElsewhere(state.Model.Id, elsewhere.Port, launchPort));
+                    return 1;
+                }
+
                 //a loading server of ours answers nothing, so wait for it on a live line first, or the launch asks for a second start. -p keeps stdout for the model and reads it as unanswered
                 if (args.Prompt is null && Uri.TryCreate(state.LaunchBaseUrl, UriKind.Absolute, out var waitUri))
                 {
                     using var loadingLine = new TickLine(Console.Out, launchTheme is not null, blankBeforeFirst: true);
                     await ServerStart.AwaitOursLoadingAsync(
-                        new ServeManager(home, ServeCommand.ServerBinaryFor(state.Model, config)), waitUri.Port,
+                        ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config)), waitUri.Port,
                         Gatto.Roles.Audition.AuditionRunner.ReadyBudget,
                         LoadingLine.Over(loadingLine, glyphs, launchTheme), id => SizeWordsOnDiskOrNull(home, id),
                         CancellationToken.None);
@@ -1145,7 +1172,7 @@ public static class GattoApp
             //the single caller, reached on the interactive launch only, so -p can never spawn a process
             if (autoServe is AutoServeAction.Serve && state.Model is not null)   //an absent auto_serve means yes with nothing asked, and false still vetoes in the decision above
             {
-                var manager = new ServeManager(home, ServeCommand.ServerBinaryFor(state.Model, config));
+                var manager = ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config));
                 //the start is watched on a live line, rich only under a theme. a plain launch gets the same rungs as committed lines, and a warning takes the line down first.
                 using var startingLine = new TickLine(Console.Out, launchTheme is not null, blankBeforeFirst: true);
                 //measured before the wait, so the last rung can name the size while the wait is still running
@@ -1153,7 +1180,8 @@ public static class GattoApp
                 serverAlreadyUp = await ServerStart.StartAndWaitAsync(
                     manager, state.Model, m => { startingLine.Finish(); warn.Warn(m); }, CancellationToken.None,
                     glyphs, LoadingLine.Over(startingLine, glyphs, launchTheme),
-                    loadingBytes is { } b ? SizeWords.Gb(b, approx: true) : null);
+                    loadingBytes is { } b ? SizeWords.Gb(b, approx: true) : null,
+                    onPort: ServeCommand.PortOf(state.LaunchBaseUrl));
                 if (serverAlreadyUp) servedBytes = loadingBytes;
             }
             else if (autoServe is AutoServeAction.Hint && state.Model is not null)   //a declined start still says so, or the session opens on a server that never answers
@@ -1472,7 +1500,7 @@ public static class GattoApp
                 setDefaultEffort: state.SetModelDefaultEffort,
                 //read at the moment a connection is lost, through the current model, so a /model switch is followed
                 serverGone: () => state.Model is { } served
-                    ? ServeLines.GoneLine(new ServeManager(home, ServeCommand.ServerBinaryFor(served, config)).Dead(served.Profile.Port), glyphs)
+                    ? ServeLines.GoneLine(ServeCommand.SessionDead(ManagerFor(home, ServeCommand.ServerBinaryFor(served, config)), state.LaunchBaseUrl, served.Id), glyphs)
                     : null,
                         autoCompact: config.AutoCompact, permissions: permissions, listTools: listTools, listPolicy: listPolicy, listSkills: () => state.Skills, listedSkills: () => state.LastListedSkills, skillsList: config.SkillsList, commands: commands, memoryAside: MemoryIndex.Aside(launchRes.MemoryShownLines, launchRes.MemoryTruncatedLines), cloudNotice: cloudNotice, sandboxNotice: sandboxLine, wildNotice: wildLaunchNotice, inbox: config.Inbox, inboxPause: config.InboxPause, servedNotice: servedInSession && servedLine is not null ? TermText.Sanitize(ServeNotice.Text(servedLine)) : null, launchWarnings: launchWarnings, cloud: state.Cloud, readUsage: usageMeter.Read, onUsageChanged: repaint => usageMeter.Changed = repaint,piggyback: piggyback, turnAbort: turnAbort,
                 //a session with no model talks to a server gatto does not manage, so the notice says that instead of offering a model fix
@@ -1522,17 +1550,17 @@ public static class GattoApp
                 //the bodies live in QuantEdit, which refuses before it asks (the confirm needs the wizard prompter and the serving state here)
                 switchQuant: !state.ServedHere() || state.Model is null ? null : (Func<string, string>)(name =>
                     QuantEdit.Switch(modelsDir, state.Model, name,
-                        () => ServeCommand.QuantServing(home, state.Model, config) is Gatto.Roles.Serve.ServingState.ServingThis,
+                        () => ServeCommand.SessionServer(ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config)), state.LaunchBaseUrl, state.Model.Id) is not null,
                         Confirming(prompter),
                         //the same stop, start and restore the model switch uses, so there is one copy of the hardest half
                         restart: (previous, reloaded) => ServeCommand.SwapServerAsync(
-                            new Gatto.Roles.Serve.ServeManager(home, ServeCommand.ServerBinaryFor(reloaded, config)),
-                            previous, reloaded, warn.Warn,
+                            ManagerFor(home, ServeCommand.ServerBinaryFor(reloaded, config)),
+                            previous.Id, ServeCommand.PortOf(state.LaunchBaseUrl), previous, reloaded, warn.Warn,
                             glyphs).GetAwaiter().GetResult())),
                 //forgetting a file is its own command, the switch only changes which one is active
                 removeQuant: !state.ServedHere() || state.Model is null ? null : (Func<string, string>)(name =>
                     QuantEdit.Remove(modelsDir, state.Model, name,
-                        () => ServeCommand.QuantServing(home, state.Model, config) is Gatto.Roles.Serve.ServingState.ServingThis,
+                        () => ServeCommand.SessionServer(ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config)), state.LaunchBaseUrl, state.Model.Id) is not null,
                         Confirming(prompter))))
     ;
             repl.OnReady = CloseLaunch;
@@ -1547,7 +1575,7 @@ public static class GattoApp
             if (config.StopServerOnExit && state.ServedHere() && state.Model is not null && state.LaunchBaseUrl is not null)
             {
                 var stopped = ServeLines.AtExit.AfterStop(
-                    new ServeManager(home, config.LlamaServer ?? "").Stop(Gatto.Roles.Serve.NullServeListener.Instance),
+                    ServeCommand.StopSessionServer(ManagerFor(home, config.LlamaServer ?? ""), state.LaunchBaseUrl, state.Model.Id),
                     serverAlreadyUp, glyphs);
                 //a failed stop is a real failure, so it goes to the warning sink and no server line is shown
                 if (stopped is { WentWrong: true }) warn.Warn(stopped.Text);

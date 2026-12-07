@@ -161,9 +161,9 @@ public class QuantTokenTests
     private static bool StatusQuant(string fileName, out string? token)
     {
         using var doc = JsonDocument.Parse(
-            ServeStatusJson.Build(new LoadedModel(Path.Combine(@"C:\models", fileName), 8192),
-                "p", matchesModel: true));
-        var present = doc.RootElement.TryGetProperty("quant", out var q);
+            ServeStatusJson.Build([new(new LoadedModel(Path.Combine(@"C:\models", fileName), 8192),
+                "p", true, 1235, 4242, null, ServerState.Up)]));
+        var present = doc.RootElement.GetProperty("servers")[0].TryGetProperty("quant", out var q);
         token = present ? q.GetString() : null;
         return present;
     }

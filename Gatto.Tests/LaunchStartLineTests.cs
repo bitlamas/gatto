@@ -74,7 +74,7 @@ public sealed class LaunchStartLineTests : IDisposable
     public async Task A_START_THAT_DIES_SAYS_ITS_LOG_ONE_LINE_AT_A_TIME()
     {
         var manager = Manager(new Proc(exited: true), _ => null);
-        File.WriteAllText(Path.Combine(_home, "serve.log"),
+        ServeRecords.PlantLog(_home, "test-model",
             "load_model: loading model 'm.gguf'" + Environment.NewLine
             + "ggml_vulkan: device memory allocation of 21474836480 failed");
         var said = new List<string>();

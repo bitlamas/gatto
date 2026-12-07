@@ -198,6 +198,35 @@ public class ArgRouterTests
     }
 
     [Fact]
+    public void Serve_stop_names_one_model()
+    {
+        var p = ArgRouter.Parse(new[] { "serve", "stop", "a" });
+        Assert.Equal("a", p.Target);
+        Assert.False(p.All);
+    }
+
+    [Fact]
+    public void Serve_stop_all_stops_every_server()
+    {
+        var p = ArgRouter.Parse(new[] { "serve", "stop", "--all" });
+        Assert.True(p.All);
+        Assert.Null(p.Target);
+    }
+
+    //every word after the verb is read, so a stop that names more than it acts on is refused before anything stops
+    [Theory]
+    [InlineData("stop", "--all", "a")]
+    [InlineData("stop", "a", "--all")]
+    [InlineData("stop", "a", "b")]
+    [InlineData("start", "--all")]
+    [InlineData("status", "--all")]
+    [InlineData("stop", "a", "--every")]
+    public void Serve_words_that_disagree_are_a_usage_error(params string[] words)
+    {
+        Assert.Throws<ArgumentException>(() => ArgRouter.Parse(["serve", .. words]));
+    }
+
+    [Fact]
     public void Serve_status_parses()
     {
         var p = ArgRouter.Parse(new[] { "serve", "status" });
