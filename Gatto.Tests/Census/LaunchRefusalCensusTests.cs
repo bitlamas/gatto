@@ -1,25 +1,24 @@
 namespace Gatto.Tests.Census;
 
-//the launch refusal is gated on an explicit -m and the probe's own mismatch, computed once and shared with the chip, and exits non-zero
+//the launch refusal is gated on another model's server the pick set aside, where no start follows, and exits non-zero. the mismatch is computed once
 public class LaunchRefusalCensusTests
 {
     private static string Source() => File.ReadAllText(
         Path.Combine(SourceTree.RepoRoot(), "Gatto", "Cli", "GattoApp.cs"));
 
     [Fact]
-    public void THE_REFUSAL_IS_GATED_ON_AN_EXPLICIT_MODEL_AND_THE_PROBES_OWN_MISMATCH()
+    public void THE_REFUSAL_IS_GATED_ON_A_SET_ASIDE_SERVER_AND_EXITS()
     {
         var src = Source();
 
-        //both halves belong in one condition. a refusal gated on the model argument alone would refuse every -m launch
-        Assert.Contains("if (args.Model is not null && launchMismatch is not null)",
-            src, StringComparison.Ordinal);
+        //an else of the start, so a launch that can start its own model never reaches it
+        const string gate = "else if (rival is not null && state.Model is not null";
+        Assert.Contains(gate, src, StringComparison.Ordinal);
 
-        //the refusal must exit rather than fall through into the session it refused.
-        var at = src.IndexOf("if (args.Model is not null && launchMismatch is not null)",
-            StringComparison.Ordinal);
+        //the refusal must exit rather than fall through into a session that would answer as another model
+        var at = src.IndexOf(gate, StringComparison.Ordinal);
         var block = src[at..(at + 400)];
-        Assert.Contains("ServeNotice.Refusing(", block, StringComparison.Ordinal);
+        Assert.Contains("ServeNotice.NotServedHolds(", block, StringComparison.Ordinal);
         Assert.Contains("return 1;", block, StringComparison.Ordinal);
     }
 

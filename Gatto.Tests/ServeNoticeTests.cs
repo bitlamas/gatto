@@ -104,7 +104,7 @@ public class ServeNoticeTests
     public void A_stop_that_left_the_port_held_went_wrong_and_names_the_port()
     {
         var line = ServeLines.AtExit.AfterStop(new(Gatto.Roles.Serve.ServeManager.StopResult.Stopped, "p", 6000, null, 1238), sessionHadServer: true, GlyphSet.Unicode);
-        Assert.Equal("llama-server stopped and port 1238 is still held", line!.Text);
+        Assert.Equal("llama-server stopped and port 1238 is still in use", line!.Text);
         Assert.True(line.WentWrong);
     }
 
@@ -135,38 +135,34 @@ public class ServeNoticeTests
         Assert.Null(ServeLines.GoneLine(null, GlyphSet.Unicode));
     }
 
-    //the refusal names the served model, both ways out, and says the one-server limit is temporary
+    //the refusal names the launch's model, the port, the model the server there holds and the start that would serve it
     [Fact]
-    public void The_refusal_names_the_served_model_and_both_ways_out()
+    public void The_refusal_names_both_models_the_port_and_the_start()
     {
-        var said = ServeNotice.Refusing(@"D:\models\qwen3.6-35b-a3b-Q4_K_M.gguf");
+        var said = ServeNotice.NotServedHolds("model-b", 41735, "model-a");
 
-        Assert.Contains("qwen3.6-35b-a3b-Q4_K_M", said, StringComparison.Ordinal);
-        Assert.Contains("gatto serve stop", said, StringComparison.Ordinal);
-        Assert.Contains("without -m", said, StringComparison.Ordinal);
-        Assert.Contains("comes later", said, StringComparison.Ordinal);
+        Assert.Equal("model-b is not being served, and the server on :41735 holds model-a. Start it with gatto serve start model-b.", said);
     }
 
-    //a refusal with an unknown served file still reads as a whole sentence, saying less rather than nothing
+    //a holder no record or probe named still reads as a whole sentence, saying less rather than nothing
     [Fact]
-    public void An_unnamed_served_file_still_gets_a_whole_sentence()
+    public void An_unnamed_holder_still_gets_a_whole_sentence()
     {
-        var said = ServeNotice.Refusing(null);
+        var said = ServeNotice.NotServedHolds("model-b", 41735, null);
 
-        Assert.Contains("another model", said, StringComparison.Ordinal);
-        Assert.Contains("gatto serve stop", said, StringComparison.Ordinal);
+        Assert.Contains("holds another model.", said, StringComparison.Ordinal);
+        Assert.Contains("gatto serve start model-b", said, StringComparison.Ordinal);
         Assert.DoesNotContain("  ", said, StringComparison.Ordinal);
     }
 
-    //the refusal holds no port number, no timing constant and no em dash, and each pattern first matches a known string
+    //the refusal holds no timing constant and no em dash, and each pattern first matches a known string
     [Fact]
-    public void The_refusal_carries_no_port_no_timing_constant_and_no_em_dash()
+    public void The_refusal_carries_no_timing_constant_and_no_em_dash()
     {
-        var said = ServeNotice.Refusing(@"D:\models\qwen-Q4_K_M.gguf");
-        const string planted = "port 1235, about 30 seconds, and an em dash \u2014 here";
+        var said = ServeNotice.NotServedHolds("model-b", 41735, "model-a");
+        const string planted = "about 30 seconds, and an em dash — here";
 
-        foreach (var (pattern, name) in new[]
-                 { ("1235", "a port"), ("second", "a timing constant"), ("\u2014", "an em dash") })
+        foreach (var pattern in new[] { "second", "—" })
         {
             Assert.Contains(pattern, planted, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(pattern, said, StringComparison.OrdinalIgnoreCase);

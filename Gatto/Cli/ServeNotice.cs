@@ -30,17 +30,9 @@ internal static class ServeNotice
     public static (string, CliInk)[] UsingNoFile(string armed, int port) =>
         [("using ", CliInk.Plain), (armed, CliInk.Model), ($", the server on :{port} does not name its file", CliInk.Plain)];
 
-    //the sentence for a -m that names a model other than the one serving. give both ways out, and say the limit is temporary
-    public static string Refusing(string? servedModelPath)
-    {
-        var served = Name(servedModelPath) ?? "another model";
-        return $"{served} is running. Stop it with gatto serve stop, or open gatto without -m to "
-            + $"talk to {served}. Running several servers at once comes later.";
-    }
-
-    //a launch stays on its own address, so its model served on another port is named with both ports
-    public static string ServedElsewhere(string model, int servedPort, int launchPort) =>
-        $"{model} is being served on port {servedPort}, and this launch is on port {launchPort}.";
+    //a launch that cannot start its model never talks to the server another model holds at its address, since the engine ignores the model a request names
+    public static string NotServedHolds(string model, int port, string? holder) =>
+        $"{model} is not being served, and the server on :{port} holds {holder ?? "another model"}. Start it with gatto serve start {model}.";
 
     //a session cannot move its address, so a model up elsewhere is opened in a new session
     public static string ServedElsewhereFromSession(string model, int servedPort, string? sessionUrl) =>
@@ -54,13 +46,6 @@ internal static class ServeNotice
         return InkedLine.Of(("model still loaded", CliInk.Plain),
             ((size is null ? "" : $" ({size})") + $" {glyphs.Dot} ", CliInk.Dim),
             CliSurface.Command("gatto serve stop"), (" to eject", CliInk.Dim));
-    }
-
-    private static string? Name(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return null;
-        try { return System.IO.Path.GetFileName(path) is { Length: > 0 } n ? n : null; }
-        catch (Exception) { return null; }
     }
 
     //a size that rounds to zero reads as <0.1 GB, since ~0 GB says nothing is loaded just when a partial file is

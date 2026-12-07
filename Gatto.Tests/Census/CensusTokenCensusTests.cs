@@ -15,7 +15,7 @@ public class CensusTokenCensusTests
         }
 
         Add("ContextWalkCallSiteCensusTests", "Gatto/Cli/Launch/LaunchState.cs", "class LaunchState");
-        Add("LaunchRefusalCensusTests", "Gatto/Cli/GattoApp.cs", "ServeNotice.Refusing(", "return 1;");
+        Add("LaunchRefusalCensusTests", "Gatto/Cli/GattoApp.cs", "ServeNotice.NotServedHolds(", "return 1;");
         Add("PlainFaceCensusTests", "Gatto/Cli/Setup/SetupCommand.cs", "new Setup.Tui.TuiSetupSurface(");
         Add("ServerBinaryCensusTests", "Gatto/Cli/GattoApp.cs", "new ServeManager(", "ManagerFor(", "config.LlamaServer");
         Add("ServerBinaryCensusTests", "Gatto/Cli/Launch/LaunchState.cs", "ManagerFor(");

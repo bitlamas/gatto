@@ -580,7 +580,7 @@ public class ServeCorpusTests : IDisposable
 
     //a reader of a failed start takes the first row, so that row is the failure's own fact
     [Theory]
-    [InlineData("port-held", "port 1235 is held")]
+    [InlineData("port-held", "port 1235 in use")]
     [InlineData("busy", "another gatto is starting a server")]
     [InlineData("already", "already serving")]
     [InlineData("died", "llama-server exited before it became ready")]

@@ -58,7 +58,7 @@ public sealed class LaunchStartLineTests : IDisposable
             CancellationToken.None, GlyphSet.Unicode, row, size: null,
             clock: () => TimeSpan.FromSeconds(10 * ++reads));
 
-        Assert.False(ok);   //the fake pid lookup stops finding the process, so the wait ends as died and reports failure.
+        Assert.Equal(StartEnd.Failed, ok);   //the fake pid lookup stops finding the process, so the wait ends as died and reports failure.
         Assert.All(lines, l => Assert.Contains("test-model…", l.Text, StringComparison.Ordinal));
         var counted = lines.Where(l => l.Text.EndsWith('s')).ToList();
         var shown = string.Join(" | ", counted.Select(l => l.Text));
@@ -82,7 +82,7 @@ public sealed class LaunchStartLineTests : IDisposable
         var ok = await ServerStart.StartAndWaitAsync(manager, ModelOn(1), said.Add, CancellationToken.None,
             GlyphSet.Unicode);
 
-        Assert.False(ok);
+        Assert.Equal(StartEnd.Failed, ok);
         Assert.All(said, s => Assert.DoesNotContain("\n", s, StringComparison.Ordinal));
         Assert.Contains("  load_model: loading model 'm.gguf'", said);
         Assert.Contains("  ggml_vulkan: device memory allocation of 21474836480 failed", said);

@@ -2091,7 +2091,7 @@ public class GattoAppTests : IDisposable
         var output = stdout.ToString();
         Assert.Contains("model: gemma-model", output);
         Assert.Contains("role: coder", output);
-        Assert.DoesNotContain("restart gatto", output);     //no restart notice may appear when the switch is legal.
+        Assert.DoesNotContain("in a new session", output);     //no restart notice may appear when the switch is legal.
     }
 
     [Fact]
@@ -2139,7 +2139,7 @@ public class GattoAppTests : IDisposable
         var output = stdout.ToString();
         Assert.Contains("model: gemma-model", output);
         Assert.Contains("role: pinned-role", output);   //the role switched, and the model shown is the session model rather than the role's pin.
-        Assert.DoesNotContain("restart gatto", output);
+        Assert.DoesNotContain("in a new session", output);
     }
 
     [Fact]
@@ -2162,7 +2162,7 @@ public class GattoAppTests : IDisposable
         var output = stdout.ToString();
         Assert.Contains("model: gemma-4-26b", output);
         Assert.Contains("role: coder", output);
-        Assert.DoesNotContain("restart gatto", output);
+        Assert.DoesNotContain("in a new session", output);
     }
 
     //each switch moves state the next one reads, so a switch that kept a stale copy would send the old model's parts or map
@@ -3267,8 +3267,8 @@ public class GattoAppTests : IDisposable
         var result = RunSwitchModel(home, "other-port");
 
         Assert.False(result.Success);
-        Assert.Contains("8080", result.Message);
-        Assert.Contains("restart gatto", result.Message);
+        Assert.StartsWith("other-port's profile names port 8080, and this session is on ", result.Message, StringComparison.Ordinal);
+        Assert.EndsWith(". Open it with gatto -m other-port in a new session.", result.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -3386,10 +3386,9 @@ public class GattoAppTests : IDisposable
 
         var exit = await GattoApp.RunAsync(new[] { "-m", "model-x" });
 
+        //a redirected stdin cannot be asked, so no start follows and the launch names both models rather than answer as model-y
         Assert.Equal(1, exit);
-        Assert.Contains("model-y", stderr.ToString(), StringComparison.Ordinal);
-        Assert.Contains("gatto serve stop", stderr.ToString(), StringComparison.Ordinal);
-        Assert.Contains("without -m", stderr.ToString(), StringComparison.Ordinal);
+        Assert.Contains(ServeNotice.NotServedHolds("model-x", new Uri(server.BaseUrl).Port, "model-y"), stderr.ToString(), StringComparison.Ordinal);
         //the refusal returns before the REPL is built, so the probe is the only request the server ever sees.
         Assert.True(server.PropsCalled, "the probe must have run, or the refusal proves nothing");
         Assert.Equal(0, server.RequestCount);
@@ -3419,8 +3418,7 @@ public class GattoAppTests : IDisposable
         var exit = await GattoApp.RunAsync(new[] { "-m", "model-x" });
 
         Assert.Equal(0, exit);
-        //the assertion must use without -m, which only the refusal prints. the hint gatto serve stop also prints on an attaching launch, so it cannot stand for a refusal
-        Assert.DoesNotContain("without -m", stderr.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("is not being served", stderr.ToString(), StringComparison.Ordinal);
     }
 
     //a gatto with no -m has not claimed which model it wants, so the mismatch refusal must not reach it
@@ -3448,8 +3446,7 @@ public class GattoAppTests : IDisposable
         var exit = await GattoApp.RunAsync(Array.Empty<string>());
 
         Assert.Equal(0, exit);
-        //the assertion must use without -m, which only the refusal prints. the hint gatto serve stop also prints on an attaching launch, so it cannot stand for a refusal
-        Assert.DoesNotContain("without -m", stderr.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("is not being served", stderr.ToString(), StringComparison.Ordinal);
         Assert.Contains($"using model-y, served on :{new Uri(server.BaseUrl).Port}", stdout.ToString(), StringComparison.Ordinal);
     }
 
@@ -3628,7 +3625,7 @@ public class GattoAppTests : IDisposable
         Assert.DoesNotContain("using model-", stderr, StringComparison.Ordinal);
     }
 
-    //a one-shot probes now, so -m X against a server holding Y refuses there as it does interactively
+    //a one-shot can start nothing, so -m X against a server holding Y refuses rather than answer as Y
     [Fact]
     public async Task DashM_UNDER_P_WHILE_ANOTHER_MODEL_SERVES_REFUSES()
     {
@@ -3637,7 +3634,7 @@ public class GattoAppTests : IDisposable
         await using var owned = server;
 
         Assert.Equal(1, exit);
-        Assert.Contains(ServeNotice.Refusing("model-y.gguf"), stderr, StringComparison.Ordinal);
+        Assert.Contains(ServeNotice.NotServedHolds("model-x", new Uri(server.BaseUrl).Port, "model-y"), stderr, StringComparison.Ordinal);
         Assert.Equal("", stdout);
         Assert.Equal(0, server.RequestCount);
     }
@@ -3671,10 +3668,10 @@ public class GattoAppTests : IDisposable
         ServeRecords.Plant(_home, model, $$"""{"pid":{{pid}},"model":"{{model}}","port":{{port}},"started":"2026-09-15T12:00:00Z"}""");
 
     //a session with the key on and its server answering, the records planted by the caller, quit at once
-    private async Task<(int Exit, string Stdout, string Stderr)> QuitWithTheKey(FakeOpenAiServer server, string input = "/quit")
+    private async Task<(int Exit, string Stdout, string Stderr)> QuitWithTheKey(FakeOpenAiServer server, string input = "/quit", string? baseUrl = null)
     {
         WriteConfig($$$"""
-            {"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},
+            {"endpoints":{"local":{"base_url":"{{{baseUrl ?? server.BaseUrl}}}"}},
              "default_endpoint":"local","default_model":"model-x","stop_server_on_exit":true}
             """);
         WriteModelWithOwnFile("model-x", port: 1);
@@ -3778,24 +3775,24 @@ public class GattoAppTests : IDisposable
         Assert.Contains("gatto won't close a server gatto didn't start", stdout, StringComparison.Ordinal);
     }
 
-    //the launch keeps its address, so its model up on another port is said on stderr and nothing is started or asked
+    //base_url on another port loses to the model's live record, so the session is the record's and the exit stops that server
     [Fact]
-    public async Task A_LAUNCH_OF_A_MODEL_SERVED_ON_ANOTHER_PORT_EXITS_1()
+    public async Task A_LIVE_RECORDS_PORT_WINS_OVER_LOCAL_BASE_URL()
     {
         await using var server = new FakeOpenAiServer();
+        using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
         UseHome();
-        var port = new Uri(server.BaseUrl).Port;
         var x = new LiveProc(7001);
         using var servers = Servers(x);
-        PlantServer("model-x", x.Pid, port + 1);
+        PlantServer("model-x", x.Pid, new Uri(server.BaseUrl).Port);
 
-        var (exit, stdout, stderr) = await QuitWithTheKey(server);
+        var (exit, _, stderr) = await QuitWithTheKey(server, baseUrl: "http://127.0.0.1:41937");
 
-        Assert.Equal(1, exit);
-        Assert.Contains(ServeNotice.ServedElsewhere("model-x", port + 1, port), stderr, StringComparison.Ordinal);
+        Assert.Equal(0, exit);
+        Assert.True(server.PropsCalled, "the probe must have reached the record's port");
         Assert.Equal(0, _spawns);
-        Assert.Equal(0, x.Kills);
-        Assert.Equal(0, server.RequestCount);
+        Assert.Equal(1, x.Kills);
+        Assert.DoesNotContain("is not being served", stderr, StringComparison.Ordinal);
     }
 
     //a session cannot move its address, so /model to a model up on another port is refused and that server keeps running
@@ -3806,8 +3803,11 @@ public class GattoAppTests : IDisposable
         using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
         UseHome();
         var port = new Uri(server.BaseUrl).Port;
+        //the session's own server is up, or a bare launch beside one other server would adopt it
+        var x = new LiveProc(7001);
         var c = new LiveProc(7002);
-        using var servers = Servers(c);
+        using var servers = Servers(x, c);
+        PlantServer("model-x", x.Pid, port);
         WriteModelWithOwnFile("model-c", port: 1);
         var record = PlantServer("model-c", c.Pid, port + 1);
 

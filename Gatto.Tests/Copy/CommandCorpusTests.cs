@@ -169,7 +169,7 @@ public class CommandCorpusTests : IDisposable
     [Fact]
     public void THE_REFUSAL_IS_BARE_ON_STDERR()
     {
-        var text = "--- stderr ---\n" + ServeNotice.Refusing(CorpusFacts.ModelId + ".gguf") + "\n";
+        var text = "--- stderr ---\n" + ServeNotice.NotServedHolds(CorpusFacts.LongModelId, CorpusFacts.Port, CorpusFacts.ModelId) + "\n";
         CopyGolden.Check("notice-bare-stderr", CorpusDriver.Visible(text));
     }
 

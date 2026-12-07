@@ -1,2 +1,2 @@
 --- stderr ---
-qwen3.6-35b-a3b.gguf is running. Stop it with gatto serve stop, or open gatto without -m to talk to qwen3.6-35b-a3b.gguf. Running several servers at once comes later.
+qwen3.8-flash-next-q4-k-xl-dn4 is not being served, and the server on :1235 holds qwen3.6-35b-a3b. Start it with gatto serve start qwen3.8-flash-next-q4-k-xl-dn4.

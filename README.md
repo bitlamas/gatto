@@ -78,15 +78,17 @@ A role is a seat for gatto: a small JSON file that can name a model, append a pr
 
 ## llama.cpp serving
 
-`gatto serve` runs `llama-server.exe` for you, from the model's own settings:
+`gatto serve` runs `llama-server.exe` for you, from the model's own settings. Several servers can run at once, one for each model:
 
 ```powershell
 gatto serve start <model>   # spawns, polls /health, records pid+port
-gatto serve status
-gatto serve stop
+gatto serve status          # one row for each server
+gatto serve stop <model>    # or --all, or no model to pick one
 ```
 
-When you start a session, gatto launches the engine for you. When you close gatto, the engine keeps running by default: run `gatto serve stop` to eject the model, or set `"stop_server_on_exit": true` in `gatto.json`, but unless you're running one single gatto session at a time it can be frustrating to get your server closed with other sessions open.
+If another server holds the model's port, gatto starts the model on the next free port and prints that port.
+
+When you start a session, gatto launches the engine for you. `gatto -m <model>` starts that model beside the servers that already run. A bare `gatto` with its default model down and one other server up uses that server. When you close gatto, the engine keeps running by default: run `gatto serve stop <model>` to eject the model, or set `"stop_server_on_exit": true` in `gatto.json`, but unless you're running one single gatto session at a time it can be frustrating to get your server closed with other sessions open.
 
 ## building from source
 

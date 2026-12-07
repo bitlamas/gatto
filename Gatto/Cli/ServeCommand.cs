@@ -130,7 +130,7 @@ internal static class ServeCommand
         manager.Stop(stopId, Gatto.Roles.Serve.NullServeListener.Instance);
 
         if (await ServerStart.StartAndWaitAsync(manager, incoming, say, CancellationToken.None, glyphs ?? Gatto.Terminal.GlyphSet.Unicode, onPort: onPort)
-            .ConfigureAwait(false)) return true;
+            .ConfigureAwait(false) == StartEnd.Started) return true;
 
         if (previous is null)
         {
@@ -141,7 +141,7 @@ internal static class ServeCommand
 
         say($"loading {previous.Id} back{(glyphs ?? Gatto.Terminal.GlyphSet.Unicode).Ellipsis}");
         if (await ServerStart.StartAndWaitAsync(manager, previous, say, CancellationToken.None, glyphs ?? Gatto.Terminal.GlyphSet.Unicode, onPort: onPort)
-            .ConfigureAwait(false)) return false;
+            .ConfigureAwait(false) == StartEnd.Started) return false;
 
         //with both models gone the sentence names a reboot, memory a dead process still holds is the likely cause
         say($"couldn't restart {previous.Id} either; a reboot may be needed to reclaim GPU memory.");

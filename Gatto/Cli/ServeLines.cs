@@ -120,10 +120,10 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
 
     //the port moved before the server started, so the row comes before the ready row and names both ports
     public void PortMoved(string model, int wanted, int took) =>
-        Row(Happened($"port {wanted} is held"), Sep, Model(model), Happened($" takes {took}"));
+        Row(Happened($"port {wanted} in use"), Sep, Model(model), Happened($" on {took}"));
 
     public void PortHeld(string model, int port) =>
-        Row(Happened($"port {port} is held"), Sep, Model(model), Happened(" not started"));
+        Row(Happened($"port {port} in use"), Sep, Model(model), Happened(" not started"));
 
     //no screen quotes how long the start waited for the lock
     public void StartBusy(string model) =>
@@ -138,7 +138,7 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
     //the process is gone and something still listens, so the row says both and claims nothing about why
     public void StoppedPortHeld(string model, int pid, int port) =>
         Row(Happened("stopped "), Model(model), Machinery($" (pid {pid})"), Sep,
-            Happened($"port {port} is still held"));
+            Happened($"port {port} still in use"));
 
     //it explains what gatto did not do, so it is a sentence. the pid is left alone, it belongs to another program now
     public void NotOurs(int pid, string processName) =>
@@ -250,7 +250,7 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
             outcome.Result switch
             {
                 ServeManager.StopResult.Stopped when outcome.HeldPort is int port =>
-                    new(InkedLine.Of(($"llama-server stopped and port {port} is still held", CliInk.Plain)), true),
+                    new(InkedLine.Of(($"llama-server stopped and port {port} is still in use", CliInk.Plain)), true),
                 ServeManager.StopResult.Stopped => new(Stopped(outcome.Model, glyphs), false),
                 ServeManager.StopResult.KillFailed => new(InkedLine.Of((Failed(outcome.Pid, outcome.Error), CliInk.Plain)), true),
                 //a session that never had a server hears nothing, a line on every exit stops being read

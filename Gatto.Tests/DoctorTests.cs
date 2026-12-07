@@ -336,7 +336,7 @@ public class DoctorTests : IDisposable
         Assert.Contains("'test-model'", line);
         Assert.Contains("model file not found", line);
         Assert.Contains("fix the listed model(s)", line);
-        Assert.Contains($"or their files under {Path.Combine(_home, "models")}, or gatto.json's local.base_url", line);
+        Assert.EndsWith($"or their files under {Path.Combine(_home, "models")}", line.TrimEnd('\r'));
     }
 
     [Fact]
@@ -365,29 +365,93 @@ public class DoctorTests : IDisposable
         Assert.DoesNotContain("model file not found", line);   //only the projector is missing, so the model phrase must stay out.
     }
 
+    //a server can start on a port its profile does not name, so base_url on another port is no model problem
     [Fact]
-    public async Task Check3_LocalBaseUrlPortMismatchesActiveModelPort_Fails()
+    public async Task Check3_a_local_base_url_on_another_port_than_the_default_models_is_no_model_problem()
     {
         WriteGreenHome();
+        WriteLocal("http://127.0.0.1:9999");
+        var doctor = NewDoctor(HealthyClient());
+        var output = new StringWriter();
+
+        var exit = await doctor.RunAsync(_home, _cwd, output, CancellationToken.None);
+
+        Assert.Equal(0, exit);
+        Assert.StartsWith("✓", Line(output, "models:"));
+    }
+
+    //rewrites gatto.json of the green home with the local endpoint's base_url, or with none
+    private void WriteLocal(string? baseUrl) =>
         File.WriteAllText(Path.Combine(_home, "gatto.json"), $$"""
             {
-              "endpoints": { "local": { "base_url": "http://127.0.0.1:9999" } },
+              "endpoints": { "local": {{(baseUrl is null ? "{}" : $"{{ \"base_url\": \"{baseUrl}\" }}")}} },
               "default_endpoint": "local",
               "default_model": "test-model",
               "llama_server": "{{_llamaServerPath.Replace("\\", "\\\\")}}",
               "glyphs": "unicode"
             }
             """);
-        var doctor = NewDoctor(HealthyClient());
+
+    //every url the doctor reads, each answered healthy
+    private static HttpClient RecordingClient(List<string> seen) => new(new FakeHandler
+    {
+        Respond = req => { lock (seen) seen.Add(req.RequestUri!.ToString()); return new HttpResponseMessage(HttpStatusCode.OK); },
+    });
+
+    private Doctor DoctorWith(HttpClient http, params Gatto.Roles.Serve.RunningInfo[] running) =>
+        new(http, probeBinary: _ => new ProbeResult(ProbeShape.ClassicServer, "version: 10076 (fake)"), runningServers: () => running);
+
+    private static Gatto.Roles.Serve.RunningInfo Up(string model, int port) => new(model, port, "2026-09-15T12:00:00Z");
+
+    //the default started on a moved port answers there, whatever base_url names
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Check1_reads_the_default_models_record_port(bool baseUrlSet)
+    {
+        WriteGreenHome();
+        WriteLocal(baseUrlSet ? $"http://127.0.0.1:{Port}" : null);
+        var seen = new List<string>();
         var output = new StringWriter();
 
-        var exit = await doctor.RunAsync(_home, _cwd, output, CancellationToken.None);
+        var exit = await DoctorWith(RecordingClient(seen), Up("test-model", Port + 1)).RunAsync(_home, _cwd, output, CancellationToken.None);
+
+        Assert.Equal(0, exit);
+        Assert.Equal($"✓ server reachable: http://127.0.0.1:{Port + 1}", Line(output, "server reachable").TrimEnd('\r'));
+        Assert.Equal([$"http://127.0.0.1:{Port + 1}/health"], seen.Where(u => u.EndsWith("/health", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Check1_with_no_record_probes_base_url_else_the_profiles_port(bool baseUrlSet)
+    {
+        WriteGreenHome();
+        WriteLocal(baseUrlSet ? "http://127.0.0.1:9999" : null);
+        var seen = new List<string>();
+        var output = new StringWriter();
+
+        var exit = await DoctorWith(RecordingClient(seen)).RunAsync(_home, _cwd, output, CancellationToken.None);
+
+        Assert.Equal(0, exit);
+        Assert.Equal([baseUrlSet ? "http://127.0.0.1:9999/health" : $"http://127.0.0.1:{Port}/health"],
+            seen.Where(u => u.EndsWith("/health", StringComparison.Ordinal)));
+    }
+
+    //another model's server on the default's port would answer the probe, so the row says the default is down and sends nothing
+    [Fact]
+    public async Task Check1_with_the_default_down_and_another_of_ours_on_its_port_says_not_served()
+    {
+        WriteGreenHome();
+        WriteLocal(null);
+        var seen = new List<string>();
+        var output = new StringWriter();
+
+        var exit = await DoctorWith(RecordingClient(seen), Up("other-model", Port)).RunAsync(_home, _cwd, output, CancellationToken.None);
 
         Assert.Equal(1, exit);
-        var line = Line(output, "models:");
-        Assert.StartsWith("✗", line);
-        Assert.Contains("does not match model 'test-model' port", line);
-        Assert.Contains("fix the listed model(s)", line);
+        Assert.Equal("✗ server reachable: test-model is not being served · run: gatto serve start test-model", Line(output, "server reachable").TrimEnd('\r'));
+        Assert.DoesNotContain(seen, u => u.EndsWith("/health", StringComparison.Ordinal));
     }
 
     //an extension may contribute the default endpoint, and doctor runs no extension, so a role resolving there is not a problem
@@ -1090,20 +1154,6 @@ public class DoctorTests : IDisposable
             $$"""{"files":[{"path":"{{_modelPath.Replace("\\", "\\\\")}}","active":true}],"port":{{port}},"context":8192,"llama_server":"{{enginePath.Replace("\\", "\\\\")}}"}""");
     }
 
-    //the seat with no role takes part in the one-server check, so a role pinned to another server still gets its info line
-    [Fact]
-    public async Task A_ROLE_PINNED_TO_ANOTHER_SERVER_THAN_THE_SEAT_WITH_NO_ROLE_GETS_THE_INFO_LINE()
-    {
-        WriteGreenHome();
-        WriteModel("second-model", Port + 1, _llamaServerPath);
-        WriteRole("pinned", """{"model":"second-model"}""");
-        var output = new StringWriter();
-
-        await NewDoctor(HealthyClient()).RunAsync(_home, _cwd, output, CancellationToken.None);
-
-        Assert.Contains("roles 'default' and 'pinned' target different gatto-managed servers", output.ToString(), StringComparison.Ordinal);
-    }
-
     private static List<string> EngineRows(StringWriter output) =>
         [.. output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(l => l.TrimEnd('\r')).Where(l => l.Length > 2 && l[2..].StartsWith("llama_server", StringComparison.Ordinal))];
@@ -1731,8 +1781,9 @@ public class DoctorTests : IDisposable
         Assert.DoesNotContain("llama-server is running", output.ToString());
     }
 
+    //several servers run at once, so two roles on two ports need no note
     [Fact]
-    public async Task Doctor_notes_two_roles_targeting_different_managed_servers()
+    public async Task No_row_says_one_at_a_time_for_two_roles_on_two_ports()
     {
         WriteGreenHome();
         var model2 = Path.Combine(_home, "models", "test-model2");
@@ -1744,10 +1795,8 @@ public class DoctorTests : IDisposable
         var output = new StringWriter();
         var exit = await NewDoctor(HealthyClient()).RunAsync(_home, _cwd, output, CancellationToken.None);
 
-        Assert.Equal(0, exit);                    //the note is an info line, so doctor exits zero
-        var line = Line(output, "one at a time");
-        Assert.StartsWith("i ", line);
-        Assert.Contains("serve stop", line);
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("one at a time", output.ToString(), StringComparison.Ordinal);
     }
 
     private async Task<(int Exit, string Text)> RunDoctorOn(string configJson, HttpClient client)

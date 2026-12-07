@@ -451,6 +451,8 @@ public static class GattoApp
         private HttpClient probeHttp = null!;
         private long? servedBytes;
         private (string, CliInk)[]? servedLine;
+        //the model another server holds at the launch's address, set aside because the launch named its own, or null
+        private string? rival;
         private Gatto.Core.Sandbox.SandboxState? sandbox;
         private string? sandboxLine, residueLine;
         private IToolContext toolCtx = null!;
@@ -498,10 +500,11 @@ public static class GattoApp
             RegisterTools();
             BuildPrompters();
             if (await ProbeLaunchAsync() is { } probeExit) return probeExit;
+            if (await StartServerAsync() is { } startExit) return startExit;
             await StartSandboxAsync();
             BuildClient();
             await CheckWindowAsync();
-            await ServeAsync();
+            await ReadServedWindowAsync();
             if (CommitExtensions() is { } commitExit) return commitExit;
             BuildLoop();
             if (args.Prompt is null) { state.WarnSeatTools(); state.WarnWriteDirShell(); }   //run_agent registers inside BuildLoop, so only here is the registry whole
@@ -950,23 +953,28 @@ public static class GattoApp
             servedBytes = null;
             servedLine = null;
             servedInSession = false;
+            rival = null;
             if (state.ServedHere() && state.Model is not null && state.LaunchBaseUrl is not null)   //a one-shot probes too, since it is one bounded read and never a start
             {
-                //this launch keeps its own address, so its model served on another port is said and never started a second time
-                if (ServeCommand.PortOf(state.LaunchBaseUrl) is int launchPort
-                    && ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config)).Running(state.Model.Id) is { } elsewhere
-                    && elsewhere.Port != launchPort)
+                var manager = ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config));
+                //a resumed session and a role with no model line name nothing, so they may adopt the one server up
+                var named = args.Model is not null || (!args.Continue && state.RoleNamesModel(launchRole));
+                var pick = LaunchPick.Decide(named, state.Model.Id, manager.Running());
+                var adopted = false;
+                if (pick.Port is int pickedPort && pick.Model != state.Model.Id)
                 {
-                    Console.Error.WriteLine(ServeNotice.ServedElsewhere(state.Model.Id, elsewhere.Port, launchPort));
-                    return 1;
+                    //the one other server up is armed at its record's port, and a profile that does not resolve leaves the launch as it was
+                    var before = state.LaunchBaseUrl;
+                    state.LaunchBaseUrl = $"http://127.0.0.1:{pickedPort}";
+                    if (state.ResolveServed(launchRole, pick.Model) is { } adoptedRes) { Adopt(adoptedRes); adopted = true; }
+                    else state.LaunchBaseUrl = before;
                 }
 
-                //a loading server of ours answers nothing, so wait for it on a live line first, or the launch asks for a second start. -p keeps stdout for the model and reads it as unanswered
-                if (args.Prompt is null && Uri.TryCreate(state.LaunchBaseUrl, UriKind.Absolute, out var waitUri))
+                //a loading server of ours answers nothing, so wait for the picked model's own on a live line first. -p keeps stdout for the model and reads it as unanswered
+                if (args.Prompt is null && pick.Port is not null && pick.Model == state.Model.Id)
                 {
                     using var loadingLine = new TickLine(Console.Out, launchTheme is not null, blankBeforeFirst: true);
-                    await ServerStart.AwaitOursLoadingAsync(
-                        ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config)), waitUri.Port,
+                    await ServerStart.AwaitOursLoadingAsync(manager, state.Model.Id,
                         Gatto.Roles.Audition.AuditionRunner.ReadyBudget,
                         LoadingLine.Over(loadingLine, glyphs, launchTheme), id => SizeWordsOnDiskOrNull(home, id),
                         CancellationToken.None);
@@ -974,16 +982,17 @@ public static class GattoApp
                 var loadedFrom = Stopwatch.GetTimestamp();
                 var launchLoaded = await ServeProbe.ProbeAsync(probeHttp, state.LaunchBaseUrl, CancellationToken.None, state.Endpoint.ApiKey, probeDeadline);   //the chat client's own key, since /props sits behind the server's api key and a keyed server would read as unknown
                 probeTicks += Stopwatch.GetTimestamp() - loadedFrom;
-                //computed once, so the refusal and the arm cannot end up describing two different servers
+                //computed once, so the set-aside answer and the arm cannot end up describing two different servers
                 var launchMismatch = ModelSwitch.DescribeProbe(state.Model, launchLoaded, modelsDir);
-                state.LaunchServing = new ServingProbe(launchLoaded?.NCtx, launchLoaded?.Capability ?? ThinkCapability.None, launchLoaded?.Vision);
-
-                //an explicit -m against a server holding another model refuses, and -m X attaches to X
-                if (args.Model is not null && launchMismatch is not null)   //the mismatch comes from DescribeProbe, where unknown never counts as one
+                if (pick.IgnoreOthers)
                 {
-                    Console.Error.WriteLine(ServeNotice.Refusing(launchLoaded?.ModelPath));
-                    return 1;
+                    //a rival of ours still loading answers nothing yet, so its record names it before the probe can
+                    rival = ServeCommand.PortOf(state.LaunchBaseUrl) is int launchPort && manager.OnPort(launchPort) is { } onLaunch
+                        && onLaunch.Model != state.Model.Id ? onLaunch.Model
+                        : launchMismatch?.Name;
+                    if (launchMismatch is not null) { launchLoaded = null; launchMismatch = null; }
                 }
+                state.LaunchServing = new ServingProbe(launchLoaded?.NCtx, launchLoaded?.Capability ?? ThinkCapability.None, launchLoaded?.Vision);
 
                 if (launchLoaded is not null)
                 {
@@ -999,7 +1008,7 @@ public static class GattoApp
                         : state.ResolveServed(launchRole, held.Name) is { } servedRes ? Arm(servedRes, port)
                         : ServeNotice.UsingOtherPort(defaultId, port, held.Name);
                     //the launch screen goes unread once a server is up, so anything other than the default being served is said inside the session
-                    servedInSession = unnamed || launchMismatch is not null;
+                    servedInSession = unnamed || launchMismatch is not null || adopted;
                 }
             }
             return null;
@@ -1152,9 +1161,10 @@ public static class GattoApp
             state.ReasoningHistory = state.Model?.Profile.ReasoningHistory ?? ReasoningHistory.All;
         }
 
-        private async Task ServeAsync()
+        //before the client is built, since the client keeps the address it was built for and a start can move the port
+        private async Task<int?> StartServerAsync()
         {
-            //said after the launch's warnings, so a user who left a server up knows nothing started behind their back. a line the session says is not said here too
+            //said before the start, so a user who left a server up knows nothing started behind their back. a line the session says is not said here too
             if (servedLine is not null && (args.Prompt is not null || !servedInSession))
                 ServeNotice.SayUsing(new CliSurface(args.Prompt is null ? Console.Out : Console.Error, launchTheme, glyphs),
                     glyphs, servedLine, blank: args.Prompt is null);   //stderr under -p, where stdout is the model's text
@@ -1177,16 +1187,50 @@ public static class GattoApp
                 using var startingLine = new TickLine(Console.Out, launchTheme is not null, blankBeforeFirst: true);
                 //measured before the wait, so the last rung can name the size while the wait is still running
                 var loadingBytes = Gatto.Core.Acquire.ModelDiscovery.SetBytesOrNull(state.Model.Profile.ActivePath);
-                serverAlreadyUp = await ServerStart.StartAndWaitAsync(
+                var end = await ServerStart.StartAndWaitAsync(
                     manager, state.Model, m => { startingLine.Finish(); warn.Warn(m); }, CancellationToken.None,
                     glyphs, LoadingLine.Over(startingLine, glyphs, launchTheme),
                     loadingBytes is { } b ? SizeWords.Gb(b, approx: true) : null,
-                    onPort: ServeCommand.PortOf(state.LaunchBaseUrl));
-                if (serverAlreadyUp) servedBytes = loadingBytes;
+                    moved: (model, wanted, took) => startingLine.Note(MovedRow(model, wanted, took)), attachIfLive: true);
+                if (end is StartEnd.Busy) return 1;
+                //a failed start leaves the session on its own address, unless another model holds it
+                if (end is StartEnd.Failed && rival is not null) return 1;
+                serverAlreadyUp = end is StartEnd.Started or StartEnd.AlreadyLive;
+                if (serverAlreadyUp)
+                {
+                    servedBytes = loadingBytes;
+                    //the client is built after this, at the port the record holds
+                    state.Endpoint = state.Endpoint with { BaseUrl = state.LocalAddress(state.Model, state.Endpoint.BaseUrl) };
+                    state.LaunchBaseUrl = state.Endpoint.BaseUrl;
+                }
+            }
+            else if (rival is not null && state.Model is not null && ServeCommand.PortOf(state.LaunchBaseUrl) is int heldPort)
+            {
+                //no start can follow, and going on would answer as the model the server holds
+                Console.Error.WriteLine(ServeNotice.NotServedHolds(state.Model.Id, heldPort, rival));
+                return 1;
             }
             else if (autoServe is AutoServeAction.Hint && state.Model is not null)   //a declined start still says so, or the session opens on a server that never answers
                 warn.Warn($"nothing is serving {state.Model.Id}. gatto serve start {state.Model.Id} when you want it.");
 
+            //the port a swap keeps and a down model with the same profile port is armed on, set once
+            if (state.ServedHere() && state.Model is not null)
+                state.LaunchHomePort = ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config)).Running(state.Model.Id) is not null
+                    ? state.Model.Profile.Port : ServeCommand.PortOf(state.LaunchBaseUrl);
+            return null;
+        }
+
+        //the row a start says when its profile's port is held, painted as the serve command paints it
+        private string MovedRow(string model, int wanted, int took)
+        {
+            var text = new StringWriter();
+            new ServeLines(new CliSurface(text, launchTheme, glyphs), glyphs).PortMoved(model, wanted, took);
+            return text.ToString().TrimEnd('\r', '\n');
+        }
+
+        //after the client and the window, since the budget it corrects is set by the client's build
+        private async Task ReadServedWindowAsync()
+        {
             //read after any start so -p and an auto-served launch both see the server, and only a server holding this model speaks for its window
             if (state.ServedHere() && state.Model is not null && state.LaunchBaseUrl is not null && !state.Cloud)
             {

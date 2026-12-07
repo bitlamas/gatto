@@ -60,6 +60,8 @@ internal sealed class LaunchState(
     //the skills the last read found, the one set the list, /skills and the gate use, replaced only where a composition commits
     internal SkillSet Skills = SkillSet.Empty;
     internal string? LaunchBaseUrl;
+    //the profile port of the model whose server of ours the launch reached, or the session's port on a server gatto does not run. a swap and a stop leave it
+    internal int? LaunchHomePort;
     internal bool Cloud;
     internal int? ContextBudget;
     internal ReasoningHistory ReasoningHistory;
@@ -290,9 +292,7 @@ internal sealed class LaunchState(
             var resolved = model.Profile.ApiKey is { Length: > 0 } modelApiKey
                 ? ep with { ApiKey = modelApiKey }
                 : ep;
-            endpoint = resolved.BaseUrl is null   //an explicit base_url wins, else the model's port, so a null base_url never reaches the client's fail-closed backstop
-                ? resolved with { BaseUrl = $"http://127.0.0.1:{model.Profile.Port}" }
-                : resolved;
+            endpoint = resolved with { BaseUrl = LocalAddress(model, resolved.BaseUrl) };   //never null, so no local model reaches the client's fail-closed backstop
         }
         else
         {
@@ -360,6 +360,29 @@ internal sealed class LaunchState(
 
     //gatto starts, probes, sizes and stops only the server of the endpoint named local, a model folder found on another endpoint supplies its model parts alone
     internal bool ServedHere() => EndpointName == "local";
+
+    //where a local model is: its live record, else the session's address when its profile names the session's port or home port, else base_url, else its profile
+    internal string LocalAddress(Model model, string? baseUrl)
+    {
+        var sessionPort = ServedHere() ? ServeCommand.PortOf(LaunchBaseUrl) : null;
+        //a port the session or base_url already names keeps that spelling, so the address compares equal as a string
+        string At(int port) =>
+            port == sessionPort ? LaunchBaseUrl!
+            : ServeCommand.PortOf(baseUrl) == port ? baseUrl!
+            : $"http://127.0.0.1:{port}";
+        if (GattoApp.ManagerFor(home, ServeCommand.ServerBinaryFor(model, config)).Running(model.Id) is { } up) return At(up.Port);
+        //a model that is down and would serve where this session's model was to serve swaps there, never moved
+        if (sessionPort is not null && (model.Profile.Port == LaunchHomePort || model.Profile.Port == sessionPort)) return LaunchBaseUrl!;
+        return baseUrl ?? At(model.Profile.Port);
+    }
+
+    //whether the role file names a model of its own, read before a resolution writes the effective one into it
+    internal bool RoleNamesModel(string roleArg)
+    {
+        if (RoleFile.IsDefault(roleArg)) return false;
+        try { return RoleFile.Load(rolesDir, roleArg).Model is not null; }
+        catch (GattoConfigException) { return false; }
+    }
 
     //a role's tools key is the seat's whole list, so the loop and /tools read the one registry and the manifest keeps its order
     internal void ArmSeatTools(RoleFile r) => Tools.Allow(r.Tools);
@@ -623,22 +646,18 @@ internal sealed class LaunchState(
         var serveManager = GattoApp.ManagerFor(home, ServeCommand.ServerBinaryFor(outgoing, config));
         var sessionPort = ServeCommand.PortOf(LaunchBaseUrl);
 
-        //the target's own record is read before the port guard, which would refuse it by its profile's port. up here arms, up elsewhere is refused
-        int? livePort = null;
-        if (LoadedIdOrNull(modelsDir, requestedModel) is { } targetId && serveManager.Running(targetId) is { } up)
-        {
-            if (up.Port != sessionPort)
-                return new ModelSwitchResult(false, targetId, null, null,
-                    ServeNotice.ServedElsewhereFromSession(targetId, up.Port, LaunchBaseUrl), null, null);
-            livePort = up.Port;
-        }
+        //the target's own record is read before the port guard, so a model up elsewhere is refused with the sentence that names its own port
+        if (LoadedIdOrNull(modelsDir, requestedModel) is { } targetId && serveManager.Running(targetId) is { } up && up.Port != sessionPort)
+            return new ModelSwitchResult(false, targetId, null, null,
+                ServeNotice.ServedElsewhereFromSession(targetId, up.Port, LaunchBaseUrl), null, null);
 
         //the index and the list are cut against the model being switched to, so each is a delegate rather than a value read up front
+        var localBaseUrl = endpoints.TryGetValue("local", out var localEp) ? localEp.BaseUrl : null;
         var outcome = ModelSwitch.Decide(
             modelsDir, home, requestedModel, Role, contextFiles, Endpoint.Thinking, LaunchBaseUrl, SessionId, cwd,
             loadMemory: LoadMemory, policyLines: PolicyFor(Role),
             cutSkills: config.SkillsList ? m => SkillList.Cut(skills.Skills, SkillsBudget(m)) : null,
-            livePort: livePort);
+            addressPort: m => ServeCommand.PortOf(LocalAddress(m, localBaseUrl)));
         if (!outcome.Success || outcome.Model is null || outcome.Composition is null)
             return new ModelSwitchResult(false, outcome.ModelId, outcome.SystemText, outcome.ContextBudget,
                 outcome.Message, null, null);   //no probe on a failed switch, nothing changed
@@ -659,7 +678,7 @@ internal sealed class LaunchState(
                     .GetAwaiter().GetResult();
             },
             Start: m => ServerStart.StartAndWaitAsync(serveManager, m, warn.Warn, CancellationToken.None, glyphs, onPort: sessionPort)
-                .GetAwaiter().GetResult());
+                .GetAwaiter().GetResult() == StartEnd.Started);
 
         if (ModelSwitchDeed.Run(outcome, outgoing, serveManager, sessionPort,   //the serving change, then the persist, then the arm, in that order
                 deedAsk, confirmed, warn.Warn, deed) is { } settled)   //confirmed means the wizard's done step already asked, and it reaches only the deed's swap confirm
@@ -978,8 +997,9 @@ internal sealed class LaunchState(
         var merged = RoleMerge.ForChild(called, Role);
         //another endpoint is refused by name before its model resolves, since the merge hands it the caller's model and that refusal would name the wrong thing
         var wanted = launchEndpoint ?? merged.Endpoint ?? config.DefaultEndpoint;
-        if (endpoints.TryGetValue(wanted, out var wantedEp) && wantedEp.BaseUrl is not null   //a local endpoint with no base_url takes the model's port, which only the full resolution knows
-            && (!string.Equals(wantedEp.BaseUrl, LaunchBaseUrl, StringComparison.OrdinalIgnoreCase) || wantedEp.Wire != Endpoint.Wire))
+        //a local model's address is judged after it resolves, since a live record can put it on another port than base_url
+        if (endpoints.TryGetValue(wanted, out var wantedEp) && wantedEp.BaseUrl is not null
+            && ((wanted != "local" && !string.Equals(wantedEp.BaseUrl, LaunchBaseUrl, StringComparison.OrdinalIgnoreCase)) || wantedEp.Wire != Endpoint.Wire))
             return $"role '{called.Name}' wants endpoint '{wanted}', this session is on '{EndpointName}'";
         RoleResolution res;
         try { res = ResolveLoaded(merged); }

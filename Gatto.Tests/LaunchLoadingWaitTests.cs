@@ -55,7 +55,7 @@ public sealed class LaunchLoadingWaitTests : IDisposable
         var lines = new List<string>();
 
         var readiness = await ServerStart.AwaitOursLoadingAsync(
-            manager, port, TimeSpan.FromSeconds(10), Row(lines), _ => "~23.8 GB", CancellationToken.None);
+            manager, "loading-model", TimeSpan.FromSeconds(10), Row(lines), _ => "~23.8 GB", CancellationToken.None);
 
         Assert.Equal(ServerReadiness.Ready, readiness);
         Assert.Equal(3, server.RequestCount);
@@ -65,13 +65,13 @@ public sealed class LaunchLoadingWaitTests : IDisposable
     }
 
     [Fact]
-    public async Task A_SERVER_OF_OURS_ON_ANOTHER_PORT_IS_NOT_WAITED_FOR()
+    public async Task ANOTHER_MODELS_SERVER_OF_OURS_ON_THE_LAUNCH_PORT_IS_NOT_WAITED_FOR()
     {
         await using var server = new FakeOpenAiServer();
         var port = new Uri(server.BaseUrl).Port;
-        var manager = Manager(servedPort: port + 1);   //the recorded port differs from the launch port, so the record is compared and no request may be sent.
+        var manager = Manager(servedPort: port);   //the record holds another model on this very port, so the wait for the launch's model sends no request.
 
-        var readiness = await ServerStart.AwaitOursLoadingAsync(manager, port, TimeSpan.FromSeconds(10),
+        var readiness = await ServerStart.AwaitOursLoadingAsync(manager, "wanted-model", TimeSpan.FromSeconds(10),
             Silent(), null, CancellationToken.None);
 
         Assert.Null(readiness);
@@ -82,10 +82,9 @@ public sealed class LaunchLoadingWaitTests : IDisposable
     public async Task NO_SERVER_OF_OURS_IS_NOT_WAITED_FOR()
     {
         await using var server = new FakeOpenAiServer();
-        var port = new Uri(server.BaseUrl).Port;
         var manager = Manager(servedPort: null);
 
-        var readiness = await ServerStart.AwaitOursLoadingAsync(manager, port, TimeSpan.FromSeconds(10),
+        var readiness = await ServerStart.AwaitOursLoadingAsync(manager, "loading-model", TimeSpan.FromSeconds(10),
             Silent(), null, CancellationToken.None);
 
         Assert.Null(readiness);

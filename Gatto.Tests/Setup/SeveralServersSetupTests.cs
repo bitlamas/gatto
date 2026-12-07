@@ -176,10 +176,10 @@ public class SeveralServersSetupTests : IDisposable
         Assert.Equal([("c", 41801), ("b", 41803)], _spawned);
         var text = said.ToString();
         Assert.Equal(1, Count(text, "putting b back"));
-        Assert.Equal(1, Count(text, "port 41801 is held"));
-        Assert.Contains("b takes 41803", text, StringComparison.Ordinal);
+        Assert.Equal(1, Count(text, "port 41801 in use"));
+        Assert.Contains("b on 41803", text, StringComparison.Ordinal);
         Assert.Contains("b is back", text, StringComparison.Ordinal);
-        Assert.True(text.IndexOf("b takes 41803", StringComparison.Ordinal) < text.IndexOf("b is back", StringComparison.Ordinal));
+        Assert.True(text.IndexOf("b on 41803", StringComparison.Ordinal) < text.IndexOf("b is back", StringComparison.Ordinal));
     }
 
     [Fact]

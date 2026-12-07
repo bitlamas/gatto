@@ -63,10 +63,13 @@ public sealed class Doctor(
         //the glyph set is resolved once here and handed to every check that draws a mark, the same resolver the banner uses
         var g = CommandBanner.GlyphsFor(home);
 
+        //read once, so the reachable check and the running rows describe the same servers
+        var running = runningServers?.Invoke() ?? [];
+
         //the checks print in the numbered order, and config and models are resolved once above so the checks that need them never re-parse
         var results = new List<CheckResult>
         {
-            await CheckServerAsync(config, loadedModels, g, ct).ConfigureAwait(false),
+            await CheckServerAsync(config, loadedModels, running, g, ct).ConfigureAwait(false),
         };
 
         //every non-local endpoint with a base_url gets a reachability check, the local one keeps CheckServerAsync
@@ -80,7 +83,7 @@ public sealed class Doctor(
         {
             CheckConfig(config, configError, configPath, g),
             CheckModels(modelsDir, Gatto.Core.Acquire.ModelLocation.SuggestedDir(home, config?.WeightsRoot),
-                modelIds, loadedModels, config, g),
+                modelIds, loadedModels, g),
             CheckRoles(rolesDir, home, config, g, conflicts),
             CheckExtensions(home, extensionsDir, g, shippedHistorical),
         });
@@ -97,8 +100,7 @@ public sealed class Doctor(
         //info lines are appended after the pass and fail block so they stay grouped, a null producer contributes no line
         if (CheckDownloadsLocation(loadedModels, g) is { } dlLine) results.Add(dlLine);
         if (CheckAutoCompactVeto(cwd, config, g) is { } acLine) results.Add(acLine);
-        results.AddRange(CheckRunningServers(loadedModels, g));
-        if (CheckSingleServerConsistency(rolesDir, config, loadedModels, g) is { } oneLine) results.Add(oneLine);
+        results.AddRange(CheckRunningServers(running, loadedModels, g));
         results.AddRange(CheckTintContrast(rolesDir));
         results.AddRange(CheckStores(home, cwd, g));
         //doctor checks for updates whatever update_check says, typing the command is the consent
@@ -135,9 +137,10 @@ public sealed class Doctor(
     //only the glyph is painted, a fix line reads best in the terminal's foreground. a null theme hands the text back plain, so a piped doctor stays clean
     private string Paint(string s, RgbColor color) => theme is null ? s : theme.Paint(s, color);
 
-    //1. server reachable
+    //1. server reachable, at the default model's live record, else base_url, else its profile's port unless another server of ours holds that port
     private async Task<CheckResult> CheckServerAsync(
-        GattoConfig? config, IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels, Gatto.Terminal.GlyphSet g, CancellationToken ct)
+        GattoConfig? config, IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels,
+        IReadOnlyList<Gatto.Roles.Serve.RunningInfo> running, Gatto.Terminal.GlyphSet g, CancellationToken ct)
     {
         if (config is null)
             return new CheckResult(false,
@@ -150,7 +153,14 @@ public sealed class Doctor(
         //the local endpoint's own entry, since the default endpoint's model may belong to a cloud endpoint
         var localModel = config.ModelDefaultFor("local");
         var modelHint = localModel ?? "<model>";
-        if (localEp.BaseUrl is not null)
+        var own = localModel is not null && loadedModels.TryGetValue(localModel, out var known) && known.Model is { } ownModel
+            ? running.FirstOrDefault(r => string.Equals(r.Model, ownModel.Id, StringComparison.OrdinalIgnoreCase))
+            : null;
+        if (own is not null)
+        {
+            url = $"http://127.0.0.1:{own.Port}";
+        }
+        else if (localEp.BaseUrl is not null)
         {
             url = localEp.BaseUrl;
         }
@@ -170,6 +180,11 @@ public sealed class Doctor(
             return new CheckResult(false,
                 $"server reachable: cannot derive a port {g.Dot} model '{localModel}' failed to load ({reason}) {g.Dot} " +
                 $"run: gatto serve start {modelHint} after fixing the model");
+        }
+        else if (running.Any(r => r.Port == active.Model.Profile.Port))
+        {
+            //another model's server would answer the probe, and its health is not the default's
+            return new CheckResult(false, $"server reachable: {modelHint} is not being served {g.Dot} run: gatto serve start {modelHint}");
         }
         else
         {
@@ -259,10 +274,10 @@ public sealed class Doctor(
     }
 
     //info: one row per gatto-managed server running, in the records' order
-    private IEnumerable<CheckResult> CheckRunningServers(
+    private static IEnumerable<CheckResult> CheckRunningServers(IReadOnlyList<Gatto.Roles.Serve.RunningInfo> running,
         IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels, Gatto.Terminal.GlyphSet g)
     {
-        foreach (var run in runningServers?.Invoke() ?? [])
+        foreach (var run in running)
         {
             //the size is the whole model's, so sum the shard set rather than price the active file
             var size = "";
@@ -275,36 +290,6 @@ public sealed class Doctor(
         }
     }
 
-    //info: two roles target different gatto-managed servers. delete this line when several servers are supported, a stopgap built from what doctor already has
-    private static CheckResult? CheckSingleServerConsistency(
-        string rolesDir, GattoConfig? config,
-        IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels, Gatto.Terminal.GlyphSet g)
-    {
-        if (config is null) return null;
-        var byPort = new Dictionary<int, string>();   //port to the first role name seen
-        //the seat with no role runs too, so it takes part beside the files
-        foreach (var name in RoleFile.ListNames(rolesDir).Prepend(RoleFile.DefaultName))
-        {
-            RoleFile role;
-            try { role = RoleFile.IsDefault(name) ? RoleFile.Default : RoleFile.Load(rolesDir, name); }
-            catch (GattoConfigException) { continue; }
-            var endpointName = role.Endpoint ?? config.DefaultEndpoint;
-            if (endpointName != "local") continue;
-            var model = RoleFile.EffectiveModel(role, null, config.ModelDefaultFor("local"));
-            if (model is null || !loadedModels.TryGetValue(model, out var loaded) || loaded.Model is null) continue;
-            var port = loaded.Model.Profile.Port;
-            if (!byPort.ContainsKey(port)) byPort[port] = name;
-            if (byPort.Count > 1)
-            {
-                var two = byPort.Values.Take(2).ToArray();
-                return new CheckResult(true,
-                    $"roles '{two[0]}' and '{name}' target different gatto-managed servers; gatto serves " +
-                    "one at a time " + g.Dot + " switching needs gatto serve stop first", Info: true);
-            }
-        }
-        return null;
-    }
-
     //2. gatto.json parses and has no unknown keys
     private static CheckResult CheckConfig(GattoConfig? config, string? error, string configPath, Gatto.Terminal.GlyphSet g) =>
         config is not null
@@ -314,7 +299,7 @@ public sealed class Doctor(
     //3. models consistent
     private static CheckResult CheckModels(
         string modelsDir, string weightsRoot, IReadOnlyList<string> modelIds,
-        IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels, GattoConfig? config, Gatto.Terminal.GlyphSet g)
+        IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels, Gatto.Terminal.GlyphSet g)
     {
         if (modelIds.Count == 0)
             return new CheckResult(true,
@@ -336,26 +321,12 @@ public sealed class Doctor(
                 problems.Add($"'{id}': the vision projector it loads is not found at {projector[0]}");
         }
 
-        //an explicit local.base_url port must match the active model's port, or gatto talks to the wrong server
-        if (config is not null
-            && config.Endpoints.TryGetValue("local", out var localEp)
-            && localEp.BaseUrl is not null
-            && config.DefaultModel is not null
-            && loadedModels.TryGetValue(config.DefaultModel, out var active)
-            && active.Model is not null
-            && Uri.TryCreate(localEp.BaseUrl, UriKind.Absolute, out var uri)
-            && uri.Port != active.Model.Profile.Port)
-        {
-            problems.Add(
-                $"local.base_url port {uri.Port} does not match model '{config.DefaultModel}' port {active.Model.Profile.Port}");
-        }
-
         return problems.Count == 0
             //both folders get named: profiles under models, weight files under the weights root the user can move
             ? new CheckResult(true,
                 $"models: {modelIds.Count} model(s) under {modelsDir}, weights root {weightsRoot}, all consistent")
             : new CheckResult(false,
-                $"models: {string.Join("; ", problems)} " + g.Dot + $" fix the listed model(s) or their files under {modelsDir}, or gatto.json's local.base_url");
+                $"models: {string.Join("; ", problems)} " + g.Dot + $" fix the listed model(s) or their files under {modelsDir}");
     }
 
     //4. roles parse and validate

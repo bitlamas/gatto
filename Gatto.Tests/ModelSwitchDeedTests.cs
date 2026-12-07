@@ -350,7 +350,7 @@ public class ModelSwitchDeedTests : IDisposable
                     .GetAwaiter().GetResult();
             },
             Start: m => Gatto.Cli.Launch.ServerStart.StartAndWaitAsync(Manager, m, Said.Add, CancellationToken.None, Gatto.Terminal.GlyphSet.Unicode, onPort: sessionPort)
-                .GetAwaiter().GetResult());
+                .GetAwaiter().GetResult() == Gatto.Cli.Launch.StartEnd.Started);
 
         public string PortOfSpawn => Spawned.Single().ArgumentList.SkipWhile(a => a != "--port").Skip(1).First();
     }
