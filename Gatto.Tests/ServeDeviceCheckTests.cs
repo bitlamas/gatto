@@ -240,6 +240,20 @@ public class ServeDeviceCheckTests : IDisposable
         Assert.Equal(new[] { "Vulkan1" }, After(apart, "-dev"));
     }
 
+    //none keeps the projector off every card, so it stays as a different card does
+    [Theory]
+    [InlineData("-mmdev", "Vulkan2")]
+    [InlineData("--mmproj-device", "none")]
+    public async Task THE_PROJECTOR_FOLLOWS_ONLY_WHEN_IT_SAT_ON_THE_SAME_CARD(string flag, string elsewhere)
+    {
+        var together = await ArgvOf(Naming("Invented Card A", "-dev", "Vulkan0", flag, "Vulkan0"), (_, _, _) => "Vulkan1");
+        var apart = await ArgvOf(Naming("Invented Card A", "-dev", "Vulkan0", flag, elsewhere), (_, _, _) => "Vulkan1");
+
+        Assert.Equal(new[] { "Vulkan1" }, After(together, flag));
+        Assert.Equal(new[] { elsewhere }, After(apart, flag));
+        Assert.Equal(new[] { "Vulkan1" }, After(apart, "-dev"));
+    }
+
     [Fact]
     public async Task A_MOVED_CARD_STILL_ANSWERS_TO_THE_CHECK_AFTER_THE_SPAWN()
     {

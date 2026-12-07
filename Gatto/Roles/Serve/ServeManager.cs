@@ -45,7 +45,7 @@ public sealed class ServeManager
     private static readonly TimeSpan DeviceListingDeadline = TimeSpan.FromSeconds(15);
 
     private static readonly string[] DeviceFlags = { "-dev", "--device" };
-    private static readonly string[] DraftDeviceFlags = { "-devd", "--device-draft", "--spec-draft-device" };
+    private static readonly string[] BesideDeviceFlags = { "-devd", "--device-draft", "--spec-draft-device", "-mmdev", "--mmproj-device" };
 
     //each health read holds its own deadline, since a timeout on the client would bound every caller's read beneath its token
     private static readonly TimeSpan HealthReadDeadline = TimeSpan.FromSeconds(5);
@@ -373,9 +373,9 @@ public sealed class ServeManager
 
         var moved = argv.ToList();
         moved[at] = now;
-        //the draft model was pinned beside the main one, so it follows only when it sat on the same card
+        //the draft model and the projector were pinned beside the main one, so each follows only when it sat on the same card
         for (var i = 0; i + 1 < moved.Count; i++)
-            if (DraftDeviceFlags.Contains(moved[i]) && moved[i + 1] == held) moved[i + 1] = now;
+            if (BesideDeviceFlags.Contains(moved[i]) && moved[i + 1] == held) moved[i + 1] = now;
         return (moved, null);
     }
 
