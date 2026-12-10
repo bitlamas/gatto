@@ -827,14 +827,14 @@ public sealed class StreamRenderer : ITurnObserver
         for (var i = 0; i < parts.Length; i++)
         {
             if (parts[i].Length > 0) _tail.Append(parts[i]);
-            if (i < parts.Length - 1) CommitLine();
+            if (i < parts.Length - 1) { ClearTail(); CommitLine(); }   //clear first, or the commit's own frame shows the line in the tail too
         }
     }
 
-    //commit the open line and clear the tail chrome here, the text has moved to scrollback and keeping both draws it twice
+    //clear the tail chrome before the commit paints, the text has moved to scrollback and keeping both draws it twice
     private void FlushOpenLine()
     {
-        if (_tail.Length > 0) { CommitLine(); ClearTail(); }
+        if (_tail.Length > 0) { ClearTail(); CommitLine(); }
         FlushTableBuffer();   //an aborted or unclosed turn still emits its partial table
     }
 

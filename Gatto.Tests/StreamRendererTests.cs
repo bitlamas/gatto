@@ -206,6 +206,89 @@ public class StreamRendererTests
         Assert.Equal("● no trailing newline", Rows(p)[0]);   //the tail line became a transcript row
     }
 
+    //the frame fixture keeps every paint apart, so a test reads the frames one by one instead of a joined stream
+    private sealed class FrameSurface : ITermSurface
+    {
+        public List<string> Frames { get; } = [];
+        public int Width { get; set; } = 80;
+        public int Height { get; set; } = 0;
+        public void Write(string s) => Frames.Add(s);
+    }
+
+    //the same wiring as Make, over a surface that holds one entry per painted frame
+    private static (StreamRenderer R, ChromePainter P, FrameSurface S) MakeFrames()
+    {
+        var s = new FrameSurface();
+        var gate = new object();
+        var painter = new ChromePainter(s, T, gate, new TranscriptModel("coder"))
+        {
+            Frame = new InputFrame(s, T, "coder", Status("coder"), glyphs: GlyphSet.Unicode),
+            RoleForTint = "coder",
+        };
+        var ticker = new ChromeTicker(painter, gate);
+        var r = new StreamRenderer(painter, s, T, "coder", ticker, gate, reasoning: ReasoningMode.Collapsed,
+            model: painter.Model, convoTail: () => null);
+        return (r, painter, s);
+    }
+
+    //the phrase's count in one frame's visible text, the escapes dropped so a styled span cannot split the phrase
+    private static int CountInFrame(string frame, string phrase)
+    {
+        var text = TermText.StripAnsiForWidth(frame);
+        var count = 0;
+        for (var i = text.IndexOf(phrase, StringComparison.Ordinal); i >= 0;
+            i = text.IndexOf(phrase, i + phrase.Length, StringComparison.Ordinal)) count++;
+        return count;
+    }
+
+    //a committed line stands in one place of every frame that carries it, never in scrollback and the tail at once
+    private static void AssertOncePerFrame(IReadOnlyList<string> frames, string phrase, string what)
+    {
+        var counts = frames.Select(f => CountInFrame(f, phrase)).ToList();
+        var first = counts.FindIndex(c => c > 0);
+        Assert.True(first >= 0, $"{what}: no frame carried the line");
+        for (var i = first; i < counts.Count; i++)
+            Assert.True(counts[i] == 1,
+                $"{what}: frame {i} of {counts.Count} carries the line {counts[i]} times:\n"
+                + frames[i].Replace("\x1b", "<ESC>", StringComparison.Ordinal));
+    }
+
+    //the turn ends on an open line, so the commit's own frame is the one that would show the line twice
+    [Fact]
+    public void TurnEnd_OnAnOpenLine_NeverPaintsTheLineTwiceInOneFrame()
+    {
+        var (r, p, s) = MakeFrames();
+        const string line = "the reply line under test";
+
+        r.BeginTurn();
+        r.OnTextDelta(line);   //no newline, so the line stands open when the turn ends
+        r.EndTurn();
+
+        AssertOncePerFrame(s.Frames, line, "turn end");
+        Assert.Equal("● " + line, Rows(p)[0]);   //the line stands in the transcript, so the frames are not empty of it by accident
+    }
+
+    //a newline arriving as its own delta commits the finished line mid stream, the same double-draw at Feed's commit
+    [Fact]
+    public void FeedCommit_MidStream_NeverPaintsTheLineTwiceInOneFrame()
+    {
+        var (r, p, s) = MakeFrames();
+        const string first = "the midstream line under test";
+        const string second = "the next line under test";
+
+        r.BeginTurn();
+        r.OnTextDelta(first);
+        r.OnTextDelta("\n");   //the newline arrives alone, so Feed commits the line above mid stream
+        r.OnTextDelta(second);
+        r.OnTextDelta("\n");
+        r.EndTurn();
+
+        AssertOncePerFrame(s.Frames, first, "midstream");
+        AssertOncePerFrame(s.Frames, second, "midstream");
+        Assert.Equal("● " + first, Rows(p)[0]);
+        Assert.Equal("  " + second, Rows(p)[1]);   //the same prose run hangs the second line under the first
+    }
+
     //the arriving line of a code block takes the code band at once, and its colours wait for the newline that commits it
     [Fact]
     public void A_FENCE_LINE_STILL_ARRIVING_TAKES_THE_CODE_BAND_WITHOUT_COLOURS()
