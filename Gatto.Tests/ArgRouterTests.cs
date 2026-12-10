@@ -266,6 +266,26 @@ public class ArgRouterTests
         Assert.True(ArgRouter.Parse(new[] { "serve", "status", "-j" }).Json);
     }
 
+    [Theory]
+    [InlineData("--detach", "--json")]
+    [InlineData("-d", "-j")]
+    public void Serve_start_detached_takes_json(params string[] flags)
+    {
+        var p = ArgRouter.Parse(["serve", "start", "a", .. flags]);
+        Assert.True(p.Detach);
+        Assert.True(p.Json);
+    }
+
+    //a foreground start writes the engine's log to the console, so json without detach is refused before anything starts
+    [Theory]
+    [InlineData("--json")]
+    [InlineData("-j")]
+    public void Serve_start_json_without_detach_is_a_usage_error(string flag)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => ArgRouter.Parse(["serve", "start", "a", flag]));
+        Assert.Equal("--json on gatto serve start goes with --detach.", ex.Message);
+    }
+
     [Fact]
     public void Serve_status_bare_leaves_json_false()
     {

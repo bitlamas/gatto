@@ -77,10 +77,19 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
             Happened(" as administrator."));
     }
 
+    //the died row is a fact and a pointer to the tail under it, kept apart so the start's json holds the fact alone
+    private (string Text, CliInk Ink)[] DiedRow(bool pointer)
+    {
+        var fact = Happened("llama-server exited before it became ready");
+        return pointer ? [fact, Sep, Machinery("last 10 log lines")] : [fact];
+    }
+
+    //the died row without its pointer, for a reader that gets no tail
+    internal void DiedFact() => Row(DiedRow(pointer: false));
+
     public void DiedDuringLoad(string model, IReadOnlyList<string> tail, bool logAbsent)
     {
-        Row(Happened("llama-server exited before it became ready"), Sep,
-            Machinery("last 10 log lines"));
+        Row(DiedRow(pointer: true));
         if (tail.Count > 0)
             foreach (var line in tail) Under(line);
         else if (logAbsent)

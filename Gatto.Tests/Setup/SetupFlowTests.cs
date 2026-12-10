@@ -61,15 +61,23 @@ public class SetupFlowTests
         //the port and model of the server gatto owns. null means nothing of ours is up, which is also what a dead process answers at the live probe.
         public (int Port, string Model)? Own { get; init; }
 
+        //the answer to a request that skips n ports is the nth, for a probe that passes several servers of gatto's. null keeps the two answers above
+        public IReadOnlyList<Gatto.Core.Acquire.ConnectProbe?>? BySkips { get; init; }
+
+        //every port gatto serves and its model, for a probe that passes several. null leaves Own to answer alone
+        public IReadOnlyDictionary<int, string>? Owned { get; init; }
+
         public Gatto.Core.Acquire.ConnectProbe? ProbeServer(IReadOnlyList<int>? skip = null)
         {
             Asked.Add(nameof(ProbeServer));
             ProbeSkips.Add([.. skip ?? []]);
+            if (BySkips is { } by) return (skip?.Count ?? 0) is var n && n < by.Count ? by[n] : null;
             return skip is { Count: > 0 } ? ServerAfterSkip : Server;
         }
 
         public string? GattoServingOn(int port) =>
-            Own is { } own && own.Port == port ? own.Model : null;
+            Owned is { } owned ? owned.GetValueOrDefault(port)
+            : Own is { } own && own.Port == port ? own.Model : null;
 
         //records every address the flow asked about, which is the only proof it probed what the user typed
         public List<string> ProbedAt { get; } = [];
@@ -4094,6 +4102,76 @@ ew.gguf", model.GgufPath);
         Assert.Equal(SetupFlow.RetryKey, screen.Key);
         Assert.Contains("is gatto's own", body, StringComparison.Ordinal);
         Assert.Contains("No other server answered.", body, StringComparison.Ordinal);
+    }
+
+    private const string OneOwn =
+        "The server at http://127.0.0.1:1235 is gatto's own, it is serving gemma-4-26B-A4B-it, which is the road option 1 on the engine screen takes.";
+
+    private const string TwoOwn =
+        "The servers at http://127.0.0.1:1235 and http://127.0.0.1:8080 are gatto's own, they are serving a and b, which is the road option 1 on the engine screen takes.";
+
+    //gatto serves on two probed ports, and a third answer is the user's own server, or nothing when null
+    private static FakeProbes TwoOfOurs(Gatto.Core.Acquire.ConnectProbe? third) => new()
+    {
+        BySkips = [
+            new Gatto.Core.Acquire.ConnectProbe("http://127.0.0.1:1235", ["a"], 8192),
+            new Gatto.Core.Acquire.ConnectProbe("http://127.0.0.1:8080", ["b"], 8192),
+            third,
+        ],
+        Owned = new Dictionary<int, string> { [1235] = "a", [8080] = "b" },
+    };
+
+    //one server of gatto's keeps the singular sentence word for word
+    [Fact]
+    public void ONE_OWN_SERVER_KEEPS_THE_SINGULAR_SENTENCE()
+    {
+        var probes = new FakeProbes
+        {
+            Server = new Gatto.Core.Acquire.ConnectProbe("http://127.0.0.1:1235", ["gemma-4-26B-A4B-it"], 8192),
+            ServerAfterSkip = new Gatto.Core.Acquire.ConnectProbe("http://127.0.0.1:8080", ["a-stranger"], 4096),
+            Own = (1235, "gemma-4-26B-A4B-it"),
+        };
+
+        var screen = Assert.IsType<SetupScreen.Choice>(ConnectRoad(probes));
+
+        Assert.Contains(screen.BodyRows!, r => r.Text == OneOwn);
+    }
+
+    //both of gatto's servers are named in one sentence, above the rows of the server the probe found
+    [Fact]
+    public void TWO_OWN_SERVERS_ARE_SAID_IN_ONE_SENTENCE_ABOVE_THE_FOUND_SERVER()
+    {
+        var screen = Assert.IsType<SetupScreen.Choice>(ConnectRoad(TwoOfOurs(
+            new Gatto.Core.Acquire.ConnectProbe("http://127.0.0.1:1234", ["a-stranger"], 4096))));
+        var rows = screen.BodyRows!.Select(r => r.Text).ToList();
+
+        Assert.Equal(SetupFlow.ConfirmServerKey, screen.Key);
+        Assert.Single(rows, r => r.Contains("is gatto's own", StringComparison.Ordinal) || r.Contains("are gatto's own", StringComparison.Ordinal));
+        var found = rows.FindIndex(r => r.Contains("http://127.0.0.1:1234", StringComparison.Ordinal));
+        Assert.InRange(rows.IndexOf(TwoOwn), 0, found - 1);
+    }
+
+    [Fact]
+    public void TWO_OWN_SERVERS_WITH_NOTHING_BEHIND_THEM_LAND_ON_THE_RETRY_SCREEN()
+    {
+        var screen = Assert.IsType<SetupScreen.Choice>(ConnectRoad(TwoOfOurs(null)));
+
+        Assert.Equal(SetupFlow.RetryKey, screen.Key);
+        Assert.Contains(screen.BodyRows!, r => r.Text == TwoOwn + " No other server answered.");
+    }
+
+    //a look again probes from the start, so the servers it passes again are not said twice
+    [Fact]
+    public void A_LOOK_AGAIN_STARTS_THE_LIST_OF_OWN_SERVERS_EMPTY()
+    {
+        var flow = new SetupFlow(TwoOfOurs(null));
+        flow.StartPastOpening();
+        flow.AnswerSettled(SetupFlow.ForkConnect);
+
+        var again = Assert.IsType<SetupScreen.Choice>(flow.AnswerSettled(SetupFlow.Retry));
+
+        Assert.Equal(SetupFlow.RetryKey, again.Key);
+        Assert.Contains(again.BodyRows!, r => r.Text == TwoOwn + " No other server answered.");
     }
 
     //a foreign server on gatto's usual port is a stranger while gatto does not run, and it is offered like one

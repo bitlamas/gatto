@@ -5,7 +5,7 @@ public sealed record ParsedArgs(
     string? Subcommand = null, string? Target = null, bool Detach = false,
     //the id resumes that one session, null just resumes the latest for the folder (trailing so existing ParsedArgs calls still compile)
     string? ContinueId = null,
-    //only serve status reads this, every other command leaves it false
+    //serve status and a detached serve start read this, every other command leaves it false
     bool Json = false,
     string? Endpoint = null,
     Gatto.Roles.Models.ThinkingLevel? Effort = null,
@@ -121,7 +121,7 @@ public static class ArgRouter
         //the --detach flag runs serve start in the background (spawn, poll to ready, return) while the default streams the log and blocks until Ctrl+C
         var detach = argv.Any(a => a is "--detach" or "-d");
 
-        //the --json flag belongs to serve status and is scanned as a bare flag, so it works with or without the subcommand typed
+        //the --json flag belongs to serve status and a detached serve start, scanned as a bare flag so status works with or without the subcommand typed
         var json = argv.Any(a => a is "--json" or "-j");
 
         var all = false;
@@ -169,6 +169,9 @@ public static class ArgRouter
         var all = words.Contains("--all");
         if (all && (sub != "stop" || named.Count > 0))
             throw new ArgumentException("--all goes with gatto serve stop, and takes no model.");
+        //a foreground start writes the engine's log to the console, so no object could stand alone on stdout
+        if (sub == "start" && words.Any(w => w is "--json" or "-j") && !words.Any(w => w is "--detach" or "-d"))
+            throw new ArgumentException("--json on gatto serve start goes with --detach.");
         return all;
     }
 }

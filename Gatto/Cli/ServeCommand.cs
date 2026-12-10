@@ -15,6 +15,8 @@ internal static class ServeCommand
     internal static async Task<int> RunServeAsync(ParsedArgs args, CommandContext? context = null)
     {
         var ctx = context ?? CommandContext.Production();
+        //a start asked for json writes its object on every exit, a config that will not load included, so it branches before the load
+        if (args.Subcommand == "start" && args.Json) return await StartJsonAsync(args, ctx);
         var home = ctx.Home;
         GattoHome.EnsureInitialized(home);
 
@@ -24,7 +26,7 @@ internal static class ServeCommand
 
         var manager = GattoApp.ManagerFor(home, config.LlamaServer ?? "");
 
-        //only serve status --json stays bare, a parser reads that one and a cat above the object breaks it
+        //serve status --json stays bare as a json start does, a parser reads it and a cat above the object breaks it
         var framed = !(args.Subcommand == "status" && args.Json);
         //the frame opens here and closes in the finally, and the glyph set is passed so a plain console does not draw tofu
         var glyphs = CommandBanner.GlyphsFor(home);
@@ -41,8 +43,7 @@ internal static class ServeCommand
             {
                 case "start":
                     var modelId = args.Target ?? config.DefaultModel
-                        ?? throw new GattoConfigException(
-                            "gatto serve start needs a model. Pass one (gatto serve start <model>) or set default_model in gatto.json");
+                        ?? throw new GattoConfigException(NeedsAModel);
                     var model = Model.Load(Path.Combine(home, "models"), modelId);
                     //print the exposure warning and continue, on stderr so redirecting a foreground start's log doesn't hide it
                     if (ServeArgs.ExposureWarning(model.Profile) is { } exposure)
@@ -86,6 +87,43 @@ internal static class ServeCommand
         }
     }
 
+
+    private const string NeedsAModel =
+        "gatto serve start needs a model. Pass one (gatto serve start <model>) or set default_model in gatto.json";
+
+    //serve start --detach --json: stdout holds one object and nothing else, no header, no loading row and no closing blank
+    private static async Task<int> StartJsonAsync(ParsedArgs args, CommandContext ctx)
+    {
+        var modelId = args.Target;
+        try
+        {
+            GattoHome.EnsureInitialized(ctx.Home);
+            var config = GattoConfig.Load(ctx.Home);
+            modelId ??= config.DefaultModel ?? throw new GattoConfigException(NeedsAModel);
+            var model = Model.Load(Path.Combine(ctx.Home, "models"), modelId);
+            if (ServeArgs.ExposureWarning(model.Profile) is { } exposure)
+                Console.Error.WriteLine(exposure);
+            var manager = GattoApp.ManagerFor(ctx.Home, config.LlamaServer ?? "");
+            var listener = new JsonStartListener();
+            var code = await manager.StartAsync(model, listener, CancellationToken.None);
+            //a start left loading reports no port, so the live record says which one it took
+            var up = code == 0 ? manager.Running(model.Id) : null;
+            ctx.Out.WriteLine(ServeStartJson.Build(model.Id, code == 0, up?.Port, up?.Pid, code == 0 ? null : listener.Error));
+            return code;
+        }
+        catch (GattoConfigException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            ctx.Out.WriteLine(ServeStartJson.Build(modelId, false, null, null, ex.Message));
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            //the backstop still writes it to stderr and exits 1, as for a start without the flag
+            ctx.Out.WriteLine(ServeStartJson.Build(modelId, false, null, null, ex.Message));
+            throw;
+        }
+    }
 
     //a model or --all says which, and a bare stop acts on the one live server, asks among several, and clears the dead. a kill that failed exits 1
     private static int Stop(ParsedArgs args, CommandContext ctx, ServeManager manager, ServeLines lines, GlyphSet glyphs)

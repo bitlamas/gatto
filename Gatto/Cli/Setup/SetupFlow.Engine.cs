@@ -57,13 +57,23 @@ internal sealed partial class SetupFlow
         return ProbeForServer();
     }
 
-    //the one sentence for a server that is already gatto's own, shown on the found or retry screen. a probe that passes several of them names the last
-    private string? _ownServerSaid;
+    //every server of gatto's own the probe passed, an address and its model in the order passed, said in one sentence on the found or retry screen
+    private readonly List<(string Address, string Model)> _ownServers = [];
 
-    //use a comma rather than an em dash (em dashes are forbidden on any wizard screen). the wording follows the drawn mock
-    private static string OwnServerRow(string baseUrl, string model) =>
-        $"The server at {baseUrl} is gatto's own, it is serving {model}, which is the road option 1 "
-        + "on the engine screen takes.";
+    //use a comma rather than an em dash (em dashes are forbidden on any wizard screen). the wording follows the drawn mock, and one server keeps its singular
+    private string? OwnServerSaid
+    {
+        get
+        {
+            if (_ownServers.Count == 0) return null;
+            var addresses = Gatto.Roles.Serve.HeldWords.Of([.. _ownServers.Select(s => s.Address)]);
+            var models = Gatto.Roles.Serve.HeldWords.Of([.. _ownServers.Select(s => s.Model)]).Text;
+            var subject = addresses.Plural
+                ? $"The servers at {addresses.Text} are gatto's own, they are serving"
+                : $"The server at {addresses.Text} is gatto's own, it is serving";
+            return $"{subject} {models}, which is the road option 1 on the engine screen takes.";
+        }
+    }
 
     //the typed door for a server not on a port gatto reaches. it is also why the retry state offers one option instead of two. a property rather than a const, a const can't read the chosen glyph set
     private string ServerDoorPlaceholder =>
@@ -81,7 +91,7 @@ internal sealed partial class SetupFlow
                 new SetupRow("Start your server, then look again, or type its address if it lives "
                     + "somewhere else."),
               ]
-            : _ownServerSaid is { } said
+            : OwnServerSaid is { } said
             ? [
                 new SetupRow($"{said} No other server answered."),
                 new SetupRow(""),
@@ -117,7 +127,7 @@ internal sealed partial class SetupFlow
     {
         //gatto's own serving server is narrated and passed rather than offered. the match keys on the answered port, a typed read stops a dead process claiming it
         List<int>? spent = null;
-        _ownServerSaid = null;
+        _ownServers.Clear();
         _typedServer = null;
         while (true)
         {
@@ -126,7 +136,7 @@ internal sealed partial class SetupFlow
             if (!Uri.TryCreate(_found.BaseUrl, UriKind.Absolute, out var uri)) break;
             if (probes.GattoServingOn(uri.Port) is not { Length: > 0 } serving) break;
 
-            _ownServerSaid = OwnServerRow(_found.BaseUrl, serving);
+            _ownServers.Add((_found.BaseUrl, serving));
             (spent ??= []).Add(uri.Port);
             _found = null;
         }
@@ -141,7 +151,7 @@ internal sealed partial class SetupFlow
             [new ChoiceOption(Yes, "Use this server")],
             //compute the row from the model list, several entries are a catalogue rather than all up. the cost sentence stays here too
             BodyRows: [
-                .. _ownServerSaid is { } skipped ? (IReadOnlyList<SetupRow>)[skipped, ""] : [],
+                .. OwnServerSaid is { } skipped ? (IReadOnlyList<SetupRow>)[skipped, ""] : [],
                 ConnectCost, "",
                 ServerFacts.Row(ServerFacts.Server, _found.BaseUrl),
                 //compute the row from the list itself: one entry is a model serving, several is a catalogue of what it could load on demand

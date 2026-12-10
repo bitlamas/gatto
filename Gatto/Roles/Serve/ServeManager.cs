@@ -954,7 +954,9 @@ public sealed class ServeManager
             }
         }
 
-        var proc = Process.Start(psi) ?? throw new InvalidOperationException("failed to start llama-server");
+        //the engine outlives this gatto, so it must not hold the stdout a program reads this gatto through
+        var proc = SpawnHandles.WithoutInheriting(SpawnHandles.StdOutputs(), () => Process.Start(psi))
+            ?? throw new InvalidOperationException("failed to start llama-server");
         //drained while this gatto lives, a full unread pipe blocks the child, and the lines are already in the log
         proc.OutputDataReceived += (_, _) => { };
         proc.ErrorDataReceived += (_, _) => { };

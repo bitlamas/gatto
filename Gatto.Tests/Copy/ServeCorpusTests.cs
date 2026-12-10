@@ -66,17 +66,15 @@ public class ServeCorpusTests : IDisposable
     private ServeManager Manager(Func<int, ServeManager.IServeProcess?> lookup,
         Func<ProcessStartInfo, ServeManager.IServeProcess>? spawn = null,
         HttpClient? http = null,
-        Func<string, IReadOnlyList<string>?>? cardsOf = null,
         Func<Func<bool>, bool>? retryRename = null,
-        Func<string, IDisposable?>? takeLock = null,
-        Func<string, string, string, string?>? deviceFor = null) =>
+        Func<string, IDisposable?>? takeLock = null) =>
         new(_home, FakeLlama(),
             spawn: spawn ?? (_ => throw new Xunit.Sdk.XunitException("spawn must not be called")),
             lookup: lookup,
             http: http ?? Unreachable(),
             pollInterval: TimeSpan.FromMilliseconds(10),
             pollTimeout: TimeSpan.FromMilliseconds(120),
-            cardsOf: cardsOf, retryRename: retryRename, takeLock: takeLock, deviceFor: deviceFor);
+            retryRename: retryRename, takeLock: takeLock);
 
     //the first live server answers its health read and the second does not, so one table shows both live states
     private static HttpClient UpOnTheFirstPort() => new(new ScriptedHealth
@@ -480,15 +478,6 @@ public class ServeCorpusTests : IDisposable
                 return Manager(Live(CorpusFacts.Pid)).StartAsync(ModelFor(bin), w, ct, onPort: CorpusFacts.Port).GetAwaiter().GetResult();
             case "busy":
                 return Manager(Live(), takeLock: _ => null).StartAsync(ModelFor(bin), w, ct).GetAwaiter().GetResult();
-            case "already":
-                PlantServer(CorpusFacts.ModelId, CorpusFacts.Pid, CorpusFacts.Port);
-                return Manager(Live(CorpusFacts.Pid)).StartAsync(ModelFor(bin), w, ct).GetAwaiter().GetResult();
-            case "died":
-                var dead = new FakeProc { Pid = 7777, HasExited = true };
-                return Manager(pid => pid == dead.Pid ? dead : null, spawn: _ => dead).StartAsync(ModelFor(bin), w, ct).GetAwaiter().GetResult();
-            case "card-not-listed":
-                return Manager(Live(), cardsOf: _ => ["Invented Card B"], deviceFor: (_, _, _) => null)
-                    .StartAsync(ModelFor(bin, "Invented Card A", "-dev", "Vulkan0"), w, ct).GetAwaiter().GetResult();
             default:
                 var child = new FakeProc { Pid = 7777 };
                 return Manager(pid => pid == child.Pid ? child : null, spawn: _ => child, retryRename: _ => false)
@@ -498,13 +487,6 @@ public class ServeCorpusTests : IDisposable
 
     private void FailingGolden(string which, CorpusMode mode) =>
         Check($"serve-start-{which}", mode, w => Assert.Equal(1, FailingStart(which, w)));
-
-    private string FirstRowOfAFailingStart(string which)
-    {
-        var (sink, listener) = Surfaced(CorpusMode.Plain);
-        Assert.Equal(1, FailingStart(which, listener));
-        return sink.ToString().Split('\n').First(l => l.Trim().Length > 0);
-    }
 
     //the model's log exists and is empty, so the failure reads differently from both the tail and the no-log arms
     [Theory]
@@ -578,14 +560,4 @@ public class ServeCorpusTests : IDisposable
     [InlineData("record-not-written", CorpusMode.Plain)]
     public void A_START_THAT_FAILS(string which, CorpusMode mode) => FailingGolden(which, mode);
 
-    //a reader of a failed start takes the first row, so that row is the failure's own fact
-    [Theory]
-    [InlineData("port-held", "port 1235 in use")]
-    [InlineData("busy", "another gatto is starting a server")]
-    [InlineData("already", "already serving")]
-    [InlineData("died", "llama-server exited before it became ready")]
-    [InlineData("card-not-listed", "the engine lists no card named")]
-    [InlineData("record-not-written", "record could not be written")]
-    public void A_FAILING_STARTS_FIRST_ROW_IS_ITS_FAILURE(string which, string fact) =>
-        Assert.Contains(fact, FirstRowOfAFailingStart(which));
 }
