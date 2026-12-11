@@ -6,8 +6,8 @@
     "Hand-reviewed at the pin, like families.json and streamed-tensors.json: a test holds reviewed_release equal to the engine pin, so an engine bump fails the build until someone re-reads the new build's help.",
     "spelling is how the pinned build names the load mode and the lazy mode, which the scaffold writes into every new profile."
   ],
-  "reviewed_release": "b12359",
-  "reviewed": "2026-11-20",
+  "reviewed_release": "b13017",
+  "reviewed": "2026-12-10",
   "spelling": {
     "load_mode": "-lm",
     "lazy_mode": "--lazy-mode"
@@ -16,8 +16,8 @@
     { "flag": "--no-mmap", "retired_in": 11071, "replacement": ["-lm", "none"] },
     { "flag": "--mmap", "retired_in": 11071, "replacement": ["-lm", "mmap"] },
     { "flag": "--mlock", "retired_in": 11071, "replacement": ["-lm", "mlock"] },
-    { "flag": "-dio", "retired_in": 11071, "replacement": ["-lm", "direct-io"] },
-    { "flag": "--direct-io", "retired_in": 11071, "replacement": ["-lm", "direct-io"] },
+    { "flag": "-dio", "retired_in": 11071, "replacement": ["-lm", "dio"] },
+    { "flag": "--direct-io", "retired_in": 11071, "replacement": ["-lm", "dio"] },
     { "flag": "-ndio", "retired_in": 11071, "replacement": [] },
     { "flag": "--no-direct-io", "retired_in": 11071, "replacement": [] }
   ]

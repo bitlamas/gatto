@@ -43,8 +43,8 @@ public class LoadModeDialectTests
     [InlineData("--no-mmap", "-lm none")]
     [InlineData("--mmap", "-lm mmap")]
     [InlineData("--mlock", "-lm mlock")]
-    [InlineData("-dio", "-lm direct-io")]
-    [InlineData("--direct-io", "-lm direct-io")]
+    [InlineData("-dio", "-lm dio")]
+    [InlineData("--direct-io", "-lm dio")]
     [InlineData("-ndio", "")]
     [InlineData("--no-direct-io", "")]
     public void EACH_RETIRED_FLAG_BECOMES_ITS_REPLACEMENT(string flag, string replacement)
