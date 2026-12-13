@@ -41,11 +41,13 @@ internal sealed class SandboxLaunch : IDisposable
         [("UseSharedCompilation", "false"), ("MSBUILDDISABLENODEREUSE", "1"), ("DOTNET_CLI_USE_MSBUILD_SERVER", "0")];
 
     //the environment the off path would give the child, with TEMP and TMP moved to the process's own folder, the build servers off and the command beside them
-    internal static string EnvironmentBlock(IDictionary<string, string?> environment, string temp, string command)
+    internal static string EnvironmentBlock(IDictionary<string, string?> environment, string temp, string command, IReadOnlyDictionary<string, string>? child = null)
     {
         var vars = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in environment)
             if (v is not null) vars[k] = v;
+        if (child is not null)
+            foreach (var (k, v) in child) vars[k] = v;
         vars["TEMP"] = temp;
         vars["TMP"] = temp;
         foreach (var (name, value) in NoBuildServers) vars[name] = value;
@@ -70,7 +72,7 @@ internal sealed class SandboxLaunch : IDisposable
         InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref listSize);
         var list = Marshal.AllocHGlobal(listSize);
         var handles = Marshal.AllocHGlobal(3 * IntPtr.Size);
-        var env = Marshal.StringToHGlobalUni(EnvironmentBlock(offPath.Environment, temp, command));
+        var env = Marshal.StringToHGlobalUni(EnvironmentBlock(offPath.Environment, temp, command, state.ChildEnvironment));
         var listReady = false;
         JobHandle? job = null;
         try

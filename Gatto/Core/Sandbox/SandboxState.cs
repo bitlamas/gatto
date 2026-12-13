@@ -62,11 +62,12 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
     }
 
     //read on the roots alone, so a launch with nothing left says nothing and waits on nothing
-    public bool HasResidue() => SandboxGrants.Residue(PlantedSet()).Count > 0;
+    public bool HasResidue() => _scratch is null && SandboxGrants.Residue(PlantedSet()).Count > 0;
 
     //a root still holding the label is what a killed gatto leaves, removed before anything plants, whether the mode turns on or not
     public string? RemoveResidue()
     {
+        if (_scratch is not null) return null;
         var left = SandboxGrants.Residue(PlantedSet());
         if (left.Count == 0) return null;
         foreach (var root in left)
@@ -82,6 +83,7 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
     public bool TurnOn(string source)
     {
         if (On) return true;
+        if (_scratch is { } root) return TurnOnScratch(root, source);
         var token = SandboxToken.Create();
         try
         {
@@ -110,6 +112,33 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
         }
     }
 
+    private bool TurnOnScratch(string root, string source)
+    {
+        var token = SandboxToken.Create();
+        try
+        {
+            SandboxGrants.PlantScratch(root, _scratchPlant);
+            Temp = Path.Combine(root, "tmp");
+            Roots = [root];
+            Project = root;
+            Token = token;
+            Source = source;
+            DidNotStart = null;
+            return On = true;
+        }
+        catch (SandboxPlantException ex)
+        {
+            token.Dispose();
+            DidNotStart = $"sandbox did not start: {ex.Folder} could not take the grant ({ex.Message})";
+            return false;
+        }
+        catch
+        {
+            token.Dispose();
+            throw;
+        }
+    }
+
     //what turning the mode on and /sandbox say, in one sentence a user reads at a glance
     public string Line => On
         ? "sandbox on: the shell tool and derivatives cannot write outside the project folder, excluding folders in sandbox_grants and the NuGet cache."
@@ -117,6 +146,25 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
 
     //the mode cannot be turned off inside the process, so /sandbox off names what turned it on
     public string OffRefusal => $"sandbox stays on: turned on by {Source}";
+
+    internal IReadOnlyDictionary<string, string> ChildEnvironment { get; } = new Dictionary<string, string>();
+
+    public bool Scratch => _scratch is not null;
+
+    private readonly string? _scratch;
+    private readonly Action<string>? _scratchPlant;
+
+    //the scratch state keeps no home and no grants: the root alone is ever planted
+    private SandboxState(string root, IReadOnlyDictionary<string, string>? childEnvironment, Action<string>? plant) : this(root, "", [])
+    {
+        _scratch = Path.GetFullPath(root);
+        _scratchPlant = plant;
+        if (childEnvironment is not null) ChildEnvironment = new Dictionary<string, string>(childEnvironment, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static SandboxState ForScratch(string root, IReadOnlyDictionary<string, string>? childEnvironment = null) => new(root, childEnvironment, null);
+
+    internal static SandboxState ForScratchPlantedBy(string root, Action<string> plant) => new(root, null, plant);
 
     //the end of the session, after the screen is restored: nothing is said, and a root that keeps its label is found by the next launch
     public void Dispose()
@@ -128,7 +176,7 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
             foreach (var job in _jobs) job.Dispose();
             _jobs.Clear();
         }
-        if (Temp is { } temp)
+        if (_scratch is null && Temp is { } temp)
             try { Directory.Delete(temp, recursive: true); }
             catch (Exception) { }   //a file a child still holds stays for the next start's sweep
         foreach (var root in Roots)

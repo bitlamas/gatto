@@ -93,6 +93,21 @@ internal static class SandboxGrants
         if (listed) Unlist(homePath, full);
     }
 
+    //the scratch plant: the folder and its tmp and nothing else, no listed folder and no failed line
+    internal static void PlantScratch(string folder, Action<string>? set = null)
+    {
+        var full = Path.GetFullPath(folder);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(full, "tmp"));
+            (set ?? SetLow)(full);
+        }
+        catch (Exception ex)
+        {
+            throw new SandboxPlantException(full, ex);
+        }
+    }
+
     //the project, the two NuGet folders, the temp parent and the user's own grants, in that order. the first failure stops the mode
     public static IReadOnlyList<string> PlantAll(string cwd, IReadOnlyList<string> homeGrants, string homePath,
         string nuget, string httpCache, string tempParent)
