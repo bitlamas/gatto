@@ -27,7 +27,7 @@ public sealed class W3LogTests : IDisposable
         $$"""{"level_count":{{f.Level}},"service_count":{{f.Service}},"slow_count":{{f.Slow}},"word_count":{{f.Word}},"max_ms":{{f.Max}},"first_time":{{first ?? $"\"{f.First}\""}},"last_time":{{last ?? $"\"{f.Last}\""}}}""";
 
     //a script a person would write for the brief, the same text on both PowerShells
-    private static string Solution(WorkInstance instance)
+    internal static string Solution(WorkInstance instance)
     {
         var q = Secret(instance).Question;
         return $$"""

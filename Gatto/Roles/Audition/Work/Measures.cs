@@ -1,4 +1,5 @@
 using Gatto.Core.Client;
+using Gatto.Core.Loop;
 
 namespace Gatto.Roles.Audition.Work;
 
@@ -46,12 +47,12 @@ internal sealed record Measures(int Rounds, int Calls, int? Written, int Counted
             Wall: wall);
     }
 
-    //each error with the next thing the model wrote. a call like the one that failed is the same call again, whatever else stands beside it
+    //each error with the next thing the model wrote, a call gatto cancelled being no error of a tool. a call like the one that failed is the same call again, whatever else stands beside it
     private static IEnumerable<ToolError> ErrorsIn(IReadOnlyList<ChatMessage> messages)
     {
         for (var i = 0; i < messages.Count; i++)
         {
-            if (messages[i] is not { Role: "tool", IsError: true } error) continue;
+            if (messages[i] is not { Role: "tool", IsError: true } error || error.Content == LoopErrors.Cancelled) continue;
             var failed = messages.Take(i).SelectMany(m => m.ToolCalls ?? []).LastOrDefault(c => c.Id == error.ToolCallId);
             var next = messages.Skip(i + 1).FirstOrDefault(m => m.Role == "assistant");
             var then = next?.ToolCalls is not { Count: > 0 } calls ? AfterError.NoCall

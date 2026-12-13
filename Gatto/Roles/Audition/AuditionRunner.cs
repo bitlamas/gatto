@@ -51,6 +51,16 @@ internal sealed record AuditionVerdict(bool Pass, bool Disqualified,
 //what a session in the home sends before its first turn, handed in as data so the check needs no part of the launch
 internal sealed record SessionPrefix(string SystemText, IReadOnlyList<ToolSpec> Tools);
 
+//how the half that serves the model names the run it serves: the command as it was typed, and the instrument
+internal sealed record RunWords(string Spelling, string Run);
+
+//a server that answers, and what was learned on the way to it
+internal sealed record Served(Model Model, ServeManager Manager, int Port, string? Sha256, IReadOnlyList<string> Others)
+{
+    //the recorded pid is gone, which an ordinary connection error from a live server is not
+    public bool ServerGone => Manager.Running(Model.Id) is null;
+}
+
 //the check drives gatto's real loop, a copy would only measure the copy. the offer binds to RunAsync, RunBatteryAsync is the injectable half beneath it
 internal static class AuditionRunner
 {
@@ -97,14 +107,56 @@ internal static class AuditionRunner
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "not a cut"),
     };
 
-    //the manager and the budget are the seams a test drives through. the words for a serve failure come from the caller, passing none reads no sentence
-    internal static async Task<AuditionVerdict> RunAsync(string homePath, string modelId,
+    //the manager and the budget are the seams a test drives through
+    internal static Task<AuditionVerdict> RunAsync(string homePath, string modelId,
         IProgress<AuditionProgress>? progress, CancellationToken ct,
         ServeManager? manager, TimeSpan? readyBudget, EngineMarks? engineMarks = null,
         Func<TextWriter, IServeListener>? serveVoice = null,
         Func<TimeSpan, string>? loadingWords = null, SessionPrefix? prefix = null,
-        //asked with the other servers' ids when any is live, null refuses as no one is there to ask
         Func<IReadOnlyList<string>, bool>? besideOthers = null)
+    {
+        var words = new RunWords($"gatto audition {modelId} --lite", "the check");
+        return ServeAndRunAsync(homePath, modelId, words, progress, ct, manager, readyBudget, engineMarks, serveVoice, loadingWords, besideOthers, async served =>
+        {
+            var model = served.Model;
+            using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };  //the client shape every gatto call site uses
+            var endpoint = new EndpointConfig($"http://127.0.0.1:{served.Port}",
+                Context: model.Profile.Context);
+            //name the runner's own endpoint in the down hint, the generic network/base_url advice points at things this endpoint does not have
+            var client = new OpenAiCompatClient(http, "audition", endpoint,
+                downHint: $"the server for '{modelId}' on port {served.Port} stopped answering. "
+                          + $"Run gatto serve status, then {words.Spelling} again");
+
+            var loaded = await ServeProbe.ProbeAsync(http, endpoint.BaseUrl!, ct).ConfigureAwait(false);
+            //the model's own thinking entry at the effort a plain launch uses, measuring the template default would measure a setup the user never runs
+            var (thinkingBody, thinkingSuffix) = Thinking.ResolveEntry(model.Profile.Thinking, EffortFor(model));
+            try
+            {
+                var verdict = await RunBatteryAsync(client, homePath, modelId,
+                    StampFor(model, loaded, served.Sha256), progress, ct,
+                    //pass the model's own reasoning_history, the default would measure a heavier setup than the model actually runs
+                    reasoning: model.Profile.ReasoningHistory,
+                    thinkingBody: thinkingBody, promptSuffix: thinkingSuffix, prefix: prefix).ConfigureAwait(false);
+                return served.Others.Count > 0 ? verdict with { Beside = served.Others } : verdict;
+            }
+            catch (GattoConnectionException) when (served.ServerGone)
+            {
+                //the condition is the recorded pid being gone, an ordinary connection error from a live server must not be caught here
+                throw new AuditionStumbleException(
+                    $"the server for '{modelId}' stopped while the check was running. Nothing was "
+                    + $"measured, and this says nothing about the model." + LogTail(served.Manager, model.Id),
+                    AuditionStumbleKind.StoppedMidCheck, served.Manager.RecentLogLines(model.Id, TailLines));
+            }
+        });
+    }
+
+    //finds or starts the model's server, hands it to the run once it answers, and leaves the machine as found. the words for a serve failure come from the caller, passing none reads no sentence
+    internal static async Task<T> ServeAndRunAsync<T>(string homePath, string modelId, RunWords words,
+        IProgress<AuditionProgress>? progress, CancellationToken ct,
+        ServeManager? manager, TimeSpan? readyBudget, EngineMarks? engineMarks,
+        Func<TextWriter, IServeListener>? serveVoice, Func<TimeSpan, string>? loadingWords,
+        //asked with the other servers' ids when any is live, null refuses as no one is there to ask
+        Func<IReadOnlyList<string>, bool>? besideOthers, Func<Served, Task<T>> run)
     {
         var marks = engineMarks ?? EngineMarks.Unicode;
         var config = GattoConfig.Load(homePath);
@@ -123,7 +175,7 @@ internal static class AuditionRunner
             if (besideOthers is null)
                 throw new GattoConfigException(
                     (held.Plural ? $"{held.Text} are the running servers" : $"{held.Text} is the running server")
-                    + $", so the check for '{modelId}' could not start "
+                    + $", so {words.Run} for '{modelId}' could not start "
                     + $"one. Nothing was measured, and this says nothing about the model.");
             if (!besideOthers(others)) throw new GattoConfigException("nothing was measured");
         }
@@ -141,6 +193,8 @@ internal static class AuditionRunner
         {
             //starting a server on someone's machine is not a silent act, this note comes before the spawn
             progress?.Report(AuditionProgress.Note($"starting {modelId}{marks.Ellipsis}"));
+            //with no card named, a start reads its token only once the process is up
+            ct.ThrowIfCancellationRequested();
 
             //capture llama-server's output, a death during load needs its last words. the still-loading advice is dropped, the readiness wait below answers that properly
             var startLog = new StringWriter();
@@ -154,39 +208,12 @@ internal static class AuditionRunner
 
         try
         {
-            await RequireReadyAsync(manager, model, modelId, stopAfter,
+            await RequireReadyAsync(manager, model, modelId, words, stopAfter,
                 readyBudget ?? ReadyBudget, progress, loadingWords, ct).ConfigureAwait(false);
 
-            using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };  //the client shape every gatto call site uses
             //the record's port, which a start moves off a held profile port
             var port = manager.Running(model.Id)?.Port ?? model.Profile.Port;
-            var endpoint = new EndpointConfig($"http://127.0.0.1:{port}",
-                Context: model.Profile.Context);
-            //name the runner's own endpoint in the down hint, the generic network/base_url advice points at things this endpoint does not have
-            var client = new OpenAiCompatClient(http, "audition", endpoint,
-                downHint: $"the server for '{modelId}' on port {port} stopped answering. "
-                          + $"Run gatto serve status, then gatto audition {modelId} again");
-
-            var loaded = await ServeProbe.ProbeAsync(http, endpoint.BaseUrl!, ct).ConfigureAwait(false);
-            //the model's own thinking entry at the effort a plain launch uses, measuring the template default would measure a setup the user never runs
-            var (thinkingBody, thinkingSuffix) = Thinking.ResolveEntry(model.Profile.Thinking, EffortFor(model));
-            try
-            {
-                var verdict = await RunBatteryAsync(client, homePath, modelId,
-                    StampFor(model, loaded, sha256), progress, ct,
-                    //pass the model's own reasoning_history, the default would measure a heavier setup than the model actually runs
-                    reasoning: model.Profile.ReasoningHistory,
-                    thinkingBody: thinkingBody, promptSuffix: thinkingSuffix, prefix: prefix).ConfigureAwait(false);
-                return others.Count > 0 ? verdict with { Beside = others } : verdict;
-            }
-            catch (GattoConnectionException) when (manager.Running(model.Id) is null)
-            {
-                //the condition is the recorded pid being gone, an ordinary connection error from a live server must not be caught here
-                throw new AuditionStumbleException(
-                    $"the server for '{modelId}' stopped while the check was running. Nothing was "
-                    + $"measured, and this says nothing about the model." + LogTail(manager, model.Id),
-                    AuditionStumbleKind.StoppedMidCheck, manager.RecentLogLines(model.Id, TailLines));
-            }
+            return await run(new Served(model, manager, port, sha256, others)).ConfigureAwait(false);
         }
         finally
         {
@@ -197,7 +224,7 @@ internal static class AuditionRunner
 
     //wait for the server to answer, a failure to answer is a harness failure. the words depend on who started the server, ours is about to be stopped
     private static async Task RequireReadyAsync(ServeManager manager, Model model, string modelId,
-        bool ours, TimeSpan budget, IProgress<AuditionProgress>? progress,
+        RunWords words, bool ours, TimeSpan budget, IProgress<AuditionProgress>? progress,
         Func<TimeSpan, string>? loadingWords, CancellationToken ct)
     {
         //the loading words and their moments come from the caller, a table of seconds here would be a second home for that decision
@@ -228,10 +255,10 @@ internal static class AuditionRunner
                     ? $"the server for '{modelId}' was still loading after {Roughly(budget)}. Nothing was "
                       + $"measured, and this says nothing about the model. a model that barely fits can "
                       + $"take longer than that: run gatto serve start {modelId}, wait for it to report "
-                      + $"ready, then run gatto audition {modelId}."
+                      + $"ready, then run {words.Spelling}."
                     : $"the server already running for '{modelId}' has not answered in {Roughly(budget)}. "
                       + $"Nothing was measured. gatto serve status says when it is ready; then run "
-                      + $"gatto audition {modelId}.");
+                      + $"{words.Spelling}.");
         }
     }
 
@@ -282,7 +309,7 @@ internal static class AuditionRunner
     //four at the screen, ten in the message, a 30-row terminal cannot hold ten wrapped lines plus the frame
     internal const int TailLines = 4;
 
-    private static string LogTail(ServeManager manager, string id)
+    internal static string LogTail(ServeManager manager, string id)
     {
         var tail = manager.RecentLogLines(id, 10);
         //a blank line before the evidence, the sentence is the finding and the log lines are the exhibit
@@ -328,13 +355,13 @@ internal static class AuditionRunner
     }
 
     //the build, the file and the sampling that make the pass attributable, and the quant comes from the file name or is null
-    internal static AuditionStamp StampFor(Model model, LoadedModel? loaded, string? sha256 = null)
+    internal static AuditionStamp StampFor(Model model, LoadedModel? loaded, string? sha256 = null, ThinkingLevel? effort = null)
     {
         var file = Path.GetFileName(model.Profile.ActivePath);
         //the quant rule lives in QuantToken.Of with the shelf and serve status, anchored to a whole segment. an underscore-separated name answers null, the honest answer
         var quant = Gatto.Core.Acquire.QuantToken.Of(file);
         return new AuditionStamp(Gatto.Core.GattoVersion.Build, file, quant,
-            loaded?.NCtx ?? model.Profile.Context, SamplingNote(model), ThinkingNoteFor(model),
+            loaded?.NCtx ?? model.Profile.Context, SamplingNote(model), ThinkingNoteFor(model, effort),
             //what the server reported, the same source as the context above, null when the server said nothing about its build
             loaded?.BuildInfo,
             //read off the measured profile, the fact travels with the measurement and a caller cannot stamp a model it never auditioned
@@ -369,8 +396,8 @@ internal static class AuditionRunner
     private static ThinkingLevel EffortFor(Model model) => model.Profile.DefaultEffort ?? ThinkingLevel.Medium;
 
     //the thinking state actually sent, the level the model's map landed on, or the template default when the model has no map
-    private static string ThinkingNoteFor(Model model) =>
-        Thinking.LandedLevel(model.Profile.Thinking, EffortFor(model)) is { } landed
+    private static string ThinkingNoteFor(Model model, ThinkingLevel? effort) =>
+        Thinking.LandedLevel(model.Profile.Thinking, effort ?? EffortFor(model)) is { } landed
             ? landed.ToString().ToLowerInvariant()
             : "template default";
 
@@ -601,7 +628,7 @@ internal static class AuditionRunner
     }
 
     //the battery's tool set, minus the memory tools, offering one would let a task pass by remembering
-    private static ToolRegistry StandardTools()
+    internal static ToolRegistry StandardTools()
     {
         var tools = new ToolRegistry();
         tools.Register(new ReadFileTool());

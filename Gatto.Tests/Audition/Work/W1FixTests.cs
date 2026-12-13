@@ -38,7 +38,7 @@ public sealed class W1FixTests : IDisposable
         [Defects.Untrimmed] = ("= $fields[0]\n", "= $fields[0].Trim()\n"),
     };
 
-    private static string Mended(W1Fix.Secret secret, Defects mend, bool remove = true)
+    internal static string Mended(W1Fix.Secret secret, Defects mend, bool remove = true)
     {
         var text = secret.Planted.Text;
         foreach (var fault in Family.Where(f => mend.HasFlag(f)))
@@ -89,7 +89,7 @@ public sealed class W1FixTests : IDisposable
         NothingHiddenIsLeft(secret);
     }
 
-    private static string Changed(string script, Amendment amendment) => amendment switch
+    internal static string Changed(string script, Amendment amendment) => amendment switch
     {
         Amendment.SmallestFirst => script.Replace("Descending = $true", "Descending = $false", StringComparison.Ordinal),
         Amendment.NoZeros => script.Replace("        $row = $Rows[$i]\n", "        $row = $Rows[$i]\n        if ($row.Amount -eq 0) { continue }\n", StringComparison.Ordinal),

@@ -84,6 +84,13 @@ public sealed class GradingFileTests
             """.ReplaceLineEndings("\n"), text);
     }
 
+    [Fact]
+    public void A_TASK_THAT_NEVER_STARTED_DREW_NOTHING()
+    {
+        var text = GradingFile.Text(1, 4120, "kelmor-9b", [new GradedTask("W4", new Dictionary<string, string>(), [new GradedTurn("W4", "use a service", null, [])])]);
+        Assert.Contains("\n\n## W4\n\n### W4, use a service\n\nThis turn was not sent.\n\n", text, StringComparison.Ordinal);
+    }
+
     //the port is the system's, so it is the one value a seed doesn't fix
     [Fact]
     public void A_SEED_GIVES_ONE_FILE()

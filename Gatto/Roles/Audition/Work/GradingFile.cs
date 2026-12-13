@@ -21,8 +21,7 @@ internal static class GradingFile
         foreach (var task in tasks)
         {
             Line($"## {task.Id}");
-            Line("What gatto drew:");
-            Line(string.Join('\n', task.Drawn.Select(d => $"- {d.Key}: {d.Value}")));
+            if (task.Drawn.Count > 0) Line("What gatto drew:\n\n" + string.Join('\n', task.Drawn.Select(d => $"- {d.Key}: {d.Value}")));
             foreach (var turn in task.Turns) Turn(task.Id, turn);
         }
         Line("## What gatto looks for in a turn");

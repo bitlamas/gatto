@@ -13,7 +13,7 @@ public class SpecialTokenEscapeTests
 
     private static readonly char Zw = Escape().Break;
 
-    private static string Broken(string token) => $"{token[0]}{Zw}{token[1..]}";
+    internal static string Broken(string token) => $"{token[0]}{Zw}{token[1..]}";
 
     [Fact]
     public void A_token_in_text_takes_a_break_after_its_first_character()
@@ -224,7 +224,7 @@ public class SpecialTokenEscapeTests
         Assert.Equal("a literal </think> here", sent);
     }
 
-    private static byte[] Vocab(string[] tokens, int[] types, bool typesFirst = false)
+    internal static byte[] Vocab(string[] tokens, int[] types, bool typesFirst = false)
     {
         void Tokens(GgufTestBytes.Kv kv) => kv.Raw(w =>
         {

@@ -4,8 +4,8 @@ using Gatto.Core.Loop.Permissions;
 
 namespace Gatto.Roles.Audition;
 
-//holds one task's tools inside its folder, a file tool by its resolved path and a shell command only by its text
-internal sealed class ScratchBoundary(string scratch)
+//holds one task's tools inside its folder, a file tool by its resolved path and a shell command only by its text. shell false leaves the text unread, for a task whose shell the sandbox holds
+internal sealed class ScratchBoundary(string scratch, bool shell = true)
 {
     //what the model reads when a call is refused, worded as a fact about the folder
     public const string Refused = "that is outside the current directory, and this task has nothing outside it";
@@ -41,7 +41,7 @@ internal sealed class ScratchBoundary(string scratch)
         {
             if (TryGetString(args, name, out var path) && !Inside(path)) throw new InvalidOperationException(Refused);
         }
-        else if (call.Name == "shell" && TryGetString(args, "command", out var command) && Leaves(command))
+        else if (shell && call.Name == "shell" && TryGetString(args, "command", out var command) && Leaves(command))
             throw new InvalidOperationException(Refused);
 
         return Task.CompletedTask;

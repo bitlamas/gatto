@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Gatto.Core.Client;
+using Gatto.Core.Loop;
 using Gatto.Roles.Audition;
 
 namespace Gatto.Tests.Audition;
@@ -102,6 +105,18 @@ public class ScratchBoundaryTests
         Assert.False(Boundary.Leaves($"Get-Content '{Path.Combine(Root, "conf", "config.txt")}'"));
         Assert.False(Boundary.Leaves($"Get-ChildItem {Root.Replace('\\', '/')} -Recurse"));
         Assert.True(Boundary.Leaves($"Get-ChildItem '{Path.GetDirectoryName(Root)}'"));
+    }
+
+    //a task whose shell the sandbox holds can divide and can split on a slash
+    [Fact]
+    public async Task WITH_THE_SHELL_OFF_ONLY_A_FILE_TOOL_IS_HELD()
+    {
+        static HookPayload Of(string tool, object arguments) => new(Call: new ToolCall("c1", tool, JsonSerializer.Serialize(arguments)));
+        var command = Of("shell", new { command = "dir C:\\" });
+        var file = Of("read_file", new { path = "..\\B3\\settings.txt" });
+        await new ScratchBoundary(Root, shell: false).CheckAsync(command);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ScratchBoundary(Root, shell: false).CheckAsync(file));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Boundary.CheckAsync(command));
     }
 
     //the folder is compared by whole segments, so a sibling whose name only begins with the folder's is outside

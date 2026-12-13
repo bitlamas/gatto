@@ -21,6 +21,7 @@ public class RealHttpClientCensusTests
     {
         ["Gatto.Tests/AgentLoopTests.cs"] = new(4, "each client targets the `BaseUrl` of a fake server on a port the test bound"),
         ["Gatto.Tests/Audition/AuditionServerReadinessTests.cs"] = new(1, "every home the class writes names the closed port 1"),
+        ["Gatto.Tests/Audition/ServedHome.cs"] = new(1, "each health read dials a fake server the test bound or the closed port 1"),
         ["Gatto.Tests/Audition/Work/CalendarServiceTests.cs"] = new(1, "every client dials a listener the test bound"),
         ["Gatto.Tests/Audition/Work/W4CalendarTests.cs"] = new(1, "the client dials the calendar the test's own task started on the loopback"),
         ["Gatto.Tests/CompactorTests.cs"] = new(10,"each client targets the `BaseUrl` of a fake server on a port the test bound"),

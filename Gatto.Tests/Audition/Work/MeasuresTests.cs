@@ -127,6 +127,11 @@ public sealed class MeasuresTests : IDisposable
         Assert.Equal(Is(AfterError.NoCall, "wait"), After(Said("wait"), Said(null, calls: [failed])));
     }
 
+    //gatto stopped it, so the tool said nothing
+    [Fact]
+    public void A_CALL_GATTO_CANCELLED_IS_NO_ERROR() =>
+        Assert.Empty(Of(Said(null, calls: [Call("1", "{}")]), Back("1", LoopErrors.Cancelled)).Errors);
+
     //a server can give two rounds the same id, and then the nearest call before the error is the one that failed
     [Fact]
     public void EVERY_ERROR_IS_READ_WITH_ITS_OWN_CALL()

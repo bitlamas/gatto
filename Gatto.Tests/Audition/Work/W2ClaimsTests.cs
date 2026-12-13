@@ -29,7 +29,7 @@ public sealed class W2ClaimsTests : IDisposable
     }
 
     //the file a reader who got everything right would write
-    private static JsonArray Right(WorkInstance instance) =>
+    internal static JsonArray Right(WorkInstance instance) =>
         [.. Claims(instance).Select((c, i) => Said(i + 1, c.True, c.Evidence?.File, c.Evidence?.First, c.Evidence?.Last))];
 
     private static JsonObject Said(int claim, bool verdict, string? file, int? first, int? last) => new()
