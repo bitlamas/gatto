@@ -215,7 +215,7 @@ public sealed class BackgroundTasks : IDisposable
 
             string outText, errText;
             lock (e.Gate) { outText = e.Out.ToString(); errText = e.Err.ToString(); }
-            var body = ShellTool.Compose(outText, errText, exitCode, pipeHeld, e.Started.SandboxProject, e.Started.SandboxRoots);
+            var body = ShellTool.Compose(outText, errText, exitCode, pipeHeld, e.Started.SandboxProject, e.Started.SandboxRoots, scratch: e.Started.Scratch);
             var taken = e.Claim.Value!;
             var killed = taken.Cause != Exit;
             var head = HeadLine(e.Task.Number, taken.Cause, exitCode, taken.Elapsed);

@@ -19,13 +19,15 @@ internal static class SandboxRefusal
     //the hive's name arrives cut to HKEY_CURRENT_US... in the CategoryInfo line, so the prefix is what matches
     private static readonly string[] RegistryWords = ["HKEY_CURRENT_US", "HKCU:", "Registry::"];
 
-    public static string WriteLine(string project) =>
-        $"sandbox: writes outside {project}, the NuGet cache and sandbox_grants are refused.";
+    //a scratch state grants its own folder alone, so its line names neither the NuGet cache nor the grants
+    public static string WriteLine(string project, bool scratch = false) => scratch
+        ? $"sandbox: writes outside {project} are refused."
+        : $"sandbox: writes outside {project}, the NuGet cache and sandbox_grants are refused.";
 
     public const string RegistryLine = "sandbox: writes to the registry are refused.";
 
     //null when nothing matched, one line otherwise, the registry's when the refusal names a key. whitespace goes before matching, since a long id wraps at the console's width
-    public static string? Note(string stderr, string project, IReadOnlyList<string>? roots = null)
+    public static string? Note(string stderr, string project, IReadOnlyList<string>? roots = null, bool scratch = false)
     {
         var flat = Flatten(stderr);
         var refused = WriteIds.Any(id => flat.Contains(id, StringComparison.Ordinal))
@@ -36,7 +38,7 @@ internal static class SandboxRefusal
         //a refused path inside the labelled folders is not the sandbox's refusal but a file the user labelled or another process holds
         var paths = RefusedPaths(stderr);
         IReadOnlyList<string> inside = roots is { Count: > 0 } ? roots : [project];
-        return paths.Count > 0 && paths.All(p => inside.Any(r => Under(p, r))) ? null : WriteLine(project);
+        return paths.Count > 0 && paths.All(p => inside.Any(r => Under(p, r))) ? null : WriteLine(project, scratch);
     }
 
     //the paths the refusal names, in the forms .NET, MSBuild, python and the POSIX tools write them. lines are joined since PowerShell wraps at the console's width

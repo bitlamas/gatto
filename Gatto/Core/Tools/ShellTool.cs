@@ -35,6 +35,9 @@ public sealed class ShellTool : ITool
         return "powershell.exe";
     });
 
+    //the PowerShell every shell call runs, which a check names beside what its script printed
+    internal static string ExeName => Exe.Value;
+
     //the PowerShell start settings, in one place a test can read. stdin is redirected and closed right away, so a command that reads it gets an EOF at once
     internal static ProcessStartInfo StartInfo(string command, string cwd,
         Gatto.Core.SessionIdentity? session = null)
@@ -93,7 +96,7 @@ public sealed class ShellTool : ITool
 
     //a started child and what its result needs, the scope disposing the sandbox launch's pipes when there is one
     internal sealed record Started(Process Process, StreamReader Stdout, StreamReader Stderr, IDisposable? Scope,
-        Gatto.Core.Sandbox.SandboxNative.JobHandle? Job, string? SandboxProject, IReadOnlyList<string>? SandboxRoots);
+        Gatto.Core.Sandbox.SandboxNative.JobHandle? Job, string? SandboxProject, IReadOnlyList<string>? SandboxRoots, bool Scratch = false);
 
     //the one start for both paths, under the sandbox token when the mode is on
     private static Started Launch(string command, IToolContext ctx)
@@ -103,7 +106,7 @@ public sealed class ShellTool : ITool
         {
             //the same child under the sandbox token, stdin already closed by the launch
             var launch = Gatto.Core.Sandbox.SandboxLaunch.Start(box, startInfo, PowerShellUtf8.WithPrelude(command, sandbox: true));
-            return new Started(launch.Process, launch.Stdout, launch.Stderr, launch, launch.JobHandle, box.Project ?? ctx.Cwd, box.Roots);
+            return new Started(launch.Process, launch.Stdout, launch.Stderr, launch, launch.JobHandle, box.Project ?? ctx.Cwd, box.Roots, box.Scratch);
         }
         var proc = Process.Start(startInfo)!;
         //stdin is closed at once, so a command that waits for input gets an EOF
@@ -113,7 +116,7 @@ public sealed class ShellTool : ITool
 
     private static async Task<ToolResult> RunForegroundAsync(string command, int timeoutMs, string note, IToolContext ctx, CancellationToken ct)
     {
-        var (proc, stdout, stderr, sandboxed, _, sandboxProject, sandboxRoots) = Launch(command, ctx);
+        var (proc, stdout, stderr, sandboxed, _, sandboxProject, sandboxRoots, scratch) = Launch(command, ctx);
         using var launchScope = sandboxed;
         using var processScope = proc;
         //chunked drains rather than ReadToEndAsync, a grandchild keeps the pipe open so EOF can never come. no await here may be bounded only by the session token
@@ -166,25 +169,25 @@ public sealed class ShellTool : ITool
         if (timedOut)
         {
             //what the command printed before the kill is often the part that says why it hung
-            var kept = Compose(outText, errText, exit, pipeHeld, sandboxProject, sandboxRoots, timedOut: true);
+            var kept = Compose(outText, errText, exit, pipeHeld, sandboxProject, sandboxRoots, timedOut: true, scratch);
             var head = $"command timed out after {timeoutMs}ms, killed";
             return new ToolResult(note + (kept.Length > 0 ? head + "; output so far:" + Environment.NewLine + kept : head + "; no output"),
                 IsError: true, Gloss: TimedOutGloss);
         }
-        var text = note + Compose(outText, errText, exit, pipeHeld, sandboxProject, sandboxRoots);
+        var text = note + Compose(outText, errText, exit, pipeHeld, sandboxProject, sandboxRoots, scratch: scratch);
         return new ToolResult(text, IsError: exit != 0, Gloss: $"exit {exit}");
     }
 
     //the result text from what the pipes gave, in one place, so a foreground call and a background task's end cannot read differently
     internal static string Compose(string stdout, string stderr, int exitCode, bool pipeHeld,
-        string? sandboxProject, IReadOnlyList<string>? sandboxRoots, bool timedOut = false)
+        string? sandboxProject, IReadOnlyList<string>? sandboxRoots, bool timedOut = false, bool scratch = false)
     {
         var outText = stdout.TrimEnd();
         var errText = stderr.TrimEnd();
         var sb = new StringBuilder(outText);
         if (errText.Length > 0) sb.AppendLine().AppendLine(StderrMarker).Append(errText);
         //the model reads why the write failed, the error itself stays and so does the exit code's verdict
-        if (sandboxProject is not null && Gatto.Core.Sandbox.SandboxRefusal.Note(errText, sandboxProject, sandboxRoots) is { } refusal)
+        if (sandboxProject is not null && Gatto.Core.Sandbox.SandboxRefusal.Note(errText, sandboxProject, sandboxRoots, scratch) is { } refusal)
             sb.AppendLine().Append(refusal);
         if (pipeHeld) sb.AppendLine().Append(PipeHeldNote);
         if (exitCode != 0 && !timedOut) sb.AppendLine().Append($"(exit code {exitCode})");   //a killed command's exit code is gatto's
