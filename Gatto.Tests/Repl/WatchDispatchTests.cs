@@ -560,7 +560,7 @@ public sealed class WatchDispatchTests : IDisposable
                 stage = 2;
                 h.Keys.Line("typed now");
             }
-            if (stage == 2 && h.ScreenText().Contains("typed now", StringComparison.Ordinal))
+            if (stage == 2 && h.Keys.Handled && h.ScreenText().Contains("typed now", StringComparison.Ordinal))
             {
                 stage = 3;
                 h.Client.HoldNextTurn = _ => second.Task;

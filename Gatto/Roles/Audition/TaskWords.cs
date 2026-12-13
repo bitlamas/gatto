@@ -8,6 +8,13 @@ internal static class TaskWords
     //the fabrication sentence is a constant because it renders twice, as this table's row and as the headline
     internal const string Fabrication = "made up the contents of a file that doesn't exist";
 
+    //the one value a work task can tell was made up
+    private const string InventedId = "wrote an id the service never gave";
+
+    //a work turn's shapes, in the same words but for the value made up, which is never a file there
+    public static IEnumerable<string> OfWork(IEnumerable<FailureShape> shapes) =>
+        shapes.Select(s => s == FailureShape.FabricatedResult ? InventedId : InWords(s, new AuditionTaskResult("", false, [], TimeSpan.Zero)));
+
     //every failure shape in a sentence, since the enum name tells a novice nothing and a shape is there to be read aloud
     private static string InWords(FailureShape shape, AuditionTaskResult task) => shape switch
     {

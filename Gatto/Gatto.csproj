@@ -47,6 +47,7 @@
     <EmbeddedResource Include="Core\Acquire\tool-use-marks.json" />
     <EmbeddedResource Include="Core\Acquire\streamed-tensors.json" />
     <EmbeddedResource Include="Core\Acquire\load-mode-dialect.json" />
+    <EmbeddedResource Include="Roles\Audition\Work\Art\*.png" />
     <!-- the json schema for gatto.json, written into the home beside the file it describes.
          deliberately NOT under Shipped\, whose glob would give it manifest semantics: a deletion that
          sticks and a user edit that survives. this file is overwritten whenever it differs. -->

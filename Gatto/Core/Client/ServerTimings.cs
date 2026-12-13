@@ -1,5 +1,8 @@
 namespace Gatto.Core.Client;
 
+//one request's prompt: what the server read, how long that took, and what the slot already held, null when it didn't say
+internal sealed record PromptRead(int Tokens, double Ms, int? Cached);
+
 //the server's own timings, one reader for every caller (dividing by the whole request would fold the prefill into a decode number)
 internal static class ServerTimings
 {
@@ -29,15 +32,21 @@ internal static class ServerTimings
     //one prompt read whole, its count and rate. null unless the server says it reused nothing, a cached head would make the read look short and fast
     public static (int Tokens, double TokensPerSecond)? ColdPrompt(string? timings)
     {
+        return Prompt(timings) is { Cached: 0, Tokens: > 0, Ms: > 0 } read ? (read.Tokens, read.Tokens / (read.Ms / 1000.0)) : null;
+    }
+
+    //null when the timings don't give the prompt's count and its time, both as numbers
+    public static PromptRead? Prompt(string? timings)
+    {
         if (timings is not { Length: > 0 }) return null;
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(timings);
             var root = doc.RootElement;
-            if (TryCached(root, out var cached) && cached == 0
-                && root.TryGetProperty("prompt_n", out var n) && n.TryGetInt32(out var tokens) && tokens > 0
-                && root.TryGetProperty("prompt_ms", out var d) && d.TryGetDouble(out var ms) && ms > 0)
-                return (tokens, tokens / (ms / 1000.0));
+            if (root.ValueKind == System.Text.Json.JsonValueKind.Object
+                && root.TryGetProperty("prompt_n", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.Number && n.TryGetInt32(out var tokens)
+                && root.TryGetProperty("prompt_ms", out var d) && d.ValueKind == System.Text.Json.JsonValueKind.Number && d.TryGetDouble(out var ms))
+                return new PromptRead(tokens, ms, TryCached(root, out var cached) ? cached : null);
         }
         catch (System.Text.Json.JsonException) { }
         return null;

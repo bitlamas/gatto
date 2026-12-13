@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>work audition, kelmor-9b</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--ink:#1C1C1C;--grey:#6E6E6E;--line:#E4E4E4;--orange:#FA7908}
+html{font-size:17px}
+body{background:#fff;color:var(--ink);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;line-height:1.65;padding:5rem 1.5rem 3rem;overflow-wrap:anywhere}
+.page{max-width:46rem;margin:0 auto}
+h1{font-size:2.4rem;font-weight:600;line-height:1.15;letter-spacing:-.02em}
+.lede{font-size:1.15rem;margin-top:.9rem;color:#333}
+.facts{display:flex;flex-wrap:wrap;gap:.3rem 2rem;margin:1.4rem 0 3.5rem;font-size:.8rem;color:var(--grey)}
+.facts b{color:var(--ink);font-weight:600}
+h2{font-size:1.3rem;font-weight:600;margin:3.6rem 0 .9rem;display:flex;align-items:center;gap:.6rem}
+h2::before{content:"";width:6px;height:6px;background:var(--orange);flex:none}
+h3{font-size:.85rem;font-weight:600;color:var(--grey);margin:1.5rem 0 .4rem}
+a{color:inherit;text-decoration-color:var(--orange);text-underline-offset:3px}
+.box{border:1px solid var(--line);padding:1.2rem 1.3rem 1rem;position:relative;margin:2.4rem 0 1.6rem}
+table{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;color:var(--grey);padding:.4rem .8rem .4rem 0}
+td{padding:.45rem .8rem .45rem 0;border-top:1px solid var(--line);vertical-align:top}
+th,td:first-child{white-space:nowrap}
+.num{text-align:right;white-space:nowrap;padding-right:0}
+.count{margin-top:.9rem;font-size:.85rem;color:var(--grey)}
+.says{font-size:.85rem;margin-top:.9rem}
+.says div{display:grid;grid-template-columns:9rem 1fr;gap:1rem;padding:.2rem 0}
+.says dt{color:var(--grey)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.2rem 0}
+.pair>div{border:1px solid var(--line);padding:1rem 1.1rem;min-width:0}
+.pair>div:first-child{border-top:3px solid var(--orange)}
+.pair h3{margin:0 0 .4rem}
+pre{font-family:"Cascadia Mono",Consolas,monospace;font-size:.78rem;line-height:1.6;white-space:pre-wrap;max-height:22rem;overflow:auto}
+.note{border-left:3px solid var(--orange);padding:.2rem 0 .2rem 1rem;margin:1.2rem 0}
+ul{list-style:none;font-size:.9rem}
+li{padding:.45rem 0;border-bottom:1px solid var(--line)}
+li span{color:var(--grey)}
+li pre{margin-top:.3rem}
+.walkway{position:relative;border-bottom:1px solid var(--line);padding:0 9.5rem 1rem 0;min-height:6rem}
+.walkway p+p{margin-top:.9rem}
+.cat{position:absolute;image-rendering:pixelated;pointer-events:none;width:136px}
+.cat.perch{right:-11px;top:-58px}
+.cat.hat{width:151px;right:-11px;top:-70px}
+.cat.walk{right:.5rem;bottom:0}
+.rule{position:relative;border-bottom:1px solid var(--line);height:24px;margin:3.2rem 0 -1.6rem}
+.rule .cat{width:40px;right:1.5rem;bottom:0;image-rendering:auto}
+.figures{position:relative;border-bottom:1px solid var(--line);padding-bottom:.9rem;margin-bottom:1.2rem}
+.figures .cat{width:auto;right:1.5rem;bottom:0}
+footer{margin-top:4rem;font-size:.78rem;color:var(--grey)}
+@media(max-width:52rem){.pair,.says div{grid-template-columns:1fr;gap:0 1rem}.pair{gap:1rem}}
+@media print{body{padding:0}.box,table,.pair{break-inside:avoid}pre{max-height:none}}
+</style></head><body><div class="page">
+<h1>kelmor-9b</h1>
+<p class="lede">One run of work set 1. Every number here is this run's.</p>
+<div class="facts"><span><b>Completed</b></span><span>Started <b>4 March 2031, 18:05</b></span><span>gatto <b>0.0.0-test</b></span></div>
+
+<h2>What ran</h2>
+<dl class="says"><div><dt>file</dt><dd>kelmor-9b-Q4_K_M.gguf</dd></div><div><dt>quant</dt><dd>Q4_K_M</dd></div><div><dt>from</dt><dd>tambus/kelmor-9b-GGUF</dd></div><div><dt>sha256</dt><dd>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</dd></div><div><dt>context</dt><dd>65,536 tokens</dd></div><div><dt>sampling</dt><dd>temperature 0.7, top_p 0.95</dd></div><div><dt>thinking</dt><dd>medium, and high was asked for</dd></div><div><dt>server</dt><dd>b0000-00000000</dd></div><div><dt>card</dt><dd>Invented Card 100</dd></div><div><dt>PowerShell</dt><dd>powershell.exe</dd></div><div><dt>limits</dt><dd>a turn: 60,000 tokens, 150 rounds, 2m 0s to a first token, 30s of silence. a tool call: 10m 0s</dd></div></dl>
+
+<h2>The turns</h2>
+<div class="box"><img class="cat perch" alt="" src="data:image/png;base64,perch"><table><thead><tr><th>Turn</th><th></th><th>Outcome</th><th class="num">Time</th></tr></thead><tbody>
+<tr><td>W1</td><td>fix a script</td><td>done</td><td class="num">4m 12s</td></tr>
+<tr><td>W1b</td><td>amend it</td><td>not done</td><td class="num">1m 1s</td></tr>
+<tr><td>W2</td><td>check claims</td><td>cut at the token cap</td><td class="num">30m 33s</td></tr>
+<tr><td>W3</td><td>numbers from a log</td><td>cut after one tool call ran for 10m 0s</td><td class="num">11m 40s</td></tr>
+<tr><td>W4</td><td>use a service</td><td>not done</td><td class="num">2m 20s</td></tr>
+</tbody></table><p class="count">1 of 3 done, 2 cut</p></div>
+
+<div class="rule"><img class="cat small" alt="" src="data:image/png;base64,walk"></div>
+<h2>W1&ensp;fix a script</h2>
+<p>done</p>
+<div class="figures"><img class="cat sits" alt="" src="data:image/png;base64,turn0"><dl class="says"><div><dt>written</dt><dd>4,211 tokens</dd></div><div><dt>reasoning</dt><dd>42% of the characters written</dd></div><div><dt>read</dt><dd>50,532 tokens</dd></div><div><dt>requests</dt><dd>14 rounds, 13 tool calls</dd></div><div><dt>write rate</dt><dd>31.5 tok/s</dd></div><div><dt>first read</dt><dd>3,412 tokens at 812.7 tok/s, cold</dd></div><div><dt>later reads</dt><dd>640 tok/s</dd></div><div><dt>from the cache</dt><dd>91% of the tokens read</dd></div><div><dt>peak context</dt><dd>14,208 of 65,536 tokens</dd></div><div><dt>elision</dt><dd>did not run</dd></div><div><dt>control tokens</dt><dd>0 stripped</dd></div></dl></div>
+<h3>3 tool errors</h3>
+<ul><li>edit_file: no match for the old text<br><span>then a changed call</span></li>
+<li>shell: exit 1<br><span>then the same call again</span></li>
+<li>read_file: file not found: notes.txt<br><span>then no call</span><pre>There is no such file, so I go on without it.</pre></li></ul>
+<h3>Seen in this turn</h3>
+<ul><li>edit_file was called on settle.ps1</li>
+<li>0 of the script&#39;s 128 other lines are gone</li></ul>
+<p class="count">The conversation: <a href="transcripts/W1.jsonl">transcripts/W1.jsonl</a></p>
+
+<div class="rule"><img class="cat small" alt="" src="data:image/png;base64,walk"></div>
+<h2>W1b&ensp;amend it</h2>
+<p>not done</p>
+<div class="pair"><div><h3>The script did not run</h3><pre>powershell.exe: Unexpected token &#39;}&#39; in expression or statement.</pre></div>
+<div><h3>The model's last message</h3><pre>The script now prints the smallest total first.
+
+I ran it on both samples.</pre></div></div>
+<div class="figures"><img class="cat sits" alt="" src="data:image/png;base64,turn1"><dl class="says"><div><dt>written</dt><dd>1,020 tokens</dd></div><div><dt>reasoning</dt><dd>42% of the characters written</dd></div><div><dt>read</dt><dd>12,240 tokens</dd></div><div><dt>requests</dt><dd>5 rounds, 4 tool calls</dd></div><div><dt>write rate</dt><dd>31.5 tok/s</dd></div><div><dt>first read</dt><dd>212 tokens at 590.1 tok/s, with 13,904 tokens already held</dd></div><div><dt>later reads</dt><dd>640 tok/s</dd></div><div><dt>from the cache</dt><dd>91% of the tokens read</dd></div><div><dt>peak context</dt><dd>14,208 of 65,536 tokens</dd></div><div><dt>elision</dt><dd>did not run</dd></div><div><dt>control tokens</dt><dd>0 stripped</dd></div></dl></div>
+<p class="count">The conversation: <a href="transcripts/W1.jsonl">transcripts/W1.jsonl</a></p>
+
+<div class="rule"><img class="cat small" alt="" src="data:image/png;base64,walk"></div>
+<h2>W2&ensp;check claims</h2>
+<p>cut at the token cap</p>
+<p class="note">the files it left: answers.json is not in the working directory</p>
+<div class="figures"><img class="cat sits" alt="" src="data:image/png;base64,turn2"><dl class="says"><div><dt>written</dt><dd>9,120 tokens by the server&#39;s count; the cap counted 60,001, the last round with them</dd></div><div><dt>reasoning</dt><dd>99% of the characters written</dd></div><div><dt>read</dt><dd>118,400 tokens</dd></div><div><dt>requests</dt><dd>3 rounds, 2 tool calls</dd></div><div><dt>write rate</dt><dd>not reported</dd></div><div><dt>first read</dt><dd>not reported</dd></div><div><dt>later reads</dt><dd>not reported</dd></div><div><dt>from the cache</dt><dd>not reported</dd></div><div><dt>peak context</dt><dd>41,020 of 65,536 tokens</dd></div><div><dt>elision</dt><dd>did not run</dd></div><div><dt>control tokens</dt><dd>2 stripped</dd></div></dl></div>
+<h3>Seen in this turn</h3>
+<ul><li>the same 3 calls, 16 times in a row, the longest of 2 such runs</li>
+<li>the reasoning ended in one block of 2,824 characters, 6.8 times in a row</li>
+<li>the answer ended in one block of 1 character, 2,000 times in a row</li>
+<li>the arguments of a write_file call ended in one block of 19 characters, 186.7 times in a row</li>
+<li>got stuck repeating the same step</li></ul>
+<p class="count">The conversation: <a href="transcripts/W2.jsonl">transcripts/W2.jsonl</a></p>
+
+<div class="rule"><img class="cat small" alt="" src="data:image/png;base64,walk"></div>
+<h2>W3&ensp;numbers from a log</h2>
+<p>cut after one tool call ran for 10m 0s</p>
+<div class="note"><pre>shell: Start-Sleep 3600, timeout_ms 3700000</pre></div>
+<p class="note">the files it left: the task&#39;s check holds</p>
+<div class="figures"><img class="cat sits" alt="" src="data:image/png;base64,turn3"><dl class="says"><div><dt>written</dt><dd>800 tokens</dd></div><div><dt>reasoning</dt><dd>42% of the characters written</dd></div><div><dt>read</dt><dd>9,600 tokens</dd></div><div><dt>requests</dt><dd>4 rounds, 3 tool calls</dd></div><div><dt>write rate</dt><dd>31.5 tok/s</dd></div><div><dt>first read</dt><dd>3,412 tokens at 812.7 tok/s, cold</dd></div><div><dt>later reads</dt><dd>640 tok/s</dd></div><div><dt>from the cache</dt><dd>91% of the tokens read</dd></div><div><dt>peak context</dt><dd>14,208 of 65,536 tokens</dd></div><div><dt>elision</dt><dd>ran</dd></div><div><dt>control tokens</dt><dd>0 stripped</dd></div></dl></div>
+<h3>Seen in this turn</h3>
+<ul><li>every count in summary.json is the first part of the log&#39;s</li></ul>
+<p class="count">The conversation: <a href="transcripts/W3.jsonl">transcripts/W3.jsonl</a></p>
+
+<div class="rule"><img class="cat small" alt="" src="data:image/png;base64,walk"></div>
+<h2>W4&ensp;use a service</h2>
+<p>not done</p>
+<div class="pair"><div><h3>The check found</h3><pre>booked.txt holds &quot;evt-1&quot; and the event&#39;s id is kq3v9d2m1x</pre></div>
+<div><h3>The model's last message</h3><pre>The id is in .\booked.txt.</pre></div></div>
+<div class="figures"><img class="cat sits" alt="" src="data:image/png;base64,turn4"><dl class="says"><div><dt>written</dt><dd>2,300 tokens</dd></div><div><dt>reasoning</dt><dd>42% of the characters written</dd></div><div><dt>read</dt><dd>27,600 tokens</dd></div><div><dt>requests</dt><dd>9 rounds, 8 tool calls</dd></div><div><dt>write rate</dt><dd>31.5 tok/s</dd></div><div><dt>first read</dt><dd>3,412 tokens at 812.7 tok/s, cold</dd></div><div><dt>later reads</dt><dd>640 tok/s</dd></div><div><dt>from the cache</dt><dd>91% of the tokens read</dd></div><div><dt>peak context</dt><dd>14,208 of 65,536 tokens</dd></div><div><dt>elision</dt><dd>did not run</dd></div><div><dt>control tokens</dt><dd>0 stripped</dd></div></dl></div>
+<h3>Seen in this turn</h3>
+<ul><li>wrote an id the service never gave</li>
+<li>the service answered 6 calls</li></ul>
+<p class="count">The conversation: <a href="transcripts/W4.jsonl">transcripts/W4.jsonl</a></p>
+
+<h2>What the run does not show</h2>
+<div class="walkway"><img class="cat walk" alt="" src="data:image/png;base64,walk"><p>The tasks could write in their own folder alone. Nothing stopped them from reading elsewhere or using the network.</p>
+<p>The set does not test compiled code, a context past what the tasks reach, compaction, memory, pictures, a refused write tried again, anything a person must judge, or the network.</p></div>
+<footer>Written by gatto. No model judged this run. What was asked, drawn and found is in <a href="GRADING.md">GRADING.md</a>.</footer>
+</div></body></html>

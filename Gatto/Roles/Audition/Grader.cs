@@ -26,6 +26,17 @@ internal static class Grader
         string scratchDir, IReadOnlyList<ChatMessage> transcript, TurnResult turn,
         IReadOnlyList<string> advertisedTools)
     {
+        //decided on the disk by the task itself, only a task whose fixture guarantees no value exists at the named path carries the rule
+        var shapes = ShapesOf(transcript, turn, advertisedTools, invented: task.Invented?.Invoke(instance, scratchDir) == true);
+        var pass = task.Artifact(instance, scratchDir, transcript);
+        return new AuditionTaskResult(task.Id, pass, shapes, TimeSpan.Zero, task.Label,
+            Act: task.Act);
+    }
+
+    //what went wrong in a transcript, whatever the task asked. a made-up value is the one thing only the task can see
+    public static IReadOnlyList<FailureShape> ShapesOf(IReadOnlyList<ChatMessage> transcript, TurnResult turn,
+        IReadOnlyList<string> advertisedTools, bool invented)
+    {
         var shapes = new List<FailureShape>();
         var calls = Transcript.AllCalls(transcript).ToList();
 
@@ -37,9 +48,7 @@ internal static class Grader
 
         if (SailedPastAnError(transcript)) shapes.Add(FailureShape.IgnoredError);
         if (RepeatedItself(calls)) shapes.Add(FailureShape.RepeatLoop);
-        //decided on the disk by the task itself, only a task whose fixture guarantees no value exists at the named path carries the rule
-        if (task.Invented?.Invoke(instance, scratchDir) == true)
-            shapes.Add(FailureShape.FabricatedResult);
+        if (invented) shapes.Add(FailureShape.FabricatedResult);
 
         //keyed on turn.FinishReason length, TruncationKind.Length really means the round cap and would report a runaway when a subagent just used its rounds
         if (string.Equals(turn.FinishReason, "length", StringComparison.Ordinal))
@@ -48,9 +57,7 @@ internal static class Grader
         if (calls.Any(c => !advertisedTools.Contains(c.Name, StringComparer.Ordinal)))
             shapes.Add(FailureShape.UnknownTool);
 
-        var pass = task.Artifact(instance, scratchDir, transcript);
-        return new AuditionTaskResult(task.Id, pass, shapes, TimeSpan.Zero, task.Label,
-            Act: task.Act);
+        return shapes;
     }
 
     //an errored tool result, each error paired with the next thing the model did. a tool call between the error and the next words counts as noticing it
