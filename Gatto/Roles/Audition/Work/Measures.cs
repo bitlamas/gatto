@@ -1,12 +1,13 @@
 using Gatto.Core.Client;
 using Gatto.Core.Loop;
+using Gatto.Core.Tools;
 
 namespace Gatto.Roles.Audition.Work;
 
 //what a model did after a tool came back an error
 internal enum AfterError { ChangedCall, SameCall, NoCall }
 
-//a tool's error by its first line, with what the model wrote where no call followed, null when it wrote nothing
+//a tool's error by its first line past the shell's own marker, with what the model wrote where no call followed, null when it wrote nothing
 internal sealed record ToolError(string Tool, string Line, AfterError Then, string? Reply);
 
 //the first request's read, with what the slot already held of the prompt, null when the server didn't say
@@ -57,7 +58,7 @@ internal sealed record Measures(int Rounds, int Calls, int? Written, int Counted
             var next = messages.Skip(i + 1).FirstOrDefault(m => m.Role == "assistant");
             var then = next?.ToolCalls is not { Count: > 0 } calls ? AfterError.NoCall
                 : failed is not null && calls.Any(c => Readings.Same(c, failed)) ? AfterError.SameCall : AfterError.ChangedCall;
-            var line = (error.Content ?? "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
+            var line = (error.Content ?? "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && l != ShellTool.StderrMarker) ?? "";
             yield return new ToolError(failed?.Name ?? "a tool", WorkFiles.Short(line, 300), then,
                 then == AfterError.NoCall && !string.IsNullOrWhiteSpace(next?.Content) ? next.Content.Trim() : null);
         }

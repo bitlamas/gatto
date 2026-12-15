@@ -1,0 +1,18 @@
+  this machine's PowerShell did not reach a service on 127.0.0.1, so W4 will not run.
+  powershell.exe: Unable to connect to the remote server
+  reading kelmor-9b-Q4_K_M.gguf
+  starting kelmor-9b…
+
+  ✓ W1   fix a script        done  4m 12s
+  ✗ W1b  amend it            not done  1m 1s
+  ✗ W2   check claims        cut at the token cap  30m 33s
+  ✗ W2   check claims        cut after nothing came back for 3m 2s  6m 42s
+  ✗ W2   check claims        cut at the round cap  49m 10s
+  ✗ W3   numbers from a log  cut after one tool call ran for 10m 0s  11m 40s
+  ✗ W3   numbers from a log  failed: the reply was cut short  1m 30s
+  ✗ W1   fix a script        cut at the token cap  20m 40s
+    W1b  amend it            not asked: W1 was cut
+    W3   numbers from a log  stopped  12s
+    W2   check claims        not run
+    W3   numbers from a log  not run: sandbox did not start: the task's folder could not take the grant (Access is denied)
+    W4   use a service       not run: the shell did not reach the service

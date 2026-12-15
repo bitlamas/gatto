@@ -91,16 +91,19 @@ public class AuditionKeyTests : IDisposable
     [Fact]
     public void THE_COMMAND_DRAWS_THE_READ_AND_STOPS_ON_THE_NEXT_EVENT()
     {
+        //the row is drawn on a timer's thread, so each write and each read of it takes the writer's lock
         var output = new StringWriter();
-        using var console = new AuditionConsole(output, rich: true, windowWidth: () => 120);
+        var shared = TextWriter.Synchronized(output);
+        string Drawn() { lock (shared) return output.ToString(); }
+        using var console = new AuditionConsole(shared, rich: true, windowWidth: () => 120);
         console.Report(AuditionProgress.Reading("tiny-Q4_K_M.gguf"));
-        Assert.True(SpinWait.SpinUntil(() => output.ToString().Contains("reading tiny-Q4_K_M.gguf ", StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5)), output.ToString());
+        Assert.True(SpinWait.SpinUntil(() => Drawn().Contains("reading tiny-Q4_K_M.gguf ", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(5)), Drawn());
 
         console.Report(AuditionProgress.Note("starting tiny"));
-        var after = output.ToString().Length;
+        var after = Drawn().Length;
         Thread.Sleep(600);
-        Assert.Equal(after, output.ToString().Length);
+        Assert.Equal(after, Drawn().Length);
     }
 
     //a log has no moving row, so the read is committed once as a line

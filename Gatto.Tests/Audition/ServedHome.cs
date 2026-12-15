@@ -83,6 +83,16 @@ internal sealed class ServedHome : IDisposable
         lookup: pid => lookup && Live.TryGetValue(pid, out var p) && !p.HasExited ? p : null,
         http: _http, pollInterval: TimeSpan.FromMilliseconds(10), pollTimeout: TimeSpan.FromMilliseconds(30));
 
+    //a start asks the server's health twice before the run gets it
+    public static void Healthy(FakeOpenAiServer server)
+    {
+        for (var i = 0; i < 2; i++) server.Enqueue(new FakeResponse(Status: 200, Body: "{}"));
+    }
+
+    //what a server streams, one piece at a time
+    public static string Frame(object delta, string? finish = null) => $"data: {JsonSerializer.Serialize(new { choices = new[] { new { index = 0, delta, finish_reason = finish } } })}\n\n";
+    public static FakeResponse Says(string text) => new(Frames: [Frame(new { content = text }), Frame(new { }, "stop"), "data: [DONE]\n\n"]);
+
     public void Dispose()
     {
         _http.Dispose();

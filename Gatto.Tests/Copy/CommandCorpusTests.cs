@@ -408,6 +408,8 @@ public class CommandCorpusTests : IDisposable
         "audition-report-fabrication-Dark", "audition-report-fabrication-Plain",
         "audition-report-stopped-Dark", "audition-report-stopped-Plain",
         "audition-progress-Dark", "audition-progress-Plain",
+        //and these from WorkConsoleTests
+        "work-rows-Dark", "work-rows-Plain",
         "shelf-landing-discrete-Dark", "shelf-landing-discrete-Plain",
         "shelf-landing-unified-Dark", "shelf-landing-unified-Plain",
         "shelf-landing-nocard-Dark", "shelf-landing-nocard-Plain",

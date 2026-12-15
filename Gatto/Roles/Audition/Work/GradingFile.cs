@@ -13,7 +13,7 @@ internal static class GradingFile
 {
     internal const string FileName = "GRADING.md";
 
-    public static string Text(int set, int seed, string model, IReadOnlyList<GradedTask> tasks)
+    public static string Text(int set, Int128 seed, string model, IReadOnlyList<GradedTask> tasks)
     {
         var text = new StringBuilder();
         Line($"# {model} on work set {set}");

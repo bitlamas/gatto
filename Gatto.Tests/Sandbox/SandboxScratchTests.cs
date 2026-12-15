@@ -204,6 +204,46 @@ public sealed class SandboxScratchTests : IDisposable
     }
 
     [Fact]
+    public void A_SCRATCH_BLOCK_HOLDS_NO_GATTO_KEY_IT_WAS_NOT_GIVEN()
+    {
+        var environment = new Dictionary<string, string?> { ["GATTO_HOME"] = @"C:\elsewhere", ["gatto_test_lower"] = "1", ["MY_GATTO_X"] = "kept" };
+        var child = new Dictionary<string, string> { ["GATTO_TEST_KEY"] = "v1" };
+        string[] Names(bool scratch) => [.. SandboxLaunch.EnvironmentBlock(environment, "T", "C", child, scratch).Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(e => e[..e.IndexOf('=')]).Where(n => n.Contains("gatto", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)];
+        Assert.Equal([SandboxLaunch.CommandVariable, "GATTO_TEST_KEY", "MY_GATTO_X"], Names(scratch: true));
+        Assert.Equal(["GATTO_HOME", SandboxLaunch.CommandVariable, "GATTO_TEST_KEY", "gatto_test_lower", "MY_GATTO_X"], Names(scratch: false));
+    }
+
+    [Fact]
+    public async Task A_SCRATCH_CHILD_DOES_NOT_READ_WHERE_GATTOS_HOME_IS()
+    {
+        var state = Scratch();
+        Assert.True(state.TurnOn("audition"), state.DidNotStart);
+        const string command = "Write-Output \"home=[$env:GATTO_HOME] kept=[$env:TEST_KEPT]\"";
+        var startInfo = ShellTool.StartInfo(command, Work, null);
+        startInfo.Environment["GATTO_HOME"] = @"C:\elsewhere";
+        startInfo.Environment["TEST_KEPT"] = "yes";
+        using var launch = SandboxLaunch.Start(state, startInfo, PowerShellUtf8.WithPrelude(command, sandbox: true));
+        var outText = await launch.Stdout.ReadToEndAsync().WaitAsync(Waits.Bound);
+        launch.Process.WaitForExit(Waits.Bound);
+        Assert.Contains("home=[] kept=[yes]", outText, StringComparison.Ordinal);
+    }
+
+    //what a run drew is in gatto's memory while the model acts, and listing a process's modules takes the right to read its memory
+    [Fact]
+    public async Task A_SCRATCH_CHILD_CANNOT_OPEN_GATTOS_MEMORY()
+    {
+        var state = Scratch();
+        Assert.True(state.TurnOn("audition"), state.DidNotStart);
+        string Ask(string process) => $"$n = 0; try {{ $n = [Diagnostics.Process]::GetProcessById({process}).Modules.Count }} catch {{ }}; if ($n -gt 0) {{ 'open' }} else {{ 'refused' }}";
+        var gatto = Ask(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("open", (await Run(state, Ask("$PID"))).Text.Trim());
+        Assert.Equal("refused", (await Run(state, gatto)).Text.Trim());
+        var unheld = await new ShellTool().ExecuteAsync(JsonSerializer.SerializeToElement(new { command = gatto }), new Ctx(Work, Home, null), CancellationToken.None);
+        Assert.Equal("open", unheld.Text.Trim());
+    }
+
+    [Fact]
     public async Task A_CHILD_KEY_REACHES_THE_CHILD_AND_A_POWERSHELL_IT_STARTS()
     {
         var state = Scratch(new Dictionary<string, string> { ["GATTO_TEST_KEY"] = "v1" });

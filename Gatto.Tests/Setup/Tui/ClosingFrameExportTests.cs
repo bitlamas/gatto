@@ -16,10 +16,10 @@ public class ClosingFrameExportTests
           "gemma-4-26B-A4B-it added · gemma-4-26B-A4B-it-UD-Q4_K_M.gguf · check passed" },
         { "s10-after-failed-check-100.txt",
           "gemma-4-26B-A4B-it added · gemma-4-26B-A4B-it-UD-Q4_K_M.gguf · check did not pass"
-            + " · gatto audition re-runs it" },
+            + " · gatto audition --lite re-runs it" },
         { "s10-after-unrun-check-100.txt",
           "gemma-4-26B-A4B-it added · gemma-4-26B-A4B-it-UD-Q4_K_M.gguf · check did not run"
-            + " · gatto audition re-runs it" },
+            + " · gatto audition --lite re-runs it" },
         { "s10-after-back-100.txt",
           "back to qwen-qwen3.6-35b-a3b · gemma-4-26B-A4B-it added · its check is kept" },
     };
@@ -55,7 +55,7 @@ public class ClosingFrameExportTests
     public void THE_LONG_TAILS_REALLY_DO_WRAP(string tail)
     {
         var line = "gemma-4-26B-A4B-it added · gemma-4-26B-A4B-it-UD-Q4_K_M.gguf · " + tail
-            + " · gatto audition re-runs it";
+            + " · gatto audition --lite re-runs it";
 
         Assert.Equal(2, Drawn(line).Count);
     }

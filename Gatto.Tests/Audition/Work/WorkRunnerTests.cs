@@ -8,6 +8,7 @@ using Gatto.Roles.Audition;
 using Gatto.Roles.Audition.Work;
 using Gatto.Roles.Models;
 using Gatto.Tests.Fakes;
+using static Gatto.Tests.Audition.ServedHome;
 
 namespace Gatto.Tests.Audition.Work;
 
@@ -40,19 +41,11 @@ public sealed class WorkRunnerTests : IDisposable
         Assert.Empty(_parent.GetFileSystemInfos());
     }
 
-    private static string Frame(object delta, string? finish = null) => $"data: {JsonSerializer.Serialize(new { choices = new[] { new { index = 0, delta, finish_reason = finish } } })}\n\n";
-    private static FakeResponse Says(string text) => new(Frames: [Frame(new { content = text }), Frame(new { }, "stop"), "data: [DONE]\n\n"]);
     private static FakeResponse Runs(string command) => new(Frames:
     [
         Frame(new { tool_calls = new[] { new { index = 0, id = "c1", type = "function", function = new { name = "shell", arguments = JsonSerializer.Serialize(new { command }) } } } }),
         Frame(new { }, "tool_calls"), "data: [DONE]\n\n",
     ]);
-
-    //a start asks the server's health twice before the run gets it
-    private static void Healthy(FakeOpenAiServer server)
-    {
-        for (var i = 0; i < 2; i++) server.Enqueue(new FakeResponse(Status: 200, Body: "{}"));
-    }
 
     private sealed class OnTurn(Action<string> then) : IWorkScreen
     {

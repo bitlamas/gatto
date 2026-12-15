@@ -9,8 +9,8 @@
                 checking gemma-4-26B-A4B-it would unload it
 
   The check couldn't run, so gatto can't judge this model yet. Once
-  minimax-m2.7-REAP-139B-A10B-Q4_K_S is no longer running, type gatto audition gemma-4-26B-A4B-it
-  in a terminal to run the same check.
+  minimax-m2.7-REAP-139B-A10B-Q4_K_S is no longer running, type
+  gatto audition gemma-4-26B-A4B-it --lite in a terminal to run the same check.
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   Enter next   Esc leave

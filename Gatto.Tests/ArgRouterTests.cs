@@ -401,13 +401,12 @@ public class ArgRouterTests
         Assert.Contains("invalid thinking level 'extreme'", ex.Message);
     }
 
-    //the REPL already has /effort, so the flag is for one-shot runs only and a launch without -p must say so
+    //the REPL already has /effort, so a launch without -p says where the flag works
     [Fact]
     public void THE_EFFORT_FLAG_WITHOUT_A_PROMPT_IS_A_USAGE_ERROR()
     {
         var ex = Assert.Throws<ArgumentException>(() => ArgRouter.Parse(["--effort", "high"]));
-        Assert.Contains("-p", ex.Message);
-        Assert.Contains("/effort", ex.Message);
+        Assert.Equal("--effort works with -p and with gatto audition. in the REPL, /effort sets the level", ex.Message);
     }
 
     //bare words act and flags modify or inform, so replacing the binary is a bare command
@@ -424,6 +423,36 @@ public class ArgRouterTests
     [Fact]
     public void UPDATE_CANNOT_BE_SHADOWED_BY_A_ROLE_FILE()
         => Assert.NotEqual("launch", ArgRouter.Parse(["update"]).Command);
+
+    [Theory]
+    [InlineData("m")]
+    [InlineData("--lite m", true)]
+    [InlineData("m --lite", true)]
+    [InlineData("--effort high m", false, true)]
+    [InlineData("m --effort high", false, true)]
+    [InlineData("", false, false, null)]
+    [InlineData("--lite", true, false, null)]
+    [InlineData("--effort high", false, true, null)]
+    public void AUDITION_READS_ITS_FLAGS_ON_BOTH_SIDES_OF_THE_MODEL(string typed, bool lite = false, bool high = false, string? model = "m")
+    {
+        var p = ArgRouter.Parse(["audition", .. typed.Split(' ', StringSplitOptions.RemoveEmptyEntries)]);
+        Assert.Equal(("audition", model, lite, high ? Gatto.Roles.Models.ThinkingLevel.High : null), (p.Command, p.Target, p.Lite, p.Effort));
+    }
+
+    [Theory]
+    [InlineData("m --effort", "missing value for --effort")]
+    [InlineData("--lite m x", "gatto audition takes one model, and 'x' is a second.")]
+    [InlineData("m --effort high x", "gatto audition takes one model, and 'x' is a second.")]
+    [InlineData("--lite --json", "unknown audition flag '--json'. Valid: --lite, --effort <level>")]
+    [InlineData("m --light", "unknown audition flag '--light'. Valid: --lite, --effort <level>")]
+    [InlineData("--lite --effort high m", "--lite runs the check at the model's own level, so it takes no --effort.")]
+    [InlineData("--effort high m --lite", "--lite runs the check at the model's own level, so it takes no --effort.")]
+    public void AUDITION_REFUSES_WHAT_IT_DOES_NOT_READ(string typed, string said) =>
+        Assert.Equal(said, Assert.Throws<ArgumentException>(() => ArgRouter.Parse(["audition", .. typed.Split(' ')])).Message);
+
+    [Fact]
+    public void AUDITION_REFUSES_A_LEVEL_THAT_IS_NONE() =>
+        Assert.Contains("extreme", Assert.Throws<ArgumentException>(() => ArgRouter.Parse(["audition", "m", "--effort", "extreme"])).Message, StringComparison.Ordinal);
 
     //a help flag after a reserved command prints help, running the command instead costs minutes on audition
     [Theory]

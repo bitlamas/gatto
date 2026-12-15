@@ -8,7 +8,7 @@ public sealed class WorkWordsTests
     public void EACH_OUTCOME_HAS_ITS_WORDS()
     {
         string[] Words(RunRecord run) => [.. run.Turns.Select((_, i) => WorkWords.Outcome(run.Turns, i))];
-        Assert.Equal(["done", "not done", "cut at the token cap", "cut after one tool call ran for 10m 0s", "not done"], Words(WorkRecords.Whole()));
+        Assert.Equal(["done", "not done", "cut at the token cap", "cut after one tool call ran for 3m 0s", "not done"], Words(WorkRecords.Whole()));
         Assert.Equal(["failed: the reply was cut short", "not asked: W1 failed", "cut after nothing came back for 3m 2s", "stopped", "not run"], Words(WorkRecords.Stopped()));
     }
 

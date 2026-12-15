@@ -28,7 +28,7 @@ internal static class ReportPage
 
             {string.Join("\n", run.Turns.Select((t, i) => Turn(run, t, i)))}
             <h2>What the run does not show</h2>
-            <div class="walkway">{PageParts.Cat("walk", Sprites.Walk)}<p>The tasks could write in their own folder alone. Nothing stopped them from reading elsewhere or using the network.</p>
+            <div class="walkway">{PageParts.Cat("walk", Sprites.Walk)}<p>The tasks could write in their own folder alone. Nothing stopped them from reading elsewhere or using the network. The transcripts in this folder hold whatever a task read.</p>
             <p>The set does not test compiled code, a context past what the tasks reach, compaction, memory, pictures, a refused write tried again, anything a person must judge, or the network.</p></div>
             <footer>Written by gatto. No model judged this run. What was asked, drawn and found is in <a href="{GradingFile.FileName}">{GradingFile.FileName}</a>.</footer>
             """);
@@ -91,7 +91,8 @@ internal static class ReportPage
             if (took.Errors.Count > 0)
                 parts.Add($"<h3>{Plural.Of(took.Errors.Count, "tool error")}</h3>\n<ul>{string.Join('\n', took.Errors.Select(e => $"<li>{E(e.Tool)}: {E(e.Line)}<br><span>{After(e.Then)}</span>{(e.Reply is { } reply ? $"<pre>{E(reply)}</pre>" : "")}</li>"))}</ul>");
         }
-        string[] seen = [.. Readings.Words(turn.Readings), .. TaskWords.OfWork(turn.Shapes), .. turn.Notes];
+        //a loop is already there as its cycle of calls, with what was seen and no cause
+        string[] seen = [.. Readings.Words(turn.Readings), .. TaskWords.OfWork(turn.Shapes.Where(s => s != FailureShape.RepeatLoop)), .. turn.Notes];
         if (seen.Length > 0) parts.Add($"<h3>Seen in this turn</h3>\n<ul>{string.Join('\n', seen.Select(s => $"<li>{E(s)}</li>"))}</ul>");
         if (turn.Transcript is { } path) parts.Add($"""<p class="count">The conversation: <a href="{E(path)}">{E(path)}</a></p>""");
         return string.Join('\n', parts) + "\n";

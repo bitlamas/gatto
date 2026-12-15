@@ -11,13 +11,21 @@ public class AuditionCliTests : IDisposable
     private readonly TextWriter _origOut = Console.Out;
     private readonly TextWriter _origErr = Console.Error;
 
-    public AuditionCliTests() => Environment.SetEnvironmentVariable("GATTO_HOME", _home);
+    private readonly string? _session = Environment.GetEnvironmentVariable(Gatto.Core.SessionIdentity.IdVariable);
+
+    public AuditionCliTests()
+    {
+        Environment.SetEnvironmentVariable("GATTO_HOME", _home);
+        //the work audition refuses inside a gatto session, and a suite may run in one
+        Environment.SetEnvironmentVariable(Gatto.Core.SessionIdentity.IdVariable, null);
+    }
 
     public void Dispose()
     {
         Console.SetOut(_origOut);
         Console.SetError(_origErr);
         Environment.SetEnvironmentVariable("GATTO_HOME", null);
+        Environment.SetEnvironmentVariable(Gatto.Core.SessionIdentity.IdVariable, _session);
         try { Directory.Delete(_home, true); } catch { }
     }
 
@@ -31,22 +39,26 @@ public class AuditionCliTests : IDisposable
         return (exit, stdout.ToString(), stderr.ToString());
     }
 
-    [Fact]
-    public async Task An_unknown_model_exits_2_with_a_message_that_names_it()
+    [Theory]
+    [InlineData]
+    [InlineData("--lite")]
+    public async Task An_unknown_model_exits_2_with_a_message_that_names_it(params string[] flags)
     {
         //a harness error exits 2, nothing was measured and no verdict exists to report
-        var (exit, _, err) = await Run("audition", "no-such-model");
+        var (exit, _, err) = await Run(["audition", "no-such-model", .. flags]);
 
         Assert.Equal(2, exit);
         Assert.Contains("no-such-model", err);
         Assert.DoesNotContain("Unhandled", err);          //the message must be friendly and never a stack trace.
     }
 
-    [Fact]
-    public async Task No_model_and_no_default_model_exits_2_and_SAYS_WHAT_TO_DO()
+    [Theory]
+    [InlineData]
+    [InlineData("--lite")]
+    public async Task No_model_and_no_default_model_exits_2_and_SAYS_WHAT_TO_DO(params string[] flags)
     {
         //the error must name the next step, a bare refusal leaves a new user stuck
-        var (exit, outp, err) = await Run("audition");
+        var (exit, outp, err) = await Run(["audition", .. flags]);
 
         Assert.Equal(2, exit);
         Assert.Contains("audition", err, StringComparison.OrdinalIgnoreCase);
@@ -57,23 +69,27 @@ public class AuditionCliTests : IDisposable
         Assert.Equal(string.Empty, outp);
     }
 
-    [Fact]
-    public async Task A_HARNESS_failure_exits_2_and_never_1()
+    [Theory]
+    [InlineData]
+    [InlineData("--lite")]
+    public async Task A_HARNESS_failure_exits_2_and_never_1(params string[] flags)
     {
         //exit 1 belongs to verdicts, so a harness fault must exit 2 and the audition route needs its own catch
         var models = Path.Combine(_home, "models", "broken");
         Directory.CreateDirectory(models);
         File.WriteAllText(Path.Combine(models, "profile.json"), "{ this is not json");
 
-        var (exit, _, err) = await Run("audition", "broken");
+        var (exit, _, err) = await Run(["audition", "broken", .. flags]);
 
         Assert.Equal(2, exit);
         Assert.NotEqual(1, exit);
         Assert.NotEmpty(err);
     }
 
-    [Fact]
-    public async Task A_model_whose_GGUF_IS_GONE_says_so_INSTEAD_of_sending_the_user_to_another_command()
+    [Theory]
+    [InlineData]
+    [InlineData("--lite")]
+    public async Task A_model_whose_GGUF_IS_GONE_says_so_INSTEAD_of_sending_the_user_to_another_command(params string[] flags)
     {
         //the message must say the file is gone, a check of exit 2 alone passes without the fix
         var modelDir = Path.Combine(_home, "models", "gone");
@@ -82,7 +98,7 @@ public class AuditionCliTests : IDisposable
         File.WriteAllText(Path.Combine(modelDir, "profile.json"),
             $$"""{ "files": [{ "path": {{JsonSerializer.Serialize(gguf)}}, "active": true }], "port": 1235, "context": 4096 }""");
 
-        var (exit, _, err) = await Run("audition", "gone");
+        var (exit, _, err) = await Run(["audition", "gone", .. flags]);
 
         Assert.Equal(2, exit);                                   //exit 2 marks a harness error, nothing was measured
         Assert.Contains(gguf, err, StringComparison.Ordinal);    //the message must name the missing file path

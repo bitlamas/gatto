@@ -29,7 +29,7 @@ internal sealed record WorkCheck(bool Done, string? FailedLine, IReadOnlyList<st
     IReadOnlyList<FailureShape>? Shapes = null, IReadOnlyDictionary<string, string>? Files = null, bool DidNotRun = false);
 
 //what a task gets from its run: the run's other streams, and the calendar, which Dispose closes however the task ended
-internal sealed class WorkServices(int seed, TimeProvider? clock = null) : IDisposable
+internal sealed class WorkServices(Int128 seed, TimeProvider? clock = null) : IDisposable
 {
     public CalendarService? Calendar { get; private set; }
 

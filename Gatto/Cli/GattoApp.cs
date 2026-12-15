@@ -98,7 +98,7 @@ public static class GattoApp
         gatto, a terminal assistant that runs AI models on your own computer
         usage: gatto [role|command] [options]
           roles:    {roles}
-          commands: setup | serve start [model] [--detach] | serve stop [model|--all] | serve status | doctor | status | audition | model new [gguf] [id] | sessions sweep <date> | extensions | update | uninstall | inbox open|off
+          commands: setup | serve start [model] [--detach] | serve stop [model|--all] | serve status | doctor | status | audition [model] [--lite] [--effort <level>] | model new [gguf] [id] | sessions sweep <date> | extensions | update | uninstall | inbox open|off
           options:  -m <model>  -p <prompt>  -e <endpoint>  --effort <level>  --continue[ <id>]  --yes  --sandbox  --version  -h
         """;
 

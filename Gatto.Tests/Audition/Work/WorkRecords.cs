@@ -52,7 +52,7 @@ internal static class WorkRecords
         {
             Transcript = "transcripts/W3.jsonl",
             Cut = WorkStop.Tool,
-            Waited = TimeSpan.FromMinutes(10),
+            Waited = TimeSpan.FromMinutes(3),
             CutCall = new CutCall("shell", "Start-Sleep 3600", 3_700_000),
             Disk = "the files it left: the task's check holds",
             Measures = Took(800, 4, TimeSpan.FromSeconds(700)) with { Elided = true },

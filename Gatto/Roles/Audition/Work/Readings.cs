@@ -24,7 +24,7 @@ internal static class Readings
     internal const int LongestPeriod = 6;
     internal const int WholeRounds = 3;
 
-    //provisional, until measured runs set them
+    //held against texts of measured runs, where they found each one that ran on and no other
     internal const int WholeRepeats = 3;
     internal const int RepeatedCharacters = 2_000;
 

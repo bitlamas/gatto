@@ -36,6 +36,8 @@ public sealed class WorkRunnerFlowTests : IDisposable
     [InlineData("tool", nameof(WorkOutcome.Cut), true, null, "the files it left: the task's check holds", nameof(WorkOutcome.NotAsked), nameof(WorkOutcome.Done), nameof(RunEnd.Completed))]
     [InlineData("error", nameof(WorkOutcome.Failed), true, "HTTP 500 the slot is gone", "the files it left: the task's check holds", nameof(WorkOutcome.NotAsked), nameof(WorkOutcome.Done), nameof(RunEnd.Completed))]
     [InlineData("short", nameof(WorkOutcome.Failed), true, "the reply was cut short", "the files it left: the task's check holds", nameof(WorkOutcome.NotAsked), nameof(WorkOutcome.Done), nameof(RunEnd.Completed))]
+    [InlineData("length", nameof(WorkOutcome.Failed), true, "the reply was cut short", "the files it left: the task's check holds", nameof(WorkOutcome.NotAsked), nameof(WorkOutcome.Done), nameof(RunEnd.Completed))]
+    [InlineData("length, no words", nameof(WorkOutcome.Failed), true, "the reply was cut short", "the files it left: the task's check holds", nameof(WorkOutcome.NotAsked), nameof(WorkOutcome.Done), nameof(RunEnd.Completed))]
     [InlineData("gone", nameof(WorkOutcome.Failed), true, "the server stopped", "the files it left: the task's check holds", nameof(WorkOutcome.NotRun), nameof(WorkOutcome.NotRun), nameof(RunEnd.ServerDied))]
     [InlineData("stop", nameof(WorkOutcome.Stopped), false, null, "the files it left were not checked", nameof(WorkOutcome.NotRun), nameof(WorkOutcome.NotRun), nameof(RunEnd.Stopped))]
     public async Task WHAT_FOLLOWS_EACH_END_OF_A_TURN(string how, string outcome, bool read, string? line, string? disk, string second, string next, string end)
@@ -69,6 +71,8 @@ public sealed class WorkRunnerFlowTests : IDisposable
                 var looks = 0;
                 if (how == "gone") _rig.Gone = () => ++looks > 1;
                 break;
+            case "length": _rig.Model.EnqueueTurn([.. Text(3), new StreamEvent.Finished("length", new Usage(100, 3))]); break;
+            case "length, no words": _rig.Model.EnqueueTurn(new StreamEvent.ReasoningDelta("a"), new StreamEvent.Finished("length", new Usage(100, 1))); break;
             case "stop":
                 _rig.Model.HoldNextTurn = ct => { stop.Cancel(); return Forever(ct); };
                 _rig.Says("never read");

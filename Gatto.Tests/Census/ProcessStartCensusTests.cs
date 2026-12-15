@@ -20,6 +20,7 @@ public class ProcessStartCensusTests
     {
         ["Gatto/Cli/BrowserOpen.cs"] = 1,
         ["Gatto/Cli/Install/UninstallCommand.cs"] = 1,
+        ["Gatto/Cli/PageOpen.cs"] = 1,
         ["Gatto/Cli/Update/UpdateSeam.cs"] = 1,
         ["Gatto/Core/Acquire/LlamaServerProbe.cs"] = 1,
         ["Gatto/Core/Hardware/HardwareProbe.cs"] = 1,
@@ -36,6 +37,8 @@ public class ProcessStartCensusTests
             "uninstall's self-delete helper waits for gatto to exit and then removes the install folder, so it must outlive gatto"),
         new("Gatto/Cli/BrowserOpen.cs", "Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });",
             "a login page opens in the user's own browser, a program gatto hands the url to and never bounds"),
+        new("Gatto/Cli/PageOpen.cs", "Process.Start(new ProcessStartInfo(page) { UseShellExecute = true });",
+            "a run's page opens in the user's own browser, a program gatto hands the path to and never bounds"),
     ];
 
     private static List<(string Rel, string Source)> ProductionTree() =>

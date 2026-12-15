@@ -1,7 +1,7 @@
 ❯ /model add
 
 ⟆ gemma-4-26B-A4B-it added · gemma-4-26B-A4B-it-UD-Q4_K_M.gguf · check did not run · gatto audition
-  re-runs it
+  --lite re-runs it
   (^· ·^)⟆ purred for 38s
 ⟆ now on gemma-4-26B-A4B-it, everything said so far is read again on your next message
 

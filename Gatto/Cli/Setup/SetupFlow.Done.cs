@@ -135,8 +135,8 @@ internal sealed partial class SetupFlow
                 .. _heldSaid
                     ? (IReadOnlyList<SetupRow>)[]
                     : [new SetupRow($"Once {holding} {(plural ? "are" : "is")} no longer running, type gatto audition "
-                        + $"{_modelId} in a terminal to run the check.",
-                        Highlight: [$"gatto audition {_modelId}"])],
+                        + $"{_modelId} --lite in a terminal to run the check.",
+                        Highlight: [$"gatto audition {_modelId} --lite"])],
                 //one serve-restart sentence for both roads, the switch question the add branch promised no longer exists
                 new SetupRow($"{stop}, then gatto serve start {_modelId} when you "
                     + "want to run it.", Highlight: [stop, "gatto serve start"]),
@@ -748,7 +748,7 @@ internal sealed partial class SetupFlow
         if (!pointer) return SummaryFacts.Row("check", $"{Glyphs.Warn} not run");
 
         //the command is one unbreakable accent token, so the row takes a lift
-        var run = $"gatto audition {_modelId}";
+        var run = $"gatto audition {_modelId} --lite";
         return SummaryFacts.Row("check", $"{Glyphs.Warn} not run, {run} runs the check whenever you want it", run);
     }
 

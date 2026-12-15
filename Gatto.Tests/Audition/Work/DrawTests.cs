@@ -114,10 +114,35 @@ public class DrawTests
         Assert.Equal(drawn.Length, drawn.Distinct(StringComparer.Ordinal).Count());
     }
 
-    //a hash that changes per process would pass every other test here, since each of them compares inside one process
+    //a draw that changes per process would pass every other test here, since each of them compares inside one process
     [Fact]
-    public void A_STREAMS_SEED_IS_THE_SAME_IN_EVERY_PROCESS()
+    public void A_STREAM_IS_THE_SAME_IN_EVERY_PROCESS()
     {
-        Assert.Equal(-969028926, Draw.Stream(41, "W3.second").Seed);
+        Assert.Equal([372_931, 192_827, 969_778, 483_859, 85_042, 919_939], Numbers(Draw.Stream(41, "W3.second"))[..6]);
+    }
+
+    //a seed short enough to try gives back every answer of its run from one value the model was shown
+    [Fact]
+    public void A_RUNS_SEED_IS_TOO_LARGE_TO_TRY()
+    {
+        var seeds = Enumerable.Range(0, 200).Select(_ => Draw.NewSeed()).ToArray();
+        Assert.Equal(seeds.Length, seeds.Distinct().Count());
+        Assert.All(seeds, s => Assert.True(s >= 0));
+        for (var bit = 0; bit < 127; bit++) Assert.Contains(seeds, s => (s >> bit & 1) == 1);
+    }
+
+    [Fact]
+    public void EVERY_BIT_OF_THE_SEED_CHANGES_WHAT_IS_DRAWN()
+    {
+        var plain = Numbers(Draw.Stream(41, "W4"));
+        for (var bit = 0; bit < 127; bit++) Assert.NotEqual(plain, Numbers(Draw.Stream(41 ^ (Int128.One << bit), "W4")));
+    }
+
+    [Fact]
+    public void A_DRAW_REACHES_BOTH_ENDS_AND_NEVER_THE_MAX()
+    {
+        var draw = new Draw(9);
+        Assert.Equal([-2, -1, 0, 1], Enumerable.Range(0, 300).Select(_ => draw.Next(-2, 2)).Distinct().Order());
+        Assert.Throws<ArgumentOutOfRangeException>(() => draw.Next(3, 3));
     }
 }

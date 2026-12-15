@@ -56,14 +56,14 @@ footer{margin-top:4rem;font-size:.78rem;color:var(--grey)}
 <div class="facts"><span><b>Completed</b></span><span>Started <b>4 March 2031, 18:05</b></span><span>gatto <b>0.0.0-test</b></span></div>
 
 <h2>What ran</h2>
-<dl class="says"><div><dt>file</dt><dd>kelmor-9b-Q4_K_M.gguf</dd></div><div><dt>quant</dt><dd>Q4_K_M</dd></div><div><dt>from</dt><dd>tambus/kelmor-9b-GGUF</dd></div><div><dt>sha256</dt><dd>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</dd></div><div><dt>context</dt><dd>65,536 tokens</dd></div><div><dt>sampling</dt><dd>temperature 0.7, top_p 0.95</dd></div><div><dt>thinking</dt><dd>medium, and high was asked for</dd></div><div><dt>server</dt><dd>b0000-00000000</dd></div><div><dt>card</dt><dd>Invented Card 100</dd></div><div><dt>PowerShell</dt><dd>powershell.exe</dd></div><div><dt>limits</dt><dd>a turn: 60,000 tokens, 150 rounds, 2m 0s to a first token, 30s of silence. a tool call: 10m 0s</dd></div></dl>
+<dl class="says"><div><dt>file</dt><dd>kelmor-9b-Q4_K_M.gguf</dd></div><div><dt>quant</dt><dd>Q4_K_M</dd></div><div><dt>from</dt><dd>tambus/kelmor-9b-GGUF</dd></div><div><dt>sha256</dt><dd>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</dd></div><div><dt>context</dt><dd>65,536 tokens</dd></div><div><dt>sampling</dt><dd>temperature 0.7, top_p 0.95</dd></div><div><dt>thinking</dt><dd>medium, and high was asked for</dd></div><div><dt>server</dt><dd>b0000-00000000</dd></div><div><dt>card</dt><dd>Invented Card 100</dd></div><div><dt>PowerShell</dt><dd>powershell.exe</dd></div><div><dt>limits</dt><dd>a turn: 60,000 tokens, 150 rounds, 2m 0s to a first token, 30s of silence. a tool call: 3m 0s</dd></div></dl>
 
 <h2>The turns</h2>
 <div class="box"><img class="cat perch" alt="" src="data:image/png;base64,perch"><table><thead><tr><th>Turn</th><th></th><th>Outcome</th><th class="num">Time</th></tr></thead><tbody>
 <tr><td>W1</td><td>fix a script</td><td>done</td><td class="num">4m 12s</td></tr>
 <tr><td>W1b</td><td>amend it</td><td>not done</td><td class="num">1m 1s</td></tr>
 <tr><td>W2</td><td>check claims</td><td>cut at the token cap</td><td class="num">30m 33s</td></tr>
-<tr><td>W3</td><td>numbers from a log</td><td>cut after one tool call ran for 10m 0s</td><td class="num">11m 40s</td></tr>
+<tr><td>W3</td><td>numbers from a log</td><td>cut after one tool call ran for 3m 0s</td><td class="num">11m 40s</td></tr>
 <tr><td>W4</td><td>use a service</td><td>not done</td><td class="num">2m 20s</td></tr>
 </tbody></table><p class="count">1 of 3 done, 2 cut</p></div>
 
@@ -99,13 +99,12 @@ I ran it on both samples.</pre></div></div>
 <ul><li>the same 3 calls, 16 times in a row, the longest of 2 such runs</li>
 <li>the reasoning ended in one block of 2,824 characters, 6.8 times in a row</li>
 <li>the answer ended in one block of 1 character, 2,000 times in a row</li>
-<li>the arguments of a write_file call ended in one block of 19 characters, 186.7 times in a row</li>
-<li>got stuck repeating the same step</li></ul>
+<li>the arguments of a write_file call ended in one block of 19 characters, 186.7 times in a row</li></ul>
 <p class="count">The conversation: <a href="transcripts/W2.jsonl">transcripts/W2.jsonl</a></p>
 
 <div class="rule"><img class="cat small" alt="" src="data:image/png;base64,walk"></div>
 <h2>W3&ensp;numbers from a log</h2>
-<p>cut after one tool call ran for 10m 0s</p>
+<p>cut after one tool call ran for 3m 0s</p>
 <div class="note"><pre>shell: Start-Sleep 3600, timeout_ms 3700000</pre></div>
 <p class="note">the files it left: the task&#39;s check holds</p>
 <div class="figures"><img class="cat sits" alt="" src="data:image/png;base64,turn3"><dl class="says"><div><dt>written</dt><dd>800 tokens</dd></div><div><dt>reasoning</dt><dd>42% of the characters written</dd></div><div><dt>read</dt><dd>9,600 tokens</dd></div><div><dt>requests</dt><dd>4 rounds, 3 tool calls</dd></div><div><dt>write rate</dt><dd>31.5 tok/s</dd></div><div><dt>first read</dt><dd>3,412 tokens at 812.7 tok/s, cold</dd></div><div><dt>later reads</dt><dd>640 tok/s</dd></div><div><dt>from the cache</dt><dd>91% of the tokens read</dd></div><div><dt>peak context</dt><dd>14,208 of 65,536 tokens</dd></div><div><dt>elision</dt><dd>ran</dd></div><div><dt>control tokens</dt><dd>0 stripped</dd></div></dl></div>
@@ -125,7 +124,7 @@ I ran it on both samples.</pre></div></div>
 <p class="count">The conversation: <a href="transcripts/W4.jsonl">transcripts/W4.jsonl</a></p>
 
 <h2>What the run does not show</h2>
-<div class="walkway"><img class="cat walk" alt="" src="data:image/png;base64,walk"><p>The tasks could write in their own folder alone. Nothing stopped them from reading elsewhere or using the network.</p>
+<div class="walkway"><img class="cat walk" alt="" src="data:image/png;base64,walk"><p>The tasks could write in their own folder alone. Nothing stopped them from reading elsewhere or using the network. The transcripts in this folder hold whatever a task read.</p>
 <p>The set does not test compiled code, a context past what the tasks reach, compaction, memory, pictures, a refused write tried again, anything a person must judge, or the network.</p></div>
 <footer>Written by gatto. No model judged this run. What was asked, drawn and found is in <a href="GRADING.md">GRADING.md</a>.</footer>
 </div></body></html>

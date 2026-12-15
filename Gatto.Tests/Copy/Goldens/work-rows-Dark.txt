@@ -1,0 +1,18 @@
+  this machine's PowerShell did not reach a service on 127.0.0.1, so W4 will not run.
+  powershell.exe: Unable to connect to the remote server
+  reading kelmor-9b-Q4_K_M.gguf
+  starting kelmor-9b…
+
+  ESC[38;2;151;202;114m✓ESC[0m W1   ESC[38;2;153;153;153mfix a script      ESC[0m  done  ESC[38;2;153;153;153m4m 12sESC[0m
+  ESC[38;2;236;96;107m✗ESC[0m W1b  ESC[38;2;153;153;153mamend it          ESC[0m  not done  ESC[38;2;153;153;153m1m 1sESC[0m
+  ESC[38;2;236;96;107m✗ESC[0m W2   ESC[38;2;153;153;153mcheck claims      ESC[0m  cut at the token cap  ESC[38;2;153;153;153m30m 33sESC[0m
+  ESC[38;2;236;96;107m✗ESC[0m W2   ESC[38;2;153;153;153mcheck claims      ESC[0m  cut after nothing came back for 3m 2s  ESC[38;2;153;153;153m6m 42sESC[0m
+  ESC[38;2;236;96;107m✗ESC[0m W2   ESC[38;2;153;153;153mcheck claims      ESC[0m  cut at the round cap  ESC[38;2;153;153;153m49m 10sESC[0m
+  ESC[38;2;236;96;107m✗ESC[0m W3   ESC[38;2;153;153;153mnumbers from a logESC[0m  cut after one tool call ran for 10m 0s  ESC[38;2;153;153;153m11m 40sESC[0m
+  ESC[38;2;236;96;107m✗ESC[0m W3   ESC[38;2;153;153;153mnumbers from a logESC[0m  failed: the reply was cut short  ESC[38;2;153;153;153m1m 30sESC[0m
+  ESC[38;2;236;96;107m✗ESC[0m W1   ESC[38;2;153;153;153mfix a script      ESC[0m  cut at the token cap  ESC[38;2;153;153;153m20m 40sESC[0m
+    W1b  ESC[38;2;153;153;153mamend it          ESC[0m  not asked: W1 was cut
+    W3   ESC[38;2;153;153;153mnumbers from a logESC[0m  stopped  ESC[38;2;153;153;153m12sESC[0m
+    W2   ESC[38;2;153;153;153mcheck claims      ESC[0m  not run
+    W3   ESC[38;2;153;153;153mnumbers from a logESC[0m  not run: sandbox did not start: the task's folder could not take the grant (Access is denied)
+    W4   ESC[38;2;153;153;153muse a service     ESC[0m  not run: the shell did not reach the service

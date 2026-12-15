@@ -6,6 +6,8 @@ namespace Gatto.Roles.Audition.Work;
 //the words for what became of a turn and of a run, one home for the page and the terminal's rows
 internal static class WorkWords
 {
+    internal const string WindowsOnly = "the work audition runs on Windows. Nothing was measured.";
+
     //a turn that was not asked says why, which is the outcome of the turn before it
     public static string Outcome(IReadOnlyList<TurnRecord> turns, int at)
     {

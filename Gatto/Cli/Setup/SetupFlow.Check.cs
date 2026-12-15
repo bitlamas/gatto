@@ -90,7 +90,7 @@ internal sealed partial class SetupFlow
         return StartAudition(_modelId);
     }
 
-    //gatto audition refuses while a model holds the server, so the sentence offers it for after and names the model that must stop first
+    //the check would have to unload what holds the server, so the sentence offers it for after and names the model that must stop first
     private SetupScreen HeldScreen(IReadOnlyList<string> holders, string modelId, bool beside)
     {
         var (holding, plural) = Gatto.Roles.Serve.HeldWords.Of(holders);
@@ -112,9 +112,9 @@ internal sealed partial class SetupFlow
                 "",
                 //accent the command rather than backtick it, the terminal shows the marks to the reader
                 new SetupRow($"The check couldn't run, so gatto can't judge this model yet. Once "
-                    + $"{holding} {verb} no longer running, type gatto audition {modelId} in a terminal to "
+                    + $"{holding} {verb} no longer running, type gatto audition {modelId} --lite in a terminal to "
                     + "run the same check.",
-                    RowTone.Aside, Highlight: [$"gatto audition {modelId}"]),
+                    RowTone.Aside, Highlight: [$"gatto audition {modelId} --lite"]),
                 "",
             ],
             KeysOnly: true), AuditionHeldKey);
@@ -337,9 +337,9 @@ internal sealed partial class SetupFlow
                 ? (IReadOnlyList<SetupRow>)[SpeedRow(rate), ""]
                 : [],
             new SetupRow("The five tasks were skipped, so gatto hasn't judged whether it can run "
-                + $"commands or edit files, type gatto audition {_modelId} in a new terminal "
+                + $"commands or edit files, type gatto audition {_modelId} --lite in a new terminal "
                 + "whenever you want that check.",
-                RowTone.Aside, Highlight: [$"gatto audition {_modelId}"]),
+                RowTone.Aside, Highlight: [$"gatto audition {_modelId} --lite"]),
             "",
         ],
         KeysOnly: true,
@@ -467,12 +467,12 @@ internal sealed partial class SetupFlow
                     .. unavailable is { } u
                         ? (IReadOnlyList<SetupRow>)[CheckFacts.Cont(u.Reason), ""]
                         : [],
-                    //drop the gatto audition pointer on the server-stopped arm, the command refuses while another model holds the server
+                    //drop the command on the server-stopped arm, another model holds the server there
                     new SetupRow(unavailable is null
                         ? "Nothing was measured, so this says nothing about the model. "
-                          + "gatto audition runs the same check whenever you want it."
+                          + "gatto audition --lite runs the same check whenever you want it."
                         : "Nothing was measured, so this says nothing about the model.",
-                        Highlight: unavailable is null ? ["gatto audition"] : []),
+                        Highlight: unavailable is null ? ["gatto audition --lite"] : []),
                 ]),
                 AuditionFailedKey);
         }

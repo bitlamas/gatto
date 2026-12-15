@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text;
 using Gatto.Core.Client;
+using Gatto.Core.Loop;
+using Gatto.Roles.Audition;
 using Gatto.Roles.Audition.Work;
 
 namespace Gatto.Tests.Audition.Work;
@@ -39,6 +41,23 @@ public sealed class ReadingsTests
         }
         Assert.Equal(195, Transcript(messages).Count);
         Assert.Equal(new CallCycle(4, 48, 1), Readings.Cycle(Transcript(messages)));
+    }
+
+    //the page leaves the check's loop out, so every turn the check calls one needs a cycle to show. all the orders of three calls, up to nine of them
+    [Fact]
+    public void EVERY_LOOP_THE_CHECK_SEES_IS_A_CYCLE_HERE()
+    {
+        ToolCall[] kinds = [Shell("a"), Shell("b"), new("", "shell", "not json")];
+        var loops = 0;
+        for (var length = 3; length <= 9; length++)
+            for (var order = 0; order < (int)Math.Pow(3, length); order++)
+            {
+                ToolCall[] calls = [.. Enumerable.Range(0, length).Select(i => kinds[order / (int)Math.Pow(3, i) % 3])];
+                if (!Grader.ShapesOf([Record(calls)], new TurnResult(default, null, null, 1, null), ["shell"], invented: false).Contains(FailureShape.RepeatLoop)) continue;
+                loops++;
+                Assert.True(Readings.Cycle(calls) is not null, string.Join(' ', calls.Select(c => c.ArgumentsJson)));
+            }
+        Assert.True(loops > 1_000);
     }
 
     [Fact]

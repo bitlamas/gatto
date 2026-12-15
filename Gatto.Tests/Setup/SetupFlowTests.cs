@@ -1380,7 +1380,7 @@ ew.gguf", 4_000_000_000, null)],
         while (flow.NeedsWritesApplied) flow.ResumeAfterWrites(null);
 
         var said = string.Join(" ", flow.RecordRows().Select(r => r.Text));
-        Assert.Contains("gatto audition gemma-4-e4b-it", said, StringComparison.Ordinal);
+        Assert.Contains("gatto audition gemma-4-e4b-it --lite", said, StringComparison.Ordinal);
         Assert.Contains("/model gemma-4-e4b-it", flow.AddRoadNextStep.Text, StringComparison.Ordinal);
     }
 
@@ -3555,7 +3555,7 @@ ew.gguf", model.GgufPath);
         foreach (var rows in new[] { couldNotRun, failedProof, unreadable })
             Assert.DoesNotContain(rows, r => r.Text.Contains('`'));
 
-        Assert.Contains(couldNotRun, r => r.Highlight?.Contains("gatto audition") == true);
+        Assert.Contains(couldNotRun, r => r.Highlight?.Contains("gatto audition --lite") == true);
         Assert.Contains(failedProof, r => r.Highlight?.Contains("gatto doctor") == true);
 
         //this branch must say where to get the build, and the url is the steering module's own constant, a retyped copy would drift

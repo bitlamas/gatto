@@ -124,6 +124,17 @@ public sealed class ReportPageTests
         }) Assert.Contains(line, page, StringComparison.Ordinal);
     }
 
+    //the cycle of calls says what was seen, and the check's sentence names a cause
+    [Fact]
+    public void A_REPEAT_IS_TOLD_BY_ITS_CALLS_AND_NEVER_AS_STUCK()
+    {
+        var turn = WorkRecords.Whole().Turns[2] with { Shapes = [FailureShape.RepeatLoop, FailureShape.UnknownTool] };
+        var page = Words(ReportPage.Html(WorkRecords.Whole() with { Turns = [turn] }));
+        Assert.Contains("the same 3 calls, 16 times in a row", page, StringComparison.Ordinal);
+        Assert.Contains("asked for a tool gatto doesn't have", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("stuck", page, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_SERVICE_ON_ONE_LOOPBACK_IS_SAID_AND_ON_BOTH_IS_NOT()
     {

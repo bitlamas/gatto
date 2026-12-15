@@ -71,15 +71,16 @@ internal static class UninstallConsent
         _ => Theme.Ok,
     };
 
-    //the only part of this file that touches a keyboard, so everything above stays data a test can drive. the ask draws over a surface and keys somebody else owns so a test renders the screens, and the glyph set is handed in
+    //the only part of this file that touches a keyboard, so everything above stays data a test can drive. the surface, the keys and the glyph set are handed in, and a cancel ends the question with its own exception
     internal static Asker Prompter(Theme? theme, ITermSurface surface, IKeySource keys,
-        Gatto.Terminal.GlyphSet? glyphs, string footer = Footer) => (question, options) =>
+        Gatto.Terminal.GlyphSet? glyphs, string footer = Footer, CancellationToken cancel = default) => (question, options) =>
     {
         var spec = new SelectSpec(
             TitleRows: [],
             Question: new PromptQuestion(question),
             Options: [.. options.Select(o => new SelectOption(o))],
             FooterHint: footer,
+            Cancel: cancel,
             Flush: true);
 
         //no theme means a plain terminal (a redirected run never reaches this far)

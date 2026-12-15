@@ -201,7 +201,7 @@ public class PrompterSetupSurfaceTests
     [InlineData("No, add it anyway")]
     [InlineData("Already added as gemma-4-26b-a4b, using that model")]
     [InlineData("The model is saved, but its server didn't start")]
-    [InlineData("gatto audition runs the check whenever you want it.")]
+    [InlineData("gatto audition --lite runs the check whenever you want it.")]
     public void THE_SETUP_VOICE_PATTERN_LEAVES_THE_IN_SESSION_VOICE_ALONE(string phrase) =>
         Assert.DoesNotMatch(SetUpVoice, phrase);
 

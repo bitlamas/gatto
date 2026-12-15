@@ -290,7 +290,8 @@ public sealed class W1FixTests : IDisposable
         for (var seed = 0; seed < 300; seed++)
             foreach (var brings in Family)
             {
-                var text = W1Script.Input(new Draw(seed), rules, brings, "", firstDay: 1);
+                //a run shows the script, which names the categories, so none of them is drawn as a name
+                var text = W1Script.Input(new Draw(seed), rules, brings, string.Join(' ', rules.Categories), firstDay: 1);
                 var right = W1Script.Expected(text, rules);
                 Assert.All(Family, fault => Assert.Equal(fault != brings, W1Script.Expected(text, rules, fault).SequenceEqual(right)));
             }

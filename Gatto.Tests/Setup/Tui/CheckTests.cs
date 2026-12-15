@@ -743,7 +743,7 @@ public class CheckTests
         var rows = WalkRender.SettledFrame(
             Held(new SetupFlow(Probes(heldBy: Holding))), width, key: $"held-{width}").Rows;
 
-        Assert.Contains(rows, r => r.Contains("gatto audition gemma-4-26B-A4B-it",
+        Assert.Contains(rows, r => r.Contains("gatto audition gemma-4-26B-A4B-it --lite",
             StringComparison.Ordinal));
     }
 

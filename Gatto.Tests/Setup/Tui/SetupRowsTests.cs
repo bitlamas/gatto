@@ -156,11 +156,12 @@ public class SetupRowsTests
     [Fact]
     public void A_HIGHLIGHTED_COMMAND_IS_NEVER_BROKEN_ACROSS_A_WRAP()
     {
-        const string cmd = "gatto audition gemma-4-26B-A4B-it";
+        const string cmd = "gatto audition gemma-4-26B-A4B-it --lite";
         var row = new SetupRow($"The check couldn't run yet. Type {cmd} in a terminal to run it.",
             Highlight: [cmd]);
 
-        for (var w = 40; w <= 120; w++)
+        //from the first width that holds the command between the margins
+        for (var w = cmd.Length + 4; w <= 120; w++)
             Assert.Contains(Wrap(row, w, 2), l => l.Contains(cmd, StringComparison.Ordinal));
     }
 
@@ -168,7 +169,7 @@ public class SetupRowsTests
     [Fact]
     public void AND_THE_SAME_WORDS_UNHIGHLIGHTED_STILL_BREAK()
     {
-        const string cmd = "gatto audition gemma-4-26B-A4B-it";
+        const string cmd = "gatto audition gemma-4-26B-A4B-it --lite";
         var plain = new SetupRow($"The check couldn't run yet. Type {cmd} in a terminal to run it.");
 
         Assert.Contains(Enumerable.Range(40, 81),

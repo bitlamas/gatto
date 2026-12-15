@@ -3,8 +3,8 @@
 machine   128 GB shared with the graphics chip · about 88 GB for a model
 engine    llama.cpp b13017 · Vulkan · ~\.gatto\llama\b13017\
 model     gemma-4-26B-A4B-it-UD-Q4_K_M.gguf · 16.9 GB · verified
-check     ⚠ not run, gatto audition gemma-4-26B-A4B-it runs the check whenever
-          you want it
+check     ⚠ not run, gatto audition gemma-4-26B-A4B-it --lite runs the check
+          whenever you want it
 gatto     not installed, runs from ~\Downloads\gatto\gatto.exe
 config    C:\Users\you\.gatto\gatto.json
 

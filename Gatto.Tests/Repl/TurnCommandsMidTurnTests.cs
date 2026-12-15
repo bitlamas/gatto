@@ -31,7 +31,7 @@ public sealed class TurnCommandsMidTurnTests : IDisposable
                 //the pump releases a key when it samples next, so the keys being taken only says the composer read them, not that any arm ran
                 done &= await h.UntilAsync(() => h.Keys.Handled, Waits.Bound);
             }
-            //the settle is the synchronous effect of one answered line, the turn cannot end while this tool still waits
+            //the settle is the effect of the last line, which says the arms before it ran to their rows. an arm's own effect comes before its row
             if (settle is not null) done &= await h.UntilAsync(settle, Waits.Bound);
             lock (record) record.Add(done ? seen() : "a line or its settle never came");
             h.Keys.Line("/quit");
@@ -77,7 +77,10 @@ public sealed class TurnCommandsMidTurnTests : IDisposable
     public async Task WILD_MID_TURN_FLIPS_THE_STATE_AND_SAYS_ITS_ROW_BEFORE_THE_TURN_ENDS()
     {
         var wild = new WildState();
-        var (record, written) = await RunMidTurn(["/wild"], () => "taken", () => wild.On, wild: wild);
+        var persisted = new List<bool>();
+        var (record, written) = await RunMidTurn(["/wild", "/wild never"], () => "taken",
+            () => { lock (persisted) return persisted.Contains(false); },
+            wild: wild, persistWild: on => { lock (persisted) persisted.Add(on); });
 
         Assert.Equal(["taken"], record);
         AssertSaidMidTurn(written, "wild mode on");
@@ -89,11 +92,12 @@ public sealed class TurnCommandsMidTurnTests : IDisposable
     {
         var wild = new WildState();
         var persisted = new List<bool>();
-        var (record, written) = await RunMidTurn(["/wild always"], () => "taken",
-            () => { lock (persisted) return persisted.Contains(true) && wild.On; },
+        var (record, written) = await RunMidTurn(["/wild always", "/wild never"], () => "taken",
+            () => { lock (persisted) return persisted.Contains(false); },
             wild: wild, persistWild: on => { lock (persisted) persisted.Add(on); });
 
         Assert.Equal(["taken"], record);
+        Assert.Equal([true, false], persisted);
         AssertSaidMidTurn(written, "persisted for this project");
     }
 
@@ -102,7 +106,10 @@ public sealed class TurnCommandsMidTurnTests : IDisposable
     public async Task SAFE_MID_TURN_TURNS_WILD_OFF_AND_SAYS_ITS_ROW_BEFORE_THE_TURN_ENDS()
     {
         var wild = new WildState { On = true };
-        var (record, written) = await RunMidTurn(["/safe"], () => "taken", () => !wild.On, wild: wild);
+        var persisted = new List<bool>();
+        var (record, written) = await RunMidTurn(["/safe", "/wild always"], () => "taken",
+            () => { lock (persisted) return persisted.Contains(true); },
+            wild: wild, persistWild: on => { lock (persisted) persisted.Add(on); });
 
         Assert.Equal(["taken"], record);
         AssertSaidMidTurn(written, "wild mode off");

@@ -8,7 +8,7 @@
   speed         ~31.4 tok/s, usable
 
   The five tasks were skipped, so gatto hasn't judged whether it can run commands or edit files,
-  type gatto audition gemma-4-26B-A4B-it in a new terminal whenever you want that check.
+  type gatto audition gemma-4-26B-A4B-it --lite in a new terminal whenever you want that check.
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   Enter next   Esc leave

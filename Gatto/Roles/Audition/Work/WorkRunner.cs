@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.Versioning;
-using System.Security.Cryptography;
 using Gatto.Core;
 using Gatto.Core.Client;
 using Gatto.Core.Home;
@@ -15,7 +14,7 @@ using Gatto.Roles.Serve;
 namespace Gatto.Roles.Audition.Work;
 
 //what a test or a measured run sets, and no command
-internal sealed record WorkOptions(int? Seed = null, bool Withhold = false, WorkLimits? Limits = null, string? ScratchParent = null);
+internal sealed record WorkOptions(Int128? Seed = null, bool Withhold = false, WorkLimits? Limits = null, string? ScratchParent = null);
 
 //a run as its caller gets it. each NotWritten is a write's failure, in the run's folder or of the list of runs, and LastLines is the server's log when it died
 internal sealed record WorkRun(RunRecord Record, string Folder, string? NotWritten, string? ListNotWritten, string LastLines = "");
@@ -30,7 +29,7 @@ internal interface IWorkScreen
 }
 
 //what a run knows before its first turn
-internal sealed record WorkSetup(RunPlace Place, string HomePath, Model Model, AuditionStamp Stamp, DateTimeOffset Started, int Seed)
+internal sealed record WorkSetup(RunPlace Place, string HomePath, Model Model, AuditionStamp Stamp, DateTimeOffset Started, Int128 Seed)
 {
     public ThinkingLevel? Effort { get; init; }
     public string? Card { get; init; }
@@ -53,7 +52,7 @@ internal static class WorkRunner
         var modelId = Admitted(homePath, word);
         options ??= new WorkOptions();
         scratch ??= Scratch();
-        var (started, seed) = (DateTimeOffset.Now, options.Seed ?? RandomNumberGenerator.GetInt32(int.MaxValue));
+        var (started, seed) = (DateTimeOffset.Now, options.Seed ?? Draw.NewSeed());
         using var place = RunPlace.Make(homePath, modelId, started, options.ScratchParent);
 
         //a machine that can't run a script is refused before the model's file is read
@@ -103,10 +102,10 @@ internal static class WorkRunner
     //a disk that is full, a file that is held, a process or a port that could not be had
     private static bool OfTheMachine(Exception ex) => ex is IOException or UnauthorizedAccessException or Win32Exception;
 
-    //the model's own id, or the refusal
-    private static string Admitted(string homePath, string? word)
+    //the model's own id, or the refusal. the command asks it too, before it writes anything
+    internal static string Admitted(string homePath, string? word)
     {
-        if (!OperatingSystem.IsWindows()) throw new GattoConfigException("the work audition runs on Windows. Nothing was measured.");
+        if (!OperatingSystem.IsWindows()) throw new GattoConfigException(WorkWords.WindowsOnly);
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(SessionIdentity.IdVariable)))
             throw new GattoConfigException("gatto audition does not run from inside a gatto session. Run it in a terminal of its own. Nothing was measured.");
 
@@ -292,10 +291,12 @@ internal static class WorkRunner
             var left = _place.Keep(turn.Id, work, _limits.CopyBytes);
             var (check, broke) = await CheckAsync(task, instance, i, work, messages, shell);
 
-            var (outcome, line) = ended.Outcome == TurnOutcome.Completed && check is not null ? (check.Done ? WorkOutcome.Done : WorkOutcome.NotDone, null)
+            //the loop calls a reply the server ended for length completed, and the model had not ended it
+            var whole = ended.Outcome == TurnOutcome.Completed && ended.FinishReason != "length";
+            var (outcome, line) = whole && check is not null ? (check.Done ? WorkOutcome.Done : WorkOutcome.NotDone, null)
                 : gone ? (WorkOutcome.Failed, "the server stopped")
                 : ct.IsCancellationRequested ? (WorkOutcome.Stopped, null)
-                : ended.Outcome == TurnOutcome.Completed ? (WorkOutcome.Failed, broke)
+                : whole ? (WorkOutcome.Failed, broke)
                 : dog.Stop != WorkStop.None ? (WorkOutcome.Cut, null)
                 : (WorkOutcome.Failed, error is null ? "the reply was cut short" : WorkFiles.Short(error.Message, 300));
             if (gone) _end = RunEnd.ServerDied;

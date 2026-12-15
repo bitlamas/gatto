@@ -13,7 +13,9 @@ public sealed record ParsedArgs(
     //every word after the command, for a command that checks its own words and their count, null for every other command
     IReadOnlyList<string>? Rest = null,
     //only serve stop reads this, the stop of every server
-    bool All = false);
+    bool All = false,
+    //only audition reads this, the five-task check in place of the work audition
+    bool Lite = false);
 
 public static class ArgRouter
 {
@@ -76,10 +78,7 @@ public static class ArgRouter
                     endpoint = i + 1 < argv.Length ? argv[++i] : throw new ArgumentException($"missing value for {argv[i]}");
                     break;
                 case "--effort":
-                    var level = i + 1 < argv.Length ? argv[++i] : throw new ArgumentException($"missing value for {argv[i]}");
-                    //a bad level is a usage error here, before a config load or a launch can give it a second message
-                    try { effort = Gatto.Roles.Models.Thinking.Parse(level); }
-                    catch (Gatto.Core.GattoConfigException ex) { throw new ArgumentException(ex.Message); }
+                    effort = i + 1 < argv.Length ? Level(argv[++i]) : throw new ArgumentException($"missing value for {argv[i]}");
                     break;
                 case "--yes":
                     yes = true;
@@ -96,8 +95,15 @@ public static class ArgRouter
             }
         }
         if (effort is not null && prompt is null)
-            throw new ArgumentException("--effort works only with -p. in the REPL, /effort sets the level");
+            throw new ArgumentException("--effort works with -p and with gatto audition. in the REPL, /effort sets the level");
         return new ParsedArgs(command, role, model, prompt, cont, yes, ContinueId: continueId, Endpoint: endpoint, Effort: effort, Sandbox: sandbox);
+    }
+
+    //a bad level is a usage error here, before a config load or a launch can give it a second message
+    private static Gatto.Roles.Models.ThinkingLevel Level(string typed)
+    {
+        try { return Gatto.Roles.Models.Thinking.Parse(typed); }
+        catch (Gatto.Core.GattoConfigException ex) { throw new ArgumentException(ex.Message); }
     }
 
     //the prompt of -p=... or --prompt=..., null for any other argument
@@ -111,6 +117,8 @@ public static class ArgRouter
     {
         //asking for help must never run the command, a dropped flag once started a full audition
         if (argv.Any(a => a is "-h" or "--help")) return new ParsedArgs("help", role, null, null, false, false);
+
+        if (argv[0] == "audition") return ParseAudition(argv, role);
 
         var command = argv[0];
         //extensions reads its words by position, a dash word and a count past three included, so nothing is dropped before it checks them
@@ -146,13 +154,28 @@ public static class ArgRouter
                 model = at + 1 < argv.Length ? argv[at + 1] : throw new ArgumentException("missing value for --model");
         }
 
-        //model takes new as its one subcommand, and RunModelAsync refuses a target or any other subcommand. audition reads its first bare token as the target rather than a subcommand, so shift it out of sub here
-        if (command == "audition") { target = sub; sub = null; }
-
         //only the sessions sweep takes --yes here, since setup falls through to a launch that reads it as tool approval
         var yes = command == "sessions" && argv.Any(a => a == "--yes");
 
+        //model takes new as its one subcommand, and RunModelAsync refuses a target or any other subcommand
         return new ParsedArgs(command, role, model, null, false, yes, sub, target, Detach: detach, Json: json, All: all);
+    }
+
+    //one model and two flags, on either side of it. a run takes minutes, so a word it doesn't know is refused before one starts
+    private static ParsedArgs ParseAudition(string[] argv, string? role)
+    {
+        string? target = null;
+        Gatto.Roles.Models.ThinkingLevel? effort = null;
+        var lite = false;
+        for (var i = 1; i < argv.Length; i++)
+        {
+            if (argv[i] == "--lite") lite = true;
+            else if (argv[i] == "--effort") effort = i + 1 < argv.Length ? Level(argv[++i]) : throw new ArgumentException($"missing value for {argv[i]}");
+            else if (argv[i].StartsWith('-')) throw new ArgumentException($"unknown audition flag '{argv[i]}'. Valid: --lite, --effort <level>");
+            else target = target is null ? argv[i] : throw new ArgumentException($"gatto audition takes one model, and '{argv[i]}' is a second.");
+        }
+        if (lite && effort is not null) throw new ArgumentException("--lite runs the check at the model's own level, so it takes no --effort.");
+        return new ParsedArgs("audition", role, null, null, false, false, Target: target, Effort: effort, Lite: lite);
     }
 
     private static readonly string[] ServeFlags = { "--detach", "-d", "--json", "-j", "--all" };

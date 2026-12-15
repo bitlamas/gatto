@@ -127,6 +127,15 @@ public sealed class MeasuresTests : IDisposable
         Assert.Equal(Is(AfterError.NoCall, "wait"), After(Said("wait"), Said(null, calls: [failed])));
     }
 
+    //a command that printed nothing first opens its result with the marker, which says nothing of what went wrong
+    [Theory]
+    [InlineData("\r\n--- stderr ---\r\nthe name 'F' is ambiguous\r\n(exit code 1)", "the name 'F' is ambiguous")]
+    [InlineData("--- stderr ---\n\n(exit code 3)", "(exit code 3)")]
+    [InlineData("half done\n--- stderr ---\nno such file\n(exit code 1)", "half done")]
+    [InlineData("--- stderr ---", "")]
+    public void AN_ERRORS_LINE_IS_NEVER_THE_MARKER_OF_THE_SHELL(string result, string line) =>
+        Assert.Equal(line, Assert.Single(Of(Said(null, calls: [Call("1", "{}")]), Back("1", result)).Errors).Line);
+
     //gatto stopped it, so the tool said nothing
     [Fact]
     public void A_CALL_GATTO_CANCELLED_IS_NO_ERROR() =>
