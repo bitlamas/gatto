@@ -13,32 +13,41 @@ internal static class FinalPath
     private const string Share = @"\\";
 
     //the final path of the nearest ancestor that exists with the rest appended as text, null on any fault. another OS answers with the text
-    public static string? OnDisk(string fullPath)
+    public static string? OnDisk(string fullPath) => Walk(fullPath).Final;
+
+    //true when the walk stops at an entry that is there and whose open fails, as a link whose target is missing does. false for an entry that opens and names no final path, a share, a fault and another OS
+    public static bool Unopened(string fullPath) => Walk(fullPath).Unopened;
+
+    //the walk with its open handed in, so a test answers for a volume that opens an entry and names no final path
+    internal static (string? Final, bool Unopened) Walk(string fullPath, Func<string, (bool Opened, string? Final)>? open = null)
     {
         try
         {
             var full = Path.GetFullPath(fullPath);
-            if (!OperatingSystem.IsWindows()) return full;
-            return Resolve(full);
+            if (!OperatingSystem.IsWindows()) return (full, false);
+            return Resolve(full, open ?? Opened);
         }
-        catch (Exception) { return null; }
+        catch (Exception) { return (null, false); }
     }
 
     [SupportedOSPlatform("windows")]
-    private static string? Resolve(string full)
+    private static (string? Final, bool Unopened) Resolve(string full, Func<string, (bool Opened, string? Final)> open)
     {
         //only a drive or its long form is opened, since this runs before anyone is asked. an open of a share connects to its host, and a pipe or a device acts
-        if (LongForm(full) is not { } longForm || Path.GetPathRoot(longForm) is not { Length: > 0 } root) return null;
+        if (LongForm(full) is not { } longForm || Path.GetPathRoot(longForm) is not { Length: > 0 } root) return (null, false);
         var tail = WithoutStream(longForm[root.Length..].Trim('\\'));
         var current = tail.Length == 0 ? root : Path.Combine(root, tail);
         var rest = "";
         while (true)
         {
-            if (Opened(current) is { } final) return Joined(Short(final), rest);
+            var (opened, final) = open(current);
+            if (final is not null) return (Joined(Short(final), rest), false);
+            //an entry that opened and named no final path is no dead link, so its answer is missing and nothing is refused for it
+            if (opened) return (null, false);
             //an entry that is there and cannot be opened answers nothing, so a link whose target is missing is never answered by its parent
-            if (AttributesOf(current) is not null) return null;
+            if (AttributesOf(current) is not null) return (null, true);
             var parent = Path.GetDirectoryName(current);
-            if (parent is null) return null;
+            if (parent is null) return (null, false);
             rest = rest.Length == 0 ? Path.GetFileName(current) : Path.Combine(Path.GetFileName(current), rest);
             current = parent;
         }
@@ -78,16 +87,16 @@ internal static class FinalPath
     }
 
     [SupportedOSPlatform("windows")]
-    private static string? Opened(string path)
+    private static (bool Opened, string? Final) Opened(string path)
     {
         using var handle = CreateFileW(path, 0, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
-        if (handle.IsInvalid) return null;
+        if (handle.IsInvalid) return (false, null);
         var buffer = new char[512];
         while (true)
         {
             var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
-            if (length == 0) return null;
-            if (length < buffer.Length) return new string(buffer, 0, (int)length);
+            if (length == 0) return (true, null);
+            if (length < buffer.Length) return (true, new string(buffer, 0, (int)length));
             buffer = new char[length + 1];
         }
     }

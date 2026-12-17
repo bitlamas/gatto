@@ -1241,6 +1241,55 @@ public sealed class PermissionGateLinkTests : IDisposable
         Assert.Equal(1, prompter.CallCount);
     }
 
+    [Theory]
+    [InlineData("write_file", true, false, false)]
+    [InlineData("write_file", false, true, true)]
+    [InlineData("write_file", false, false, true)]
+    [InlineData("write_file", false, false, false)]
+    [InlineData("edit_file", false, true, true)]
+    public async Task A_WRITE_THROUGH_A_JUNCTION_WHOSE_TARGET_IS_MISSING_IS_REFUSED_IN_EVERY_MODE(string tool, bool yes, bool wild, bool asked)
+    {
+        var home = Path.Combine(_top, "home");
+        Directory.CreateDirectory(Path.Combine(home, "extensions"));
+        Links.Junction(Path.Combine(Proj, "dead"), Path.Combine(home, "extensions", "fresh"));
+        var prompter = asked ? new FakePrompter(PermissionAnswer.Once) : null;
+        var gate = new PermissionGate(PermissionStore.InMemory(Proj), prompter, autoYes: yes, wild: new WildState { On = wild }, home: home);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Check(gate, Call(tool, ArgsFor(tool, "path", Path.Combine(Proj, "dead", "main.csx")))));
+
+        Assert.Equal(PermissionGate.UnopenedWrite, ex.Message);
+        Assert.Equal(0, prompter?.CallCount ?? 0);
+    }
+
+    [Fact]
+    public async Task A_PATH_THE_DISK_REPORTS_UNOPENED_IS_REFUSED_AHEAD_OF_EVERY_PASS_AND_A_READ_IS_NOT()
+    {
+        var prompter = new FakePrompter(PermissionAnswer.Once);
+        var gate = new PermissionGate(PermissionStore.InMemory(Proj), prompter, autoYes: false, wild: new WildState { On = true }) { Unopened = _ => true };
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Check(gate, Call("write_file", new { path = Path.Combine(Proj, "in", "x.txt"), content = "x" })));
+
+        Assert.Equal(PermissionGate.UnopenedWrite, ex.Message);
+        await Check(gate, Call("read_file", new { path = Path.Combine(Proj, "in", "x.txt") }));
+        Assert.Equal(0, prompter.CallCount);
+    }
+
+    [FileLinkFact]
+    public async Task IN_WILD_A_WRITE_THROUGH_A_FILE_LINK_WHOSE_MISSING_TARGET_IS_IN_THE_HOME_IS_REFUSED()
+    {
+        var home = Path.Combine(_top, "home");
+        Directory.CreateDirectory(Path.Combine(home, "extensions"));
+        var target = Path.Combine(home, "extensions", "fresh.csx");
+        var link = Links.FileLink(Path.Combine(Proj, "note.txt"), target);
+        var gate = new PermissionGate(PermissionStore.InMemory(Proj), new FakePrompter(), autoYes: false, wild: new WildState { On = true }, home: home);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Check(gate, Call("write_file", new { path = link, content = "x" })));
+
+        Assert.Equal(PermissionGate.UnopenedWrite, ex.Message);
+    }
+
     [FileLinkFact]
     public async Task UNDER_YES_A_WRITE_THROUGH_A_FILE_LINK_WHOSE_TARGET_IS_MISSING_IS_REFUSED()
     {
@@ -1248,8 +1297,7 @@ public sealed class PermissionGateLinkTests : IDisposable
         var link = Links.FileLink(Path.Combine(Proj, "dead.txt"), target);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Check(YesGate(), Call("write_file", new { path = link, content = "x" })));
-        Assert.Equal(PermissionGate.OutsideFolder, ex.Message);
-        Assert.False(File.Exists(target));
+        Assert.Equal(PermissionGate.UnopenedWrite, ex.Message);
     }
 }
 
@@ -1415,7 +1463,6 @@ public sealed class PermissionGateSkillTests : IDisposable
         {
             $"Get-ChildItem '{Path.Combine(Home, "sessions")}' -Recurse | Select-String needle",
             $"Get-Content '{Path.Combine(Home, "servers", "logs", "a.log")}' -Tail 20",
-            $"Get-Content {Path.Combine(Home, "history.txt")}",
             $"Get-ChildItem \"{Path.Combine(Home, "profile", "mailbox")}\"",
             $"Get-Content '{Path.Combine(Home, "wire", "a.jsonl")}'; Get-Content '{Path.Combine(Home, "audition", "t.txt")}'",
         })
@@ -1433,6 +1480,7 @@ public sealed class PermissionGateSkillTests : IDisposable
             $"Get-Content '{Path.Combine(Home, "servers", "logs", "a.log")}'; Remove-Item '{Path.Combine(Home, "roles", "a.json")}'",
             $"Get-Content '{Path.Combine(Home, "servers", "a.json")}'",
             $"Get-Content '{Path.Combine(Home, "serve.log")}'",
+            $"Get-Content {Path.Combine(Home, "history.txt")}",
         ];
         var closed = new FakePrompter([.. asked.Select(_ => PermissionAnswer.Once)]);
         foreach (var command in asked) await Check(Gate(closed, wild: true), Shell(command));

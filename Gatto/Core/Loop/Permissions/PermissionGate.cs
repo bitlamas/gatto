@@ -20,11 +20,12 @@ public sealed class PermissionGate(
     internal const string ShellNamesHome = "that command names gatto's own folder, which a command touches only when the user says yes, and nobody is asked in this run; read_file can read a file there";
     internal const string OutsideFolder = "that path is outside the working folder, and with --yes a tool works only inside it";
     internal const string CommandLeaves = "that command reaches outside the working folder, and with --yes a command works only inside it";
+    internal const string UnopenedWrite = "that path runs through an entry that is there and cannot be opened, which a file tool does not write through";
 
     //the places of gatto's own folder a command may name unasked in wild mode. a command is read as text, so a delete there passes too
     internal static readonly string[] WildOpenPlaces =
     [
-        "sessions", "wire", "audition", "cache", Path.Combine("servers", "logs"), "history.txt", "mailbox", Path.Combine("profile", "mailbox"),
+        "sessions", "wire", "audition", "cache", Path.Combine("servers", "logs"), "mailbox", Path.Combine("profile", "mailbox"),
     ];
 
     //the only places of gatto's own folder a file tool writes unasked in wild mode, since a letter is the seat's own work
@@ -35,6 +36,9 @@ public sealed class PermissionGate(
 
     //how the gate reads a file a write would replace, a test makes it throw
     internal Func<string, byte[]> ReadBytes { get; init; } = File.ReadAllBytes;
+
+    //how the gate asks whether a path stops at an entry that cannot be opened, which a test answers on a machine that can make no file link
+    internal Func<string, bool> Unopened { get; init; } = FinalPath.Unopened;
 
     //only tools that never mutate anything, and the names must match the registry's lowercase snake_case exactly
     private static readonly HashSet<string> ReadClass =
@@ -174,6 +178,7 @@ public sealed class PermissionGate(
         {
             case "write_file" or "edit_file" when TryGetString(args, "path", out var path):
                 var full = ResolvePath(path);
+                if (Unopened(full)) throw new InvalidOperationException(UnopenedWrite);
                 if (_boundary.InHome(full))
                     return wild?.On == true && !autoYes && _boundary.InHomePlace(full, WildOpenWrites) ? null : AskedOrRefused(HomeWrite, HomeGuard.Write);
                 if (_boundary.InClaudeSkills(full)) return AskedOrRefused(ClaudeSkillsWrite, HomeGuard.SkillWrite);

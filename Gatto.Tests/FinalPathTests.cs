@@ -102,6 +102,42 @@ public sealed class FinalPathTests : IDisposable
         Assert.Null(FinalPath.OnDisk(Path.Combine(link, "a", "b.txt")));
     }
 
+    [Fact]
+    public void A_JUNCTION_WHOSE_TARGET_IS_MISSING_IS_UNOPENED_AND_A_PATH_NOT_THERE_YET_IS_NOT()
+    {
+        var link = Links.Junction(Path.Combine(_root, "dead"), Path.Combine(_root, "notyet"));
+        var real = Dir("real");
+
+        Assert.True(FinalPath.Unopened(link));
+        Assert.True(FinalPath.Unopened(Path.Combine(link, "a", "b.txt")));
+        Assert.False(FinalPath.Unopened(real));
+        Assert.False(FinalPath.Unopened(Path.Combine(real, "new", "f.txt")));
+        Assert.False(FinalPath.Unopened(@"\\192.0.2.1\share\file.txt"));
+    }
+
+    [Fact]
+    public void A_FILE_ANOTHER_HANDLE_HOLDS_WITH_NO_SHARING_IS_NOT_UNOPENED()
+    {
+        var path = Path.Combine(Dir("real"), "held.txt");
+        File.WriteAllText(path, "x");
+        using var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.False(FinalPath.Unopened(path));
+    }
+
+    [FileLinkFact]
+    public void A_FILE_LINK_WHOSE_TARGET_IS_MISSING_IS_UNOPENED() =>
+        Assert.True(FinalPath.Unopened(Links.FileLink(Path.Combine(_root, "dead.txt"), Path.Combine(_root, "notyet.txt"))));
+
+    [Fact]
+    public void AN_ENTRY_THAT_OPENS_AND_NAMES_NO_FINAL_PATH_IS_NOT_UNOPENED_AND_ONE_WHOSE_OPEN_FAILS_IS()
+    {
+        var real = Dir("real");
+
+        Assert.Equal(((string?)null, false), FinalPath.Walk(real, _ => (true, null)));
+        Assert.Equal(((string?)null, true), FinalPath.Walk(real, _ => (false, null)));
+    }
+
     [FileLinkFact]
     public void A_FILE_LINK_WHOSE_TARGET_IS_MISSING_ANSWERS_NULL()
     {
