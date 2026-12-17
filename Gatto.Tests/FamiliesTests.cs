@@ -131,7 +131,7 @@ public class FamiliesTests
     [Fact]
     public void ONLY_QWEN_CARRIES_A_DATED_TIER_PIN()
     {
-        Assert.Equal("3.8", F.CurrentTier["qwen"]);
+        Assert.Equal("4", F.CurrentTier["qwen"]);
         foreach (var family in new[] { "gemma", "deepseek", "glm", "mistral" })
             Assert.False(F.CurrentTier.ContainsKey(family),
                 $"'{family}' is arch-keyed and must not carry a name-parsed tier pin");
@@ -189,7 +189,7 @@ public class FamiliesTests
     [Fact]
     public void EACH_FAMILY_OPENS_ON_ITS_CURRENT_GENERATION()
     {
-        Assert.Equal("3.8", F.PinFor("qwen").Label);      //the qwen family is name-parsed, so its pin is a dated value in current_tier rather than the top of an arch table
+        Assert.Equal("4", F.PinFor("qwen").Label);      //the qwen family is name-parsed, so its pin is a dated value in current_tier rather than the top of an arch table
         Assert.Equal("4", F.PinFor("gemma").Label);       //the expected label is the highest tier in gemma's arch table.
         Assert.Equal("4.1", F.PinFor("deepseek").Label);
         Assert.Equal("4", F.PinFor("mistral").Label);

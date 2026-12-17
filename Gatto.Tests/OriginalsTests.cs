@@ -70,7 +70,7 @@ public class OriginalsTests
     public void THE_GENERATION_IS_THE_PREFIXS_PLACE()
     {
         var src = Originals.Of(F.Entries["qwen"], "Qwen3.5-", Rows("Qwen", "Qwen3.5-9B"), [], ModelKinds.Load());
-        Assert.Equal(2, src.Single().Generation);
+        Assert.Equal(3, src.Single().Generation);
     }
 
     [Fact]

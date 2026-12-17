@@ -49,9 +49,9 @@ public sealed class HubTreeStoreTests : IDisposable
     }
 
     private static FakeShelfHub Hub() => new FakeShelfHub()
-        .Source("Qwen/Qwen3.8-27B").Conversion("Qwen/Qwen3.8-27B", "unsloth/Qwen3.8-27B-GGUF", 27 * B, 10, "qwen35",
+        .Source("Qwen/Qwen4-27B").Conversion("Qwen/Qwen4-27B", "unsloth/Qwen4-27B-GGUF", 27 * B, 10, "qwen35",
             files: ("q-Q4_K_M.gguf", 12))
-        .Source("Qwen/Qwen3.8-9B").Conversion("Qwen/Qwen3.8-9B", "unsloth/Qwen3.8-9B-GGUF", 9 * B, 10, "qwen35",
+        .Source("Qwen/Qwen4-9B").Conversion("Qwen/Qwen4-9B", "unsloth/Qwen4-9B-GGUF", 9 * B, 10, "qwen35",
             files: ("n-Q4_K_M.gguf", 5));
 
     private Task<ShelfOutcome> Land(FakeShelfHub hub) =>
@@ -71,15 +71,15 @@ public sealed class HubTreeStoreTests : IDisposable
         Assert.Equal(0, warm.Count("tree"));
         Assert.Equal(first.Rows.Select(r => $"{r.Model}|{r.RowFile}|{r.Fit}"), second.Rows.Select(r => $"{r.Model}|{r.RowFile}|{r.Fit}"));
 
-        var changed = Hub().Touch("unsloth/Qwen3.8-9B-GGUF", Day.AddDays(1));
+        var changed = Hub().Touch("unsloth/Qwen4-9B-GGUF", Day.AddDays(1));
         await Land(changed);
         Assert.Equal(1, changed.Count("tree"));
-        Assert.Contains(changed.Urls, u => u.Contains("/tree/") && u.Contains("Qwen3.8-9B"));
+        Assert.Contains(changed.Urls, u => u.Contains("/tree/") && u.Contains("Qwen4-9B"));
     }
 
     private Task<ShelfOutcome> Typed(FakeShelfHub hub) =>
         HubSearch.TypedSearchAsync(new HubClient(new HttpClient(hub) { Timeout = Timeout.InfiniteTimeSpan }),
-            UploaderAllowlist.Load(), Families.Load(), "Qwen3.8", ShelfMachines.Apu1234X, 8192, CancellationToken.None,
+            UploaderAllowlist.Load(), Families.Load(), "Qwen4", ShelfMachines.Apu1234X, 8192, CancellationToken.None,
             memo: new HubTreeMemo(new HubReadStore(_home)));
 
     [Fact]

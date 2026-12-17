@@ -37,11 +37,11 @@ public class ShelfSearchAssembleTests
            .Conversion("google/" + name, "unsloth/" + name + "-GGUF", total, 1000, "gemma4",
                files: (name + "-Q4_K_M.gguf", gb));
 
-    //the qwen generations as the reach-back meets them: 3.8 runs only in memory on the Card, 3.6 fits nowhere, 3.5 has two fast models
+    //the reach-back's qwen ladder: 4 runs in memory on the Card, 3.8 is empty, 3.6 fits nowhere
     private static FakeShelfHub QwenLadder()
     {
         var hub = new FakeShelfHub();
-        QwenModel(hub, "Qwen3.8-27B", 27 * B, 12);
+        QwenModel(hub, "Qwen4-27B", 27 * B, 12);
         QwenModel(hub, "Qwen3.6-35B-A3B", 35 * B, 20);
         QwenModel(hub, "Qwen3.5-9B", 9 * B, 5.5);
         QwenModel(hub, "Qwen3.5-4B", 4 * B, 2.5);
@@ -56,7 +56,7 @@ public class ShelfSearchAssembleTests
         var hub = QwenLadder();
         GemmaModel(hub, "gemma-4-31B-it", 31 * B, 18);
         var o = await Run(hub, Both, ShelfMachines.Apu1234X);
-        Assert.Equal(["gemma-4-31B-it", "Qwen3.8-27B"], o.Rows.Select(r => r.Model).Order());
+        Assert.Equal(["gemma-4-31B-it", "Qwen4-27B"], o.Rows.Select(r => r.Model).Order());
         Assert.All(o.Rows, r => Assert.Equal(FitRegime.FitsGpu, r.Fit));
         Assert.DoesNotContain("Qwen3.6", Terms(hub));
     }
@@ -66,9 +66,9 @@ public class ShelfSearchAssembleTests
     {
         var hub = QwenLadder();
         var o = await Run(hub, Qwen, ShelfMachines.Card);
-        Assert.Equal(["Qwen3.5-9B", "Qwen3.8-27B"], o.Rows.Select(r => r.Model).Order());
-        Assert.Equal(FitRegime.FitsRamOnly, o.Rows.Single(r => r.Model == "Qwen3.8-27B").Fit);
-        Assert.Equal(["Qwen3.8", "Qwen3.8", "Qwen3.6", "Qwen3.6", "Qwen3.5", "Qwen3.5"], Terms(hub));
+        Assert.Equal(["Qwen3.5-9B", "Qwen4-27B"], o.Rows.Select(r => r.Model).Order());
+        Assert.Equal(FitRegime.FitsRamOnly, o.Rows.Single(r => r.Model == "Qwen4-27B").Fit);
+        Assert.Equal(["Qwen4", "Qwen4", "Qwen3.8", "Qwen3.8", "Qwen3.6", "Qwen3.6", "Qwen3.5", "Qwen3.5"], Terms(hub));
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class ShelfSearchAssembleTests
     {
         var hub = QwenLadder();
         var o = await Run(hub, Qwen, ShelfMachines.NoCard);
-        Assert.Equal(["Qwen3.5-9B", "Qwen3.8-27B"], o.Rows.Select(r => r.Model).Order());
+        Assert.Equal(["Qwen3.5-9B", "Qwen4-27B"], o.Rows.Select(r => r.Model).Order());
         //an older generation reads trees only of models under 20B
         Assert.DoesNotContain(hub.Urls, u => u.Contains("/tree/") && u.Contains("35B-A3B"));
     }
@@ -122,11 +122,11 @@ public class ShelfSearchAssembleTests
     public async Task PARAMS_NULL()
     {
         var hub = QwenLadder();
-        QwenModel(hub, "Qwen3.8-9B", null, 5);
-        QwenModel(hub, "Qwen3.8-30B", null, 10, "Q3_K_L");
+        QwenModel(hub, "Qwen4-9B", null, 5);
+        QwenModel(hub, "Qwen4-30B", null, 10, "Q3_K_L");
         var o = await Run(hub, Qwen, ShelfMachines.NoCard);
-        Assert.DoesNotContain(o.Rows, r => r.Model == "Qwen3.8-30B");
-        Assert.Null(o.Rows.Single(r => r.Model == "Qwen3.8-9B").Params);
+        Assert.DoesNotContain(o.Rows, r => r.Model == "Qwen4-30B");
+        Assert.Null(o.Rows.Single(r => r.Model == "Qwen4-9B").Params);
         Assert.Contains("Qwen3.6", Terms(hub));
     }
 
@@ -175,14 +175,14 @@ public class ShelfSearchAssembleTests
     public async Task NOTHING_FAST_ANYWHERE()
     {
         var hub = new FakeShelfHub();
-        QwenModel(hub, "Qwen3.8-27B", 27 * B, 12);
+        QwenModel(hub, "Qwen4-27B", 27 * B, 12);
         QwenModel(hub, "Qwen3.6-35B-A3B", 35 * B, 20);
         QwenModel(hub, "Qwen3.5-27B", 27 * B, 12);
         QwenModel(hub, "Qwen3-32B", 32 * B, 14);
         var o = await Run(hub, Qwen, ShelfMachines.NoCard16);
         Assert.Empty(o.Rows);
         Assert.Equal(HubSearchCause.NothingFits, o.Cause);
-        Assert.Equal(["Qwen3.8", "Qwen3.8", "Qwen3.6", "Qwen3.6", "Qwen3.5", "Qwen3.5", "Qwen3", "Qwen3"], Terms(hub));
+        Assert.Equal(["Qwen4", "Qwen4", "Qwen3.8", "Qwen3.8", "Qwen3.6", "Qwen3.6", "Qwen3.5", "Qwen3.5", "Qwen3", "Qwen3"], Terms(hub));
     }
 
     //the card group by total, largest first, then memory by the parameters read per token, smallest first, the unknown last
@@ -193,15 +193,15 @@ public class ShelfSearchAssembleTests
         GemmaModel(hub, "gemma-4-E4B-it", 8 * B, 5);
         GemmaModel(hub, "gemma-4-E2B-it", 5 * B, 3);
         GemmaModel(hub, "gemma-4-26B-A4B-it", 26 * B, 10);
-        QwenModel(hub, "Qwen3.8-4B", 4 * B, 2.5);
-        QwenModel(hub, "Qwen3.8-27B", 27 * B, 12);
-        QwenModel(hub, "Qwen3.8-35B-A3B", 35 * B, 11);
-        QwenModel(hub, "Qwen3.8-Flash-Next", 30 * B, 11);
-        hub.Header("unsloth/Qwen3.8-Flash-Next-GGUF", "Qwen3.8-Flash-Next-Q4_K_M.gguf",
+        QwenModel(hub, "Qwen4-4B", 4 * B, 2.5);
+        QwenModel(hub, "Qwen4-27B", 27 * B, 12);
+        QwenModel(hub, "Qwen4-35B-A3B", 35 * B, 11);
+        QwenModel(hub, "Qwen4-Flash-Next", 30 * B, 11);
+        hub.Header("unsloth/Qwen4-Flash-Next-GGUF", "Qwen4-Flash-Next-Q4_K_M.gguf",
             GgufTestBytes.WithStructure(expertCount: 128, expertUsed: 8, arch: "qwen35"));
         var o = await Run(hub, Both, ShelfMachines.Card);
-        Assert.Equal(["gemma-4-E4B-it", "gemma-4-E2B-it", "Qwen3.8-4B",
-                      "Qwen3.8-35B-A3B", "gemma-4-26B-A4B-it", "Qwen3.8-27B", "Qwen3.8-Flash-Next"],
+        Assert.Equal(["gemma-4-E4B-it", "gemma-4-E2B-it", "Qwen4-4B",
+                      "Qwen4-35B-A3B", "gemma-4-26B-A4B-it", "Qwen4-27B", "Qwen4-Flash-Next"],
             o.Rows.Select(r => r.Model));
         Assert.Equal((3, 4, 0), (o.OnCard, o.InMemory, o.TooBig));
     }
@@ -213,7 +213,7 @@ public class ShelfSearchAssembleTests
         hub.Source("Qwen/Qwen3.5-2B");
         var o = await Run(hub, Qwen, ShelfMachines.Card, lifted: true);
         //one total, two models: the newer generation first
-        Assert.Equal(["Qwen3.5-9B", "Qwen3-8B", "Qwen3.5-4B", "Qwen3.8-27B", "Qwen3.6-35B-A3B", "Qwen3.5-35B-A3B"],
+        Assert.Equal(["Qwen3.5-9B", "Qwen3-8B", "Qwen3.5-4B", "Qwen4-27B", "Qwen3.6-35B-A3B", "Qwen3.5-35B-A3B"],
             o.Rows.Select(r => r.Model));
         Assert.Equal((3, 1, 2), (o.OnCard, o.InMemory, o.TooBig));
         Assert.DoesNotContain(o.Rows, r => r.Model == "Qwen3.5-2B");
@@ -226,8 +226,8 @@ public class ShelfSearchAssembleTests
         var hub = QwenLadder();
         GemmaModel(hub, "gemma-4-31B-it", 31 * B, 18);
         await Run(hub, Both, ShelfMachines.Card, lifted: true);
-        Assert.Equal(["gemma-4", "gemma-4", "Qwen3.8", "Qwen3.8", "gemma-3n", "gemma-3n", "Qwen3.6", "Qwen3.6",
-                      "gemma-3", "gemma-3", "Qwen3.5", "Qwen3.5", "Qwen3", "Qwen3"], Terms(hub));
+        Assert.Equal(["gemma-4", "gemma-4", "Qwen4", "Qwen4", "gemma-3n", "gemma-3n", "Qwen3.8", "Qwen3.8",
+                      "gemma-3", "gemma-3", "Qwen3.6", "Qwen3.6", "Qwen3.5", "Qwen3.5", "Qwen3", "Qwen3"], Terms(hub));
     }
 
     //within one launch a lifts from the landing without asking its listings again, and a new launch asks them afresh
@@ -242,7 +242,7 @@ public class ShelfSearchAssembleTests
 
         await Run(hub, Qwen, ShelfMachines.Card, lifted: true, memo: memo, landing: landing.Rows);
         var lifted = Terms(hub).Skip(asked).ToList();
-        Assert.DoesNotContain("Qwen3.8", lifted);
+        Assert.DoesNotContain("Qwen4", lifted);
         Assert.DoesNotContain("Qwen3.6", lifted);
         Assert.DoesNotContain("Qwen3.5", lifted);
         Assert.Equal(["Qwen3", "Qwen3"], lifted);
@@ -250,7 +250,7 @@ public class ShelfSearchAssembleTests
 
         var fresh = QwenLadder();
         await Run(fresh, Qwen, ShelfMachines.Card, memo: new HubTreeMemo());
-        Assert.Contains("Qwen3.8", Terms(fresh));
+        Assert.Contains("Qwen4", Terms(fresh));
     }
 
     //the window ending partway through a keeps every landing row, since a lifted search only adds
@@ -262,7 +262,7 @@ public class ShelfSearchAssembleTests
         GemmaModel(hub, "gemma-3n-E4B-it", 8 * B, 5);
         var memo = new HubTreeMemo();
         var landing = await Run(hub, Both, ShelfMachines.Card, memo: memo);
-        Assert.Equal(["gemma-3n-E4B-it", "Qwen3.5-9B", "Qwen3.8-27B"], landing.Rows.Select(r => r.Model).Order());
+        Assert.Equal(["gemma-3n-E4B-it", "Qwen3.5-9B", "Qwen4-27B"], landing.Rows.Select(r => r.Model).Order());
 
         hub.RateRemaining = ShelfSearch.Reserve + 2;
         var lifted = await Run(hub, Both, ShelfMachines.Card, lifted: true, memo: memo, landing: landing.Rows);
@@ -279,7 +279,7 @@ public class ShelfSearchAssembleTests
         hub.OnRequest = (kind, n) => { if (kind == "tree" && n == 2) cts.Cancel(); };
         var o = await Run(hub, Qwen, ShelfMachines.Card, lifted: true, ct: cts.Token, concurrency: 1);
         Assert.True(o.Cut);
-        Assert.Equal("dense", o.Rows.Single(r => r.Model == "Qwen3.8-27B").Structure);
+        Assert.Equal("dense", o.Rows.Single(r => r.Model == "Qwen4-27B").Structure);
     }
 
     [Fact]
@@ -290,23 +290,23 @@ public class ShelfSearchAssembleTests
 
         var one = F with { Entries = new Dictionary<string, FamilyEntry>(F.Entries, StringComparer.OrdinalIgnoreCase)
         {
-            ["qwen"] = F.Entries["qwen"] with { Generations = [["Qwen3.8-"]] },
+            ["qwen"] = F.Entries["qwen"] with { Generations = [["Qwen4-"]] },
         } };
         var hub = new FakeShelfHub();
-        QwenModel(hub, "Qwen3.8-27B", 27 * B, 12);
+        QwenModel(hub, "Qwen4-27B", 27 * B, 12);
         Assert.False((await Run(hub, Qwen, ShelfMachines.Apu1234X, families: one)).MoreBehindA);
 
         //a model of the newest generation where nothing fits is not shown, and a would show it as too big
         var tooBig = new FakeShelfHub();
-        QwenModel(tooBig, "Qwen3.8-4B", 4 * B, 2.5);
-        QwenModel(tooBig, "Qwen3.8-27B", 27 * B, 20);
+        QwenModel(tooBig, "Qwen4-4B", 4 * B, 2.5);
+        QwenModel(tooBig, "Qwen4-27B", 27 * B, 20);
         var small = await Run(tooBig, Qwen, ShelfMachines.Card, families: one);
-        Assert.Equal(["Qwen3.8-4B"], small.Rows.Select(r => r.Model));
+        Assert.Equal(["Qwen4-4B"], small.Rows.Select(r => r.Model));
         Assert.True(small.MoreBehindA);
 
         //a file under the floor is already in the pane, so it promises nothing behind a
         var under = new FakeShelfHub();
-        under.Source("Qwen/Qwen3.8-27B").Conversion("Qwen/Qwen3.8-27B", "unsloth/Qwen3.8-27B-GGUF", 27 * B, 1, "qwen35",
+        under.Source("Qwen/Qwen4-27B").Conversion("Qwen/Qwen4-27B", "unsloth/Qwen4-27B-GGUF", 27 * B, 1, "qwen35",
             files: [("q-Q4_K_M.gguf", 12), ("q-IQ2_XXS.gguf", 7)]);
         Assert.False((await Run(under, Qwen, ShelfMachines.Apu1234X, families: one)).MoreBehindA);
     }
@@ -317,12 +317,12 @@ public class ShelfSearchAssembleTests
     {
         var one = F with { Entries = new Dictionary<string, FamilyEntry>(F.Entries, StringComparer.OrdinalIgnoreCase)
         {
-            ["qwen"] = F.Entries["qwen"] with { Generations = [["Qwen3.8-"]] },
+            ["qwen"] = F.Entries["qwen"] with { Generations = [["Qwen4-"]] },
         } };
         var hub = new FakeShelfHub();
-        hub.Source("Qwen/Qwen3.8-235B-A22B").Conversion("Qwen/Qwen3.8-235B-A22B", "unsloth/Qwen3.8-235B-A22B-GGUF",
+        hub.Source("Qwen/Qwen4-235B-A22B").Conversion("Qwen/Qwen4-235B-A22B", "unsloth/Qwen4-235B-A22B-GGUF",
             235 * B, 1, "qwen35", files: [("v-IQ1_S.gguf", 12), ("v-Q3_K_M.gguf", 30), ("v-Q4_K_M.gguf", 40)]);
-        hub.Source("Qwen/Qwen3.8-1T").Conversion("Qwen/Qwen3.8-1T", "unsloth/Qwen3.8-1T-GGUF",
+        hub.Source("Qwen/Qwen4-1T").Conversion("Qwen/Qwen4-1T", "unsloth/Qwen4-1T-GGUF",
             1000 * B, 1, "qwen35", files: ("t-IQ2_XXS.gguf", 12));
 
         var plain = await Run(hub, Qwen, ShelfMachines.Card, families: one);
@@ -341,19 +341,19 @@ public class ShelfSearchAssembleTests
     public async Task NO_KEY_A_TERM_READS_THE_HEADER()
     {
         var hub = new FakeShelfHub();
-        QwenModel(hub, "Qwen3.8-4B", 4 * B, 2.5);
-        QwenModel(hub, "Qwen3.8-27B", 27 * B, 12);
-        QwenModel(hub, "Qwen3.8-Coder", 30 * B, 11);
-        QwenModel(hub, "Qwen3.8-Flash-Next", 30 * B, 11);
-        hub.Header("unsloth/Qwen3.8-Coder-GGUF", "Qwen3.8-Coder-Q4_K_M.gguf",
+        QwenModel(hub, "Qwen4-4B", 4 * B, 2.5);
+        QwenModel(hub, "Qwen4-27B", 27 * B, 12);
+        QwenModel(hub, "Qwen4-Coder", 30 * B, 11);
+        QwenModel(hub, "Qwen4-Flash-Next", 30 * B, 11);
+        hub.Header("unsloth/Qwen4-Coder-GGUF", "Qwen4-Coder-Q4_K_M.gguf",
             GgufTestBytes.WithStructure(expertCount: 128, expertUsed: 8, sizeLabel: "30B-A3B", arch: "qwen35"));
-        hub.Header("unsloth/Qwen3.8-Flash-Next-GGUF", "Qwen3.8-Flash-Next-Q4_K_M.gguf",
+        hub.Header("unsloth/Qwen4-Flash-Next-GGUF", "Qwen4-Flash-Next-Q4_K_M.gguf",
             GgufTestBytes.WithStructure(expertCount: 128, expertUsed: 8, arch: "qwen35"));
         var o = await Run(hub, Qwen, ShelfMachines.Card);
-        Assert.Equal(27 * B, o.Rows.Single(r => r.Model == "Qwen3.8-27B").Active);
-        Assert.Equal(3 * B, o.Rows.Single(r => r.Model == "Qwen3.8-Coder").Active);
-        Assert.Null(o.Rows.Single(r => r.Model == "Qwen3.8-Flash-Next").Active);
-        Assert.Equal("dense", o.Rows.Single(r => r.Model == "Qwen3.8-27B").Structure);
+        Assert.Equal(27 * B, o.Rows.Single(r => r.Model == "Qwen4-27B").Active);
+        Assert.Equal(3 * B, o.Rows.Single(r => r.Model == "Qwen4-Coder").Active);
+        Assert.Null(o.Rows.Single(r => r.Model == "Qwen4-Flash-Next").Active);
+        Assert.Equal("dense", o.Rows.Single(r => r.Model == "Qwen4-27B").Structure);
         Assert.Equal(o.Rows.Count, hub.Count("file"));
     }
 
@@ -367,15 +367,15 @@ public class ShelfSearchAssembleTests
         static FakeShelfHub Hub()
         {
             var hub = QwenLadder();
-            QwenModel(hub, "Qwen3.8-4B", 4 * B, 2.5);
+            QwenModel(hub, "Qwen4-4B", 4 * B, 2.5);
             return hub;
         }
         var whole = await Run(Hub(), Qwen, ShelfMachines.Apu1234X);
         var hub = Hub();
-        hub.Fail = u => Uri.UnescapeDataString(u).Contains("quantized:Qwen/Qwen3.8-4B");
+        hub.Fail = u => Uri.UnescapeDataString(u).Contains("quantized:Qwen/Qwen4-4B");
         var o = await Run(hub, Qwen, ShelfMachines.Apu1234X);
-        Assert.DoesNotContain(o.Rows, r => r.Model == "Qwen3.8-4B");
-        Assert.Equal(whole.Rows.Where(r => r.Model != "Qwen3.8-4B").Select(Shape), o.Rows.Select(Shape));
+        Assert.DoesNotContain(o.Rows, r => r.Model == "Qwen4-4B");
+        Assert.Equal(whole.Rows.Where(r => r.Model != "Qwen4-4B").Select(Shape), o.Rows.Select(Shape));
         Assert.Null(o.Cause);
     }
 
@@ -416,7 +416,7 @@ public class ShelfSearchAssembleTests
         hub.RateRemaining = 25;
         var o = await Run(hub, Qwen, ShelfMachines.Card, concurrency: 1);
         Assert.True(hub.MinRemaining >= ShelfSearch.Reserve);
-        Assert.Contains(o.Rows, r => r.Model == "Qwen3.8-27B");
+        Assert.Contains(o.Rows, r => r.Model == "Qwen4-27B");
         Assert.True(o.Cut);
         //the reserve knows the window's reset, so the count row says how long to wait
         Assert.True(o.RateLimited);
@@ -472,7 +472,7 @@ public class ShelfSearchAssembleTests
             var second = QwenLadder();
             var o = await Run(second, Qwen, ShelfMachines.Card, lifted: true, memo: new HubTreeMemo(new HubReadStore(home)), clock: clock);
             Assert.Equal(1, second.Count("conversions"));
-            Assert.Contains(second.Urls, u => Uri.UnescapeDataString(u).Contains("quantized:Qwen/Qwen3.8-27B"));
+            Assert.Contains(second.Urls, u => Uri.UnescapeDataString(u).Contains("quantized:Qwen/Qwen4-27B"));
             Assert.Equal(6, o.Rows.Count);
 
             clock.Now = clock.Now.AddDays(1);
@@ -533,11 +533,11 @@ public class ShelfSearchAssembleTests
         Assert.Equal("Bonsai-27B", row!.Model);
 
         var browse = QwenLadder();
-        browse.Conversion("Qwen/Qwen3.8-27B", "bartowski/someone_Bonsai-27B-GGUF", 27 * B, 500, "qwen35",
+        browse.Conversion("Qwen/Qwen4-27B", "bartowski/someone_Bonsai-27B-GGUF", 27 * B, 500, "qwen35",
             files: ("Bonsai-27B-Q4_K_M.gguf", 12));
         var o = await Run(browse, Qwen, ShelfMachines.Apu1234X);
         Assert.DoesNotContain(o.Rows, r => r.Model.Contains("Bonsai", StringComparison.Ordinal));
-        Assert.DoesNotContain(o.Rows.Single(r => r.Model == "Qwen3.8-27B").Publishers, p => p.Org == "bartowski");
+        Assert.DoesNotContain(o.Rows.Single(r => r.Model == "Qwen4-27B").Publishers, p => p.Org == "bartowski");
     }
 
     //an untagged repo in a typed search is named for its repo less the -GGUF a conversion adds, and the org inside the name stays

@@ -54,7 +54,7 @@ internal static class ShelfFixtures
                             GgufTestBytes.WithStructure(expertCount: m.Experts, expertUsed: m.Used, sizeLabel: m.Active, arch: arch));
             }
         }
-        Model("Qwen/Qwen3.8-27B", "Qwen3.8-27B", 27 * B, "qwen35", 16.5, vision: true);
+        Model("Qwen/Qwen4-27B", "Qwen4-27B", 27 * B, "qwen35", 16.5, vision: true);
         Model("Qwen/Qwen3.6-35B-A3B", "Qwen3.6-35B-A3B", 35 * B, "qwen35moe", 21.2, vision: false, moe: (256, 8, "35B-A3B"));
         Model("Qwen/Qwen3.5-9B", "Qwen3.5-9B", 9 * B, "qwen35", 5.6, vision: true);
         Model("Qwen/Qwen3.5-397B-A17B", "Qwen3.5-397B-A17B", 397 * B, "qwen35moe", 228, vision: false, moe: (512, 10, "397B-A17B"));

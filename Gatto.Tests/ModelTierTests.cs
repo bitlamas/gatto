@@ -96,7 +96,8 @@ public class ModelTierTests
     {
         var f = Families.Load();
 
-        Assert.True(f.IsCurrent("qwen", QwenTier.Of("x/Qwen3.8-35B")));
+        Assert.True(f.IsCurrent("qwen", QwenTier.Of("x/Qwen4-35B-A3B")));
+        Assert.False(f.IsCurrent("qwen", QwenTier.Of("x/Qwen3.8-35B")));
         Assert.False(f.IsCurrent("qwen", QwenTier.Of("x/Qwen3.6-35B")));
         Assert.False(f.IsCurrent("qwen", QwenTier.Of("x/Qwen3-32B")));
         Assert.False(f.IsCurrent("qwen", ModelTier.Unversioned));

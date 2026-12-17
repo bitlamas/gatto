@@ -10,7 +10,7 @@
 › gemma-4-E4B-it      8.0B  4.7 GB  Q4_K_M  dense     ✓ GPU     │
                                                                 │ publishers (3)
   in system memory, fastest first                               │ › ▾ unsloth             4.7 GB Q4_K_M  ✓ GPU
-  Qwen3.8-27B        27.0B  12.3 GB Q3_K_M  dense     ⚠ RAM     │     … 1 lighter ↑
+  Qwen4-27B          27.0B  12.3 GB Q3_K_M  dense     ⚠ RAM     │     … 1 lighter ↑
                                                                 │   ❯ Q4_K_M     4.7 GB  ✓ GPU
                                                                 │     Q5_K_M     5.5 GB  ⚠ RAM
                                                                 │     Q6_K       6.3 GB  ⚠ RAM

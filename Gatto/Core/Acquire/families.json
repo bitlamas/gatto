@@ -18,7 +18,7 @@
     "predicate a caller could render as a tick -- the same asymmetry SupportedArchitectures keeps",
     "by shipping WillNotLoad and deliberately having no Supports."
   ],
-  "reviewed": "2026-12-10",
+  "reviewed": "2026-12-15",
   "architectures_release": "b13017",
 
   "_ladder_comment": [
@@ -72,7 +72,7 @@
       "standalone": ["qwen3", "qwen3moe", "qwen3next", "qwen35", "qwen35moe", "qwen3vl", "qwen3vlmoe", "qwen4exp"],
       "variant": [],
       "releaser": "Qwen",
-      "generations": [["Qwen3.8-"], ["Qwen3.6-"], ["Qwen3.5-"], ["Qwen3-"]],
+      "generations": [["Qwen4-"], ["Qwen3.8-"], ["Qwen3.6-"], ["Qwen3.5-"], ["Qwen3-"]],
       "tuned": {"base_mark": "-Base"},
       "builds": ["-GGUF", "-FP8", "-AWQ", "-GPTQ-Int4", "-GPTQ-Int8", "-MLX-4bit", "-MLX-6bit",
                  "-MLX-8bit", "-MLX-bf16"]
@@ -201,6 +201,6 @@
   ],
   "current_tier_release": "b13017",
   "current_tier": {
-    "qwen": "3.8"
+    "qwen": "4"
   }
 }
