@@ -8,9 +8,9 @@
 
   According to your hardware, an AMD discrete card, you need the Vulkan build.
 
-  download     llama-b13017-bin-win-vulkan-x64.zip
-  from         github.com/ggml-org/llama.cpp/releases/tag/b13017
-  extract to   ~\.gatto\llama\b13017\
+  download     llama-b13418-bin-win-vulkan-x64.zip
+  from         github.com/ggml-org/llama.cpp/releases/tag/b13418
+  extract to   ~\.gatto\llama\b13418\
 
 ❯ 1. Done, check that folder
 

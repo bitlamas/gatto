@@ -13,11 +13,11 @@ public class SupportedArchitecturesTests
     {
         var set = SupportedArchitectures.Load();
 
-        Assert.Equal("b13017", set.Release);
-        Assert.Equal("2026-12-10", set.Generated);
+        Assert.Equal("b13418", set.Release);
+        Assert.Equal("2026-12-17", set.Generated);
 
         //the count is evidence the generator read a real registry, so an empty file would show up here
-        Assert.Equal(185, set.Architectures.Count);
+        Assert.Equal(188, set.Architectures.Count);
 
         //spot checks on the registry the generator read: three architectures gatto's own models run
         Assert.Contains("llama", set.Architectures);

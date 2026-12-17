@@ -1,7 +1,7 @@
 {
-  "release": "b13017",
-  "generated": "2026-12-10",
-  "note": "read from the extracted b13017 windows-vulkan-x64 release folder, every .exe except llama-server.exe itself",
+  "release": "b13418",
+  "generated": "2026-12-17",
+  "note": "read from the extracted b13418 windows-vulkan-x64 release folder, every .exe except llama-server.exe itself",
   "executables": [
     "ggml-rpc-server.exe",
     "llama-batched-bench.exe",
