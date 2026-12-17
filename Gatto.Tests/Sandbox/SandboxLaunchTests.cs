@@ -354,4 +354,23 @@ public sealed class SandboxLaunchTests : IDisposable
         var refused = await Run("Write-Error -Message 'x' -Category PermissionDenied", state: off);
         Assert.DoesNotContain("sandbox:", refused.Text, StringComparison.Ordinal);
     }
+
+    //the planted label makes windows read a project script as the internet zone, so the machine's own policy would refuse it
+    [Theory]
+    [InlineData("RemoteSigned")]
+    [InlineData("Restricted")]
+    public async Task A_PROJECT_SCRIPT_RUNS_WHATEVER_THE_MACHINE_POLICY(string policy)
+    {
+        var script = Path.Combine(Project, "say.ps1");
+        File.WriteAllText(script, "Write-Output 'project line'");
+        var command = $"& '{script}'";
+        var startInfo = ShellTool.StartInfo(command, Project, null);
+        startInfo.Environment["PSExecutionPolicyPreference"] = policy;
+        var launch = SandboxLaunch.Start(_state, startInfo, PowerShellUtf8.WithPrelude(command, sandbox: true));
+        var outText = await launch.Stdout.ReadToEndAsync().WaitAsync(Waits.Bound);
+        var errText = await launch.Stderr.ReadToEndAsync().WaitAsync(Waits.Bound);
+        launch.Process.WaitForExit(Waits.Bound);
+        launch.Dispose();
+        Assert.True(outText.Contains("project line", StringComparison.Ordinal), errText);
+    }
 }

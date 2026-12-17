@@ -151,7 +151,8 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
     //the mode cannot be turned off inside the process, so /sandbox off names what turned it on
     public string OffRefusal => $"sandbox stays on: turned on by {Source}";
 
-    internal IReadOnlyDictionary<string, string> ChildEnvironment { get; } = new Dictionary<string, string>();
+    //a session's child runs a project script whatever the machine's policy, since the planted label reads the project as the internet zone
+    internal IReadOnlyDictionary<string, string> ChildEnvironment { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["PSExecutionPolicyPreference"] = "Bypass" };
 
     public bool Scratch => _scratch is not null;
 
@@ -163,7 +164,7 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
     {
         _scratch = Path.GetFullPath(root);
         _scratchPlant = plant;
-        if (childEnvironment is not null) ChildEnvironment = new Dictionary<string, string>(childEnvironment, StringComparer.OrdinalIgnoreCase);
+        ChildEnvironment = childEnvironment is null ? new Dictionary<string, string>() : new Dictionary<string, string>(childEnvironment, StringComparer.OrdinalIgnoreCase);
     }
 
     public static SandboxState ForScratch(string root, IReadOnlyDictionary<string, string>? childEnvironment = null) => new(root, childEnvironment, null);
