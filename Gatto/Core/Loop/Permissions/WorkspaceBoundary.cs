@@ -62,7 +62,7 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     public bool Leaves(string command)
     {
         //a URL is a network address and no folder, so the path patterns skip it whole and the variable screen reads it without its percent escapes
-        var text = Url().Replace(command, " ").Replace('/', '\\');
+        var text = Url().Replace(Blanked(command), " ").Replace('/', '\\');
         var reads = Url().Replace(command, m => PercentEscape().Replace(m.Value, ""));
         //gatto's own variables are read out of the text first, so the pattern judges whatever the command reads besides them
         if (Upward().IsMatch(text) || Elsewhere().IsMatch(GattoReads().Replace(reads, " "))) return true;
@@ -77,6 +77,39 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
             if (!StartsWithRoot(end < 0 ? rest : rest[..end])) return true;
         }
         return false;
+    }
+
+    //the command with each slash that divides or that a string operation splits on blanked, same length, every other slash kept for the path patterns
+    private static string Blanked(string command)
+    {
+        var chars = command.ToCharArray();
+        foreach (Match m in StringMethod().Matches(command))
+        {
+            Blank(chars, m.Groups["a"]);
+            Blank(chars, m.Groups["b"]);
+        }
+        foreach (Match m in StringOperator().Matches(command))
+        {
+            if (!ExpressionBefore(command, m.Index, Operand())) continue;
+            Blank(chars, m.Groups["a"]);
+            if (m.Groups["op"].Value.EndsWith("replace", StringComparison.OrdinalIgnoreCase)) Blank(chars, m.Groups["b"]);
+        }
+        foreach (Match m in Division().Matches(command))
+            if (ExpressionBefore(command, m.Index, Arithmetic())) chars[m.Index] = ' ';
+        return new string(chars);
+    }
+
+    //a quoted lone slash or backslash, the one string an operation's pattern can be that the path patterns read as the root
+    private static void Blank(char[] chars, Group g)
+    {
+        if (g.Success && g.Length == 3 && g.Value[1] is '/' or '\\') chars[g.Index + 1] = ' ';
+    }
+
+    //a statement opened by a value is an expression to PowerShell, where a slash divides and an operator takes strings. a slash inside a relative path cannot root it
+    private static bool ExpressionBefore(string command, int at, Regex shape)
+    {
+        var start = at == 0 ? 0 : command.LastIndexOfAny([';', '\n', '{', '('], at - 1) + 1;
+        return shape.IsMatch(Assignment().Replace(command[start..at], "", 1));
     }
 
     //true when the command's text names gatto's own folder, by its full path or by the names a shell expands to it
@@ -159,4 +192,28 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     //the variable that points the home elsewhere, in both spellings
     [GeneratedRegex(@"\$env:gatto_home\b|%gatto_home%", RegexOptions.IgnoreCase)]
     private static partial Regex HomeVariable();
+
+    //an instance call of a string method on a variable that starts its token or on a closed group, its first two arguments when quoted. a static call or a bare word takes paths
+    [GeneratedRegex(@"(?:(?<![^\s(=,;{|])\$\w+(?::\w+)?(?:\.\w+(?:\(\))?|\[[^\]\r\n]*\])*|\))\.(?:split|replace|trim|trimstart|trimend|indexof|lastindexof|contains|startswith|endswith)\(\s*(?<a>'[^'\r\n]*'|""[^""\r\n]*"")(?:\s*,\s*(?<b>'[^'\r\n]*'|""[^""\r\n]*""))?", RegexOptions.IgnoreCase)]
+    private static partial Regex StringMethod();
+
+    //a string operator with its quoted pattern and the replacement after a comma, which a statement opened by a word hands to the command as arguments
+    [GeneratedRegex(@"(?<op>-[ci]?(?:split|join|replace))\s*(?<a>'[^'\r\n]*'|""[^""\r\n]*"")(?:\s*,\s*(?<b>'[^'\r\n]*'|""[^""\r\n]*""))?", RegexOptions.IgnoreCase)]
+    private static partial Regex StringOperator();
+
+    //one value as a whole token: a quoted string, a variable with its members and indexes, or a number
+    [GeneratedRegex(@"^\s*(?:'[^'\r\n]*'|""[^""\r\n]*""|\$\w+(?::\w+)?(?:\.\w+(?:\(\))?|\[[^\]\r\n]*\])*|\d+(?:\.\d+)?)\s*$")]
+    private static partial Regex Operand();
+
+    //numbers and variables joined by arithmetic operators, at least one value and each a whole token, so 7z is a command
+    [GeneratedRegex(@"^\s*[-+]?\s*(?:\d+(?:\.\d+)?|\$\w+(?::\w+)?(?:\.\w+(?:\(\))?|\[[^\]\r\n]*\])*)(?:\s*[-+*/%]\s*[-+]?\s*(?:\d+(?:\.\d+)?|\$\w+(?::\w+)?(?:\.\w+(?:\(\))?|\[[^\]\r\n]*\])*))*\s*$")]
+    private static partial Regex Arithmetic();
+
+    //a slash after a space with a value after it, the one shape of a division the root pattern reads
+    [GeneratedRegex(@"(?<=\s)/(?=\s*[\d$(])")]
+    private static partial Regex Division();
+
+    //an assignment that opens a statement, so its value is read as the statement's start
+    [GeneratedRegex(@"^\s*\$\w+(?::\w+)?(?:\.\w+|\[[^\]\r\n]*\])*\s*[-+*/%]?=(?!=)\s*")]
+    private static partial Regex Assignment();
 }

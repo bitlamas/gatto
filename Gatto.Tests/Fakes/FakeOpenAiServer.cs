@@ -32,6 +32,10 @@ public sealed class FakeOpenAiServer : IAsyncDisposable
     //the Authorization header of the last accepted request, null when the client sends none (a model with no api_key sends no header)
     public string? LastAuthorization { get; private set; }
 
+    private readonly ConcurrentQueue<(string Path, string? Authorization)> _asked = new();
+    //every request's path and Authorization header in arrival order, the props probe and the health poll included
+    public IReadOnlyList<(string Path, string? Authorization)> Asked => _asked.ToArray();
+
     //the path of the last accepted request, so a test tells which wire a client posted to
     public string? LastRequestPath { get; private set; }
 
@@ -84,6 +88,7 @@ public sealed class FakeOpenAiServer : IAsyncDisposable
             try { ctx = await _listener.GetContextAsync(); }
             catch { break; }
             Interlocked.Exchange(ref _onNext, null)?.Invoke();
+            _asked.Enqueue((ctx.Request.Url?.AbsolutePath ?? "", ctx.Request.Headers["Authorization"]));
 
             //route a GET /props before the queue and before the body read (a GET has no body), so it consumes no queued chat response
             if (ctx.Request.HttpMethod == "GET" && ctx.Request.Url?.AbsolutePath == "/props")

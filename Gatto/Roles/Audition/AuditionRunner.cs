@@ -120,14 +120,15 @@ internal static class AuditionRunner
         {
             var model = served.Model;
             using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };  //the client shape every gatto call site uses
+            //the profile's key, since a server started with one refuses /props and every task without it
             var endpoint = new EndpointConfig($"http://127.0.0.1:{served.Port}",
-                Context: model.Profile.Context);
+                Context: model.Profile.Context, ApiKey: model.Profile.ApiKey);
             //name the runner's own endpoint in the down hint, the generic network/base_url advice points at things this endpoint does not have
             var client = new OpenAiCompatClient(http, "audition", endpoint,
                 downHint: $"the server for '{modelId}' on port {served.Port} stopped answering. "
                           + $"Run gatto serve status, then {words.Spelling} again");
 
-            var loaded = await ServeProbe.ProbeAsync(http, endpoint.BaseUrl!, ct).ConfigureAwait(false);
+            var loaded = await ServeProbe.ProbeAsync(http, endpoint.BaseUrl!, ct, model.Profile.ApiKey).ConfigureAwait(false);
             //the model's own thinking entry at the effort a plain launch uses, measuring the template default would measure a setup the user never runs
             var (thinkingBody, thinkingSuffix) = Thinking.ResolveEntry(model.Profile.Thinking, EffortFor(model));
             try
@@ -135,7 +136,7 @@ internal static class AuditionRunner
                 var verdict = await RunBatteryAsync(client, homePath, modelId,
                     StampFor(model, loaded, served.Sha256), progress, ct,
                     //pass the model's own reasoning_history, the default would measure a heavier setup than the model actually runs
-                    reasoning: model.Profile.ReasoningHistory,
+                    reasoning: model.Profile.ReasoningHistory, sampling: model.Profile.Sampling,
                     thinkingBody: thinkingBody, promptSuffix: thinkingSuffix, prefix: prefix).ConfigureAwait(false);
                 return served.Others.Count > 0 ? verdict with { Beside = served.Others } : verdict;
             }
@@ -470,7 +471,8 @@ internal static class AuditionRunner
     internal static async Task<AuditionVerdict> RunBatteryAsync(IChatClient client, string homePath,
         string model, AuditionStamp stamp, IProgress<AuditionProgress>? progress, CancellationToken ct,
         TaskLimits? taskLimits = null, ReasoningHistory reasoning = ReasoningHistory.All,
-        System.Text.Json.JsonElement? thinkingBody = null, string? promptSuffix = null, SessionPrefix? prefix = null)
+        System.Text.Json.JsonElement? thinkingBody = null, string? promptSuffix = null, SessionPrefix? prefix = null,
+        System.Text.Json.JsonElement? sampling = null)
     {
         var limits = taskLimits ?? TaskLimits.Default;
         var wall = Stopwatch.StartNew();
@@ -505,7 +507,8 @@ internal static class AuditionRunner
 
                 //a fresh loop and conversation per task (passing only after a few warm-ups doesn't count)
                 var loop = new AgentLoop(client, tools, hooks, new ScratchContext(scratch, homePath), model,
-                    bodyOverrides: thinkingBody, promptSuffix: promptSuffix, reasoningHistory: reasoning);
+                    //the profile's whole sampling block on every task as a session sends it, the serve flags carry only four of its keys
+                    samplingOverrides: sampling, bodyOverrides: thinkingBody, promptSuffix: promptSuffix, reasoningHistory: reasoning);
                 var convo = new Conversation(SystemPrompt);
 
                 var perTask = Stopwatch.StartNew();

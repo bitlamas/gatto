@@ -27,6 +27,9 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
     //every folder this process planted, which the refusal note reads paths against and the end of the session unplants
     public IReadOnlyList<string> Roots { get; private set; } = [];
 
+    //the NuGet folder, its http cache and the temp parent, the 3 roots every sandboxed gatto writes through, the temp parent last
+    private string[] _shared = [];
+
     //one kill-on-close job per sandboxed child, held until gatto ends, so a child's background process lives as long as gatto and no longer
     private readonly List<SandboxNative.JobHandle> _jobs = [];
 
@@ -89,10 +92,11 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
         {
             var parent = tempParent ?? SandboxGrants.TempParent();
             SandboxGrants.Sweep(parent);
-            var folders = SandboxGrants.PlantAll(cwd, grants, home,
-                nugetFolder ?? SandboxGrants.NuGet(), httpCache ?? SandboxGrants.NuGetHttpCache(), parent);
+            string[] shared = [nugetFolder ?? SandboxGrants.NuGet(), httpCache ?? SandboxGrants.NuGetHttpCache(), parent];
+            var folders = SandboxGrants.PlantAll(cwd, grants, home, shared[0], shared[1], parent);
             Temp = SandboxGrants.ProcessTemp(parent);
             Roots = folders;
+            _shared = shared;
             Project = folders[0];
             Token = token;
             Source = source;
@@ -179,7 +183,9 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
         if (_scratch is null && Temp is { } temp)
             try { Directory.Delete(temp, recursive: true); }
             catch (Exception) { }   //a file a child still holds stays for the next start's sweep
-        foreach (var root in Roots)
+        //the shared roots keep their label while another gatto with the mode on still writes through them, the last to close takes it
+        string[] kept = _shared.Length > 0 && SandboxGrants.AnotherRuns(_shared[^1], live) ? _shared : [];
+        foreach (var root in Roots.Where(r => !kept.Contains(r, StringComparer.OrdinalIgnoreCase)))
             try { SandboxGrants.Unplant(root); }
             catch (Exception ex) when (ex is SandboxPlantException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException) { }
         Roots = [];

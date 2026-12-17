@@ -69,6 +69,49 @@ public class WorkspaceBoundaryTests
     [InlineData("[Environment]::GetFolderPath('UserProfile')")]
     public void A_command_whose_text_reaches_outside_LEAVES(string command) => Assert.True(Boundary.Leaves(command));
 
+    //a slash that divides or that a string operator splits on names no folder
+    [Theory]
+    [InlineData("10 / 2")]
+    [InlineData("$total / $count")]
+    [InlineData("$avg = $sum / 250")]
+    [InlineData("Write-Output (10 / 2)")]
+    [InlineData("[math]::Round($a.Length / 3, 2)")]
+    [InlineData("'a/b/c' -split '/'")]
+    [InlineData("$p.Split('/')")]
+    [InlineData("$p -replace '/', '\\'")]
+    [InlineData("$p.Replace('/', '\\')")]
+    [InlineData("$p.Trim().Split('/')")]
+    [InlineData("Get-Content x.txt | % { $_ -split '/' }")]
+    [InlineData("10/2")]
+    [InlineData("(1+2)/3")]
+    [InlineData("ls \"a;1 / 2\"")]
+    public void ARITHMETIC_AND_A_SPLIT_PATTERN_STAY(string command) => Assert.False(Boundary.Leaves(command));
+
+    //the drive's root by a lone slash in every place a command takes a path, arithmetic beside it or not
+    [Theory]
+    [InlineData("ls /")]
+    [InlineData("Get-ChildItem / -Recurse")]
+    [InlineData("Get-ChildItem '/'")]
+    [InlineData("cd \\; ls")]
+    [InlineData("tar -cf $out / 2")]
+    [InlineData("ls a, $b / 2")]
+    [InlineData("ls (dir / 2)")]
+    [InlineData("$x = 10 / 2; ls /")]
+    [InlineData("[IO.Directory]::GetFiles('/')")]
+    [InlineData("cat /etc/hosts")]
+    [InlineData("ls; / 2")]
+    [InlineData("7z / 2")]
+    [InlineData("& $cmd / 2")]
+    [InlineData("$a | ls / 2")]
+    [InlineData("$x = ls / 2")]
+    [InlineData("[IO.File]::Replace('/', 'a', 'b')")]
+    [InlineData("ls .Split('/')")]
+    [InlineData("ls x$p.Split('/')")]
+    [InlineData("ls $p -split '/'")]
+    [InlineData("ls (-join '/')")]
+    [InlineData("ls ($p -join '/', '\\')")]
+    public void THE_ROOT_BY_A_LONE_SLASH_LEAVES(string command) => Assert.True(Boundary.Leaves(command));
+
     //the environment by every spelling PowerShell reads it with, the provider drive and the braced variable as much as $env:
     [Theory]
     [InlineData("$env:USERPROFILE")]

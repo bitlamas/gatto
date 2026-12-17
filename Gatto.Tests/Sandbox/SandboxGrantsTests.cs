@@ -113,6 +113,27 @@ public sealed class SandboxGrantsTests : IDisposable
         Assert.All(new[] { nuget, cache, temp }, root => Assert.False(SandboxGrants.Holds(root)));
     }
 
+    //a close while another sandboxed gatto runs takes only its own labels, and the last one to close takes the shared ones
+    [Fact]
+    public void A_CLOSE_WHILE_ANOTHER_SANDBOXED_GATTO_RUNS_LEAVES_THE_SHARED_LABELS()
+    {
+        var project = Folder("project");
+        var nuget = Folder("nuget");
+        var cache = Folder("cache");
+        var temp = Folder("temp");
+        using (var first = new SandboxState(project, Home, [], nuget, cache, temp, live: (pid, start) => pid == 4242 && start == "20261205020847"))
+        {
+            Assert.True(first.TurnOn("--sandbox"), first.DidNotStart);
+            Directory.CreateDirectory(Path.Combine(temp, "4242-20261205020847"));
+        }
+        Assert.False(SandboxGrants.Holds(project));
+        Assert.All(new[] { nuget, cache, temp }, root => Assert.True(SandboxGrants.Holds(root)));
+
+        using (var last = new SandboxState(project, Home, [], nuget, cache, temp, live: (_, _) => false))
+            Assert.True(last.TurnOn("--sandbox"), last.DidNotStart);
+        Assert.All(new[] { project, nuget, cache, temp }, root => Assert.False(SandboxGrants.Holds(root)));
+    }
+
     private static void Icacls(string path, string level)
     {
         using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("icacls.exe", [path, "/setintegritylevel", level])
