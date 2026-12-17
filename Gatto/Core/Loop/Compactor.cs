@@ -310,18 +310,65 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
     //opens a BuildContext block, --continue greps the prior system for this marker so a compacted session keeps its summary on resume
     public const string ContextMarker = "## Previous session summary (compacted from ";
 
-    //closes the rebuilt user message, it names the summary's Immediate next step heading so one authority states what to do next
-    public const string ContinuationDirective =
+    //the opening both directives share, up to the words each continues in its own way
+    private const string DirectiveOpen =
         "[Session was compacted mid-task. The summary in the system context is authoritative: facts, " +
-        "file contents, and findings recorded there are already established — do not re-read files or " +
-        "re-explore to reconfirm them. Continue directly with the summary's \"" + NextStepHeading + "\".]";
+        "file contents, and findings recorded there are already established — do not re-read";
 
-    //keep the prompt and each message delivered inside the turn verbatim (the summary can be wrong), each under its label, and the directive after
-    public static string BuildContinuationPrompt(string originalPrompt, IReadOnlyList<string>? delivered = null) =>
+    private const string DirectiveClose = " Continue directly with the summary's \"" + NextStepHeading + "\".]";
+
+    //closes the rebuilt user message, it names the summary's Immediate next step heading so one authority states what to do next
+    public const string ContinuationDirective = DirectiveOpen + " files or re-explore to reconfirm them." + DirectiveClose;
+
+    //the directive after a list of files read: a shortened copy can cost the summary a file's content, so a listed file may be read again
+    public const string ContinuationDirectiveAfterReads = DirectiveOpen
+        + " or re-explore to reconfirm them. When the summary does not hold what you need from a file listed above, read that file again."
+        + DirectiveClose;
+
+    //keep the prompt and each message delivered inside the turn verbatim (the summary can be wrong), each under its label, then the files read, and the directive after
+    public static string BuildContinuationPrompt(string originalPrompt, IReadOnlyList<string>? delivered = null, IReadOnlyList<string>? read = null) =>
         "Original request (context — already in progress; do NOT start it over):\n"
         + "\"\"\"\n" + originalPrompt + "\n\"\"\"\n\n"
         + string.Concat((delivered ?? []).Select(d => "Sent while it ran (context — already delivered):\n\"\"\"\n" + d + "\n\"\"\"\n\n"))
-        + ContinuationDirective;
+        + (read is { Count: > 0 }
+            ? "Files read before this compaction (context: their contents are no longer in the conversation):\n\"\"\"\n"
+              + string.Join("\n", read) + "\n\"\"\"\n\n" + ContinuationDirectiveAfterReads
+            : ContinuationDirective);
+
+    //the paths read_file read without error, in first-read order, each once in its first spelling, as the model wrote them
+    private static IReadOnlyList<string> ReadPaths(IReadOnlyList<ChatMessage> messages)
+    {
+        var paths = new List<string>();
+        var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var asked = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var m in messages)
+        {
+            if (m.Role == "assistant")
+            {
+                //a result answers the newest assistant message that holds its id, so an id a later round reuses names the later call
+                asked.Clear();
+                foreach (var call in m.ToolCalls ?? [])
+                    if (call.Name == "read_file" && ReadPathOf(call.ArgumentsJson) is { } path) asked[call.Id] = path;
+            }
+            else if (m is { Role: "tool", IsError: false, ToolCallId: { } id } && asked.Remove(id, out var read) && listed.Add(read))
+                paths.Add(read);
+        }
+        return paths;
+    }
+
+    //a read_file call's path as written, null when the arguments do not parse, hold no path string, or the path is empty or holds a line break
+    private static string? ReadPathOf(string argumentsJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(argumentsJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
+            if (!doc.RootElement.TryGetProperty("path", out var p) || p.ValueKind != JsonValueKind.String) return null;
+            var path = p.GetString()!;
+            return path.Length > 0 && !path.Contains('\n') && !path.Contains('\r') ? path : null;
+        }
+        catch (JsonException) { return null; }
+    }
 
     //a turn told by its prompt alone, its images those of the newest user record, which is the turn's own when nothing was delivered inside it
     public static TurnSoFar PromptOnly(string prompt, Conversation convo) =>
@@ -366,7 +413,7 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
                 droppedImages > 0 ? $"{droppedImages} image{(droppedImages == 1 ? "" : "s")} dropped" : null,
                 carriedCount > 0 ? $"{carriedCount} carried forward" : null,
             }.Where(x => x is not null)));
-        var messages = new[] { new ChatMessage("user", BuildContinuationPrompt(turn.Prompt, turn.Delivered), Images: carried) };
+        var messages = new[] { new ChatMessage("user", BuildContinuationPrompt(turn.Prompt, turn.Delivered, ReadPaths(convo.Messages)), Images: carried) };
         if (convo.Messages.Count > 0) observer.OnCompactionAdopted(convo.Messages[^1]);
         //no session_summary hook fires for a mid-turn compaction, the user did not choose this boundary
         return (new CompactionResult(systemText, messages, composed.Baseline), summary);

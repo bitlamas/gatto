@@ -1305,6 +1305,154 @@ public class CompactorTests
         Assert.EndsWith(Compactor.ContinuationDirective, prompt.Content, StringComparison.Ordinal);
     }
 
+    //both directives and the three labels typed out whole, so an edit to the pieces they are built from cannot move a character unseen
+    private const string DirectiveWithoutReads =
+        "[Session was compacted mid-task. The summary in the system context is authoritative: facts, "
+        + "file contents, and findings recorded there are already established \u2014 do not re-read files or "
+        + "re-explore to reconfirm them. Continue directly with the summary's \"Immediate next step\".]";
+    private const string DirectiveAfterReads =
+        "[Session was compacted mid-task. The summary in the system context is authoritative: facts, "
+        + "file contents, and findings recorded there are already established \u2014 do not re-read or "
+        + "re-explore to reconfirm them. When the summary does not hold what you need from a file listed above, "
+        + "read that file again. Continue directly with the summary's \"Immediate next step\".]";
+    private const string RequestLabel = "Original request (context \u2014 already in progress; do NOT start it over):\n";
+    private const string DeliveredLabel = "Sent while it ran (context \u2014 already delivered):\n";
+    private const string ReadLabel = "Files read before this compaction (context: their contents are no longer in the conversation):\n";
+
+    private static string Quoted(string text) => "\"\"\"\n" + text + "\n\"\"\"\n\n";
+    private static string WithoutList => RequestLabel + Quoted("go on") + DirectiveWithoutReads;
+    private static string WithList(params string[] paths) =>
+        RequestLabel + Quoted("go on") + ReadLabel + Quoted(string.Join("\n", paths)) + DirectiveAfterReads;
+    private static string PathArg(string path) => JsonSerializer.Serialize(new { path });
+
+    private static Conversation Started()
+    {
+        var convo = new Conversation("sys");
+        convo.AddUser("go on");
+        return convo;
+    }
+
+    //one read_file round: the call with its arguments as given, then its result
+    private static void AddRead(Conversation convo, string id, string argumentsJson, bool failed = false)
+    {
+        convo.AddAssistant("", [new ToolCall(id, "read_file", argumentsJson)]);
+        convo.AddToolResult(id, new ToolResult(failed ? "file not found" : "the file's text", IsError: failed));
+    }
+
+    //the user message the real rebuild writes for a conversation
+    private static string Rebuilt(Conversation convo, params string[] delivered) =>
+        Assert.Single(Compactor.RebuildMidTurn("summary", convo, new TurnSoFar("go on", delivered, null), new NullObserver(),
+            null, () => new ComposedSystem("sys", null), ".").Result.Messages).Content!;
+
+    [Fact]
+    public void WITH_NO_FILE_READ_THE_REBUILT_MESSAGE_HOLDS_NO_LIST_AND_FORBIDS_RE_READING()
+    {
+        var convo = Started();
+        convo.AddAssistant("", [new ToolCall("c1", "grep", "{\"pattern\":\"x\"}")]);
+        convo.AddToolResult("c1", new ToolResult("docs/request.md:1: x"));
+
+        Assert.Equal(WithoutList, Rebuilt(convo));
+        Assert.Equal(RequestLabel + Quoted("go on") + DeliveredLabel + Quoted("also this") + DirectiveWithoutReads, Rebuilt(convo, "also this"));
+        Assert.Equal(DirectiveWithoutReads, Compactor.ContinuationDirective);
+    }
+
+    [Fact]
+    public void THE_LIST_SITS_AFTER_THE_LAST_DELIVERED_MESSAGE_AND_BEFORE_THE_DIRECTIVE()
+    {
+        Assert.Equal(
+            RequestLabel + Quoted("go on") + DeliveredLabel + Quoted("first") + DeliveredLabel + Quoted("second")
+            + ReadLabel + Quoted("docs/request.md\nsrc/Loop.cs") + DirectiveAfterReads,
+            Compactor.BuildContinuationPrompt("go on", ["first", "second"], ["docs/request.md", "src/Loop.cs"]));
+        Assert.Equal(WithoutList, Compactor.BuildContinuationPrompt("go on", read: []));
+    }
+
+    [Fact]
+    public void THE_DIRECTIVE_AFTER_A_LIST_ALLOWS_READING_A_LISTED_FILE_AGAIN()
+    {
+        var d = Compactor.ContinuationDirectiveAfterReads;
+
+        Assert.Equal(DirectiveAfterReads, d);
+        Assert.Contains("Immediate next step", d, StringComparison.Ordinal);
+        Assert.Contains("authoritative", d, StringComparison.Ordinal);
+        Assert.Contains("read that file again", d, StringComparison.Ordinal);
+        Assert.DoesNotContain("do not re-read files", d, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TWO_FILES_READ_ARE_LISTED_IN_READ_ORDER_AS_THE_MODEL_WROTE_THEM()
+    {
+        var convo = Started();
+        AddRead(convo, "c1", PathArg("docs/request.md"));
+        AddRead(convo, "c2", PathArg(@"C:\work\src\Loop.cs"));
+
+        Assert.Equal(WithList("docs/request.md", @"C:\work\src\Loop.cs"), Rebuilt(convo));
+    }
+
+    [Fact]
+    public void A_FILE_READ_TWICE_IS_LISTED_ONCE_IN_ITS_FIRST_SPELLING()
+    {
+        var convo = Started();
+        AddRead(convo, "c1", PathArg("Docs/Request.md"));
+        AddRead(convo, "c2", PathArg("src/Loop.cs"));
+        AddRead(convo, "c3", PathArg("docs/request.md"));
+
+        Assert.Equal(WithList("Docs/Request.md", "src/Loop.cs"), Rebuilt(convo));
+    }
+
+    [Fact]
+    public void A_READ_THAT_FAILED_IS_NOT_LISTED()
+    {
+        var convo = Started();
+        AddRead(convo, "c1", PathArg("missing.md"), failed: true);
+        Assert.Equal(WithoutList, Rebuilt(convo));
+
+        AddRead(convo, "c2", PathArg("docs/request.md"));
+        Assert.Equal(WithList("docs/request.md"), Rebuilt(convo));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{\"path\":")]
+    [InlineData("{}")]
+    [InlineData("{\"path\":7}")]
+    [InlineData("{\"path\":\"\"}")]
+    [InlineData("[\"docs/request.md\"]")]
+    [InlineData("{\"path\":\"docs/re\\nquest.md\"}")]
+    [InlineData("{\"path\":\"docs/request.md\\r\"}")]
+    public void A_READ_WHOSE_ARGUMENTS_NAME_NO_USABLE_PATH_IS_SKIPPED(string argumentsJson)
+    {
+        var convo = Started();
+        AddRead(convo, "c1", argumentsJson);
+        Assert.Equal(WithoutList, Rebuilt(convo));
+
+        AddRead(convo, "c2", PathArg("docs/request.md"));
+        Assert.Equal(WithList("docs/request.md"), Rebuilt(convo));
+    }
+
+    [Fact]
+    public void A_PATH_NAMED_ONLY_IN_AN_EARLIER_REBUILT_MESSAGE_IS_NOT_CARRIED()
+    {
+        var convo = new Conversation("sys");
+        convo.AddUser(WithList("docs/request.md"));
+        convo.AddAssistant("done");
+
+        Assert.Equal(WithoutList, Rebuilt(convo));
+    }
+
+    [Fact]
+    public void A_RESULT_ANSWERS_THE_NEWEST_CALL_THAT_HOLDS_ITS_ID()
+    {
+        var kept = Started();
+        AddRead(kept, "c1", PathArg("first.md"));
+        AddRead(kept, "c1", PathArg("second.md"), failed: true);
+        Assert.Equal(WithList("first.md"), Rebuilt(kept));
+
+        var later = Started();
+        AddRead(later, "c1", PathArg("first.md"), failed: true);
+        AddRead(later, "c1", PathArg("second.md"));
+        Assert.Equal(WithList("second.md"), Rebuilt(later));
+    }
+
     //rebuilds through the real rebuild and keeps what each compaction was told
     private sealed class RebuildingHandler(Conversation convo) : ICompactionHandler
     {

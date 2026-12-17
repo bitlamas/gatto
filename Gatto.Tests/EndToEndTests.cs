@@ -227,6 +227,10 @@ public class EndToEndTests : IDisposable
         Assert.Equal(4, server.RequestBodies.Count);
         var resent = server.RequestBodies[3].GetProperty("messages").EnumerateArray().First().GetProperty("content").GetString();
         Assert.Contains(Gatto.Core.Loop.Compactor.ContextMarker, resent);
+        var continued = server.RequestBodies[3].GetProperty("messages").EnumerateArray().Last().GetProperty("content").GetString();
+        Assert.Contains("Files read before this compaction", continued);
+        Assert.Contains("\nhello.txt\n", continued);
+        Assert.Contains("read that file again", continued);
         Assert.Equal(2, Directory.GetFiles(Path.Combine(_home, "sessions"), "*.jsonl").Count(f => !f.EndsWith(".ledger.jsonl")));
     }
 
