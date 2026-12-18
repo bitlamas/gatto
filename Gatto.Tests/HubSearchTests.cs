@@ -475,4 +475,21 @@ public class HubSearchTests
         Assert.False(memo.TryGetHeader("o/m", "m-Q4_K_M.gguf", out _));
     }
 
+    //a bare MoE takes the A-term of the model's name, which the pane's per-token count already reads, and a label's own A-term wins
+    [Theory]
+    [InlineData("o/Qwen4-35B-A3B-GGUF", "256x23B", "MoE A3B")]
+    [InlineData("o/Qwen3-Coder-Next-GGUF", "512x2.5B", "MoE")]
+    [InlineData("o/Qwen4-35B-A3B-GGUF", "26B-A4B", "MoE A4B")]
+    public async Task A_BARE_MOE_TAKES_THE_A_TERM_OF_THE_NAME(string repo, string label, string kind)
+    {
+        var hub = new Hub();
+        hub.ByModel[repo] = () => Ok(Listing(repo, downloads: 1, prms: 35_000_000_000));
+        hub.ByRepo[repo] = () => Ok($"[{Quant("m-Q4_K_M.gguf", 20_000_000_000)}]");
+        hub.ByFile[repo + "/m-Q4_K_M.gguf"] = () => Header(GgufTestBytes.WithStructure(expertCount: 256, expertUsed: 8, sizeLabel: label));
+
+        var row = (await HubSearch.LookupModelAsync(Client(hub), repo, Roomy(), 4096, CancellationToken.None)).Row;
+
+        Assert.Equal(kind, row!.Structure);
+    }
+
 }

@@ -120,20 +120,20 @@ internal static partial class ShelfSearch
 
     //the card largest first, then the split the same way, then memory by the parameters read per token, smallest first, a model with no active count last by total
     internal static IReadOnlyList<ModelRow> ByWhereItRuns(IReadOnlyList<ModelRow> rows) =>
-        [.. rows.Where(r => r.Fit == FitRegime.FitsGpu).OrderByDescending(r => r.Params ?? 0).ThenBy(r => r.Generation)
+        [.. rows.Where(r => r.Fit == FitRegime.FitsGpu).OrderByDescending(r => r.ParamsLessTable ?? 0).ThenBy(r => r.Generation)
                 .ThenBy(r => r.Model, StringComparer.Ordinal),
-            .. rows.Where(r => r.Fit == FitRegime.FitsSplit).OrderByDescending(r => r.Params ?? 0).ThenBy(r => r.Generation)
+            .. rows.Where(r => r.Fit == FitRegime.FitsSplit).OrderByDescending(r => r.ParamsLessTable ?? 0).ThenBy(r => r.Generation)
                 .ThenBy(r => r.Model, StringComparer.Ordinal),
             .. rows.Where(r => r.Fit == FitRegime.FitsRamOnly)
                 .OrderBy(r => r.Active is null)
                 .ThenBy(r => r.Active ?? 0)
-                .ThenByDescending(r => r.Params ?? 0)
+                .ThenByDescending(r => r.ParamsLessTable ?? 0)
                 .ThenBy(r => r.Model, StringComparer.Ordinal)];
 
     //one list by regime, then largest first, a tie to the newer generation
     internal static IReadOnlyList<ModelRow> Flat(IReadOnlyList<ModelRow> rows) =>
         [.. rows.OrderBy(r => r.Fit switch { FitRegime.FitsGpu => 0, FitRegime.FitsSplit => 1, FitRegime.FitsRamOnly => 2, _ => 3 })
-            .ThenByDescending(r => r.Params ?? 0)
+            .ThenByDescending(r => r.ParamsLessTable ?? 0)
             .ThenBy(r => r.Generation)
             .ThenBy(r => r.Model, StringComparer.Ordinal)];
 
@@ -358,8 +358,8 @@ internal static partial class ShelfSearch
             ShelfSearch.WithStructureAsync(rows, client, memo, read => AskAsync(read, SearchStage.Reading, api: false), ct);
     }
 
-    //a reference to hold a header that may be null, so a stop and an unanswerable file stay apart
-    internal sealed record HeaderBox(GgufHeader? Value);
+    //a reference to hold a read that may be null, a header or a table's parameters, so a stop and an unanswerable file stay apart
+    internal sealed record HeaderBox(GgufHeader? Value, long? TableParams = null);
 
     //how long the header reads of a cut search may run after the deadline, about forty 16 KB reads six at a time
     internal static readonly TimeSpan AfterTheCut = TimeSpan.FromSeconds(5);
@@ -390,22 +390,42 @@ internal static partial class ShelfSearch
         return [.. rows.Select(r => fresh.TryGetValue(r, out var f) ? f : r)];
     }
 
-    //one header read per shown row, memo and disk first, ask running each network read through the caller's gate. a memory row with no A-term takes its active count here
+    //one header read per shown row and its table's parameters, memo and disk first, ask running each network read through the caller's gate. a memory row with no A-term takes its active count here
     internal static async Task<IReadOnlyList<ModelRow>> WithStructureAsync(IReadOnlyList<ModelRow> rows, HubClient client,
         HubTreeMemo? memo, Func<Func<Task<HeaderBox>>, Task<HeaderBox?>> ask, CancellationToken ct)
     {
         var read = await Task.WhenAll(rows.Select(async row =>
         {
             if (row.RowFile is not { } file || row.QuantOf(file) is not { } quant) return row;
+            var table = TableParamsAsync(file.RepoId, quant, row.Arch, client, memo, ask, ct);
             var facts = await FactsAsync(file.RepoId, quant, client, memo, ask, ct).ConfigureAwait(false);
-            if (facts is null) return row;
-            var active = row.Active;
-            if (active is null && row.Fit is FitRegime.FitsRamOnly or FitRegime.FitsSplit)
-                active = facts.Cell == "dense" ? row.Params
+            var counted = row with { TableParams = await table.ConfigureAwait(false) ?? row.TableParams };
+            if (facts is null) return counted;
+            var active = counted.Active;
+            if (active is null && counted.Fit is FitRegime.FitsRamOnly or FitRegime.FitsSplit)
+                active = facts.Cell == "dense" ? counted.ParamsLessTable
                     : facts.Cell is { } cell && cell.StartsWith("MoE ", StringComparison.Ordinal) ? ActiveOf(cell[4..]) : null;
-            return row with { Structure = facts.Cell, Experts = facts.Experts, Active = active };
+            return counted with { Structure = KindOf(facts.Cell, row.Model), Experts = facts.Experts, Active = active };
         })).ConfigureAwait(false);
         return read;
+    }
+
+    //the per-layer table's parameters in the row's file: the pick's read, then disk, then one read through the caller's gate. null where the architecture has no table
+    private static async Task<long?> TableParamsAsync(string repoId, HubQuant quant, string? arch, HubClient client,
+        HubTreeMemo? memo, Func<Func<Task<HeaderBox>>, Task<HeaderBox?>> ask, CancellationToken ct)
+    {
+        if (quant.StreamedParams is { } known) return known;
+        var list = StreamedTensors.Load();
+        if (!list.Streams(arch)) return null;
+        if (memo?.Disk is { } disk && disk.TryGetStreamed(repoId, quant, list, out _, out var kept))
+        {
+            HubTrace.Hit("table", "disk", repoId, quant.RepoPath);
+            return kept;
+        }
+        if (ct.IsCancellationRequested) return null;
+        var box = await ask(async () => new HeaderBox(null,
+            await client.StreamedParamsAsync(repoId, quant, ct, memo?.Disk, memo?.Tokenizers).ConfigureAwait(false))).ConfigureAwait(false);
+        return box?.TableParams;
     }
 
     private static async Task<StructureFacts?> FactsAsync(string repoId, HubQuant quant, HubClient client,
@@ -563,4 +583,8 @@ internal static partial class ShelfSearch
         && decimal.TryParse(m.Groups[1].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var b)
             ? (long)(b * 1_000_000_000m)
             : null;
+
+    //the kind cell: a bare MoE takes the A-term of the model's name, which the per-token count already reads, so 256x23B under Qwen4-35B-A3B reads MoE A3B
+    internal static string? KindOf(string? cell, string model) =>
+        cell == "MoE" && ActiveTerm().Match(model) is { Success: true } m ? "MoE A" + m.Groups[1].Value + "B" : cell;
 }

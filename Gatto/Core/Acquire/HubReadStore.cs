@@ -27,21 +27,30 @@ internal sealed class HubReadStore(string homePath)
     //the streamed bytes depend on the shipped tensor list too, so its release and review date are part of the key
     private static string StreamedVariant(StreamedTensors list) => list.Release + "|" + list.Reviewed;
 
-    public bool TryGetStreamed(string repoId, HubQuant q, StreamedTensors list, out long bytes)
+    //both values or a miss, so an entry that holds only the bytes is read again and written whole
+    public bool TryGetStreamed(string repoId, HubQuant q, StreamedTensors list, out long bytes, out long prms)
     {
         bytes = 0;
+        prms = 0;
         if (_entries.Read(Key("streamed", repoId, q, StreamedVariant(list))) is not { } doc) return false;
         using (doc)
         {
             if (!doc.RootElement.TryGetProperty("streamed", out var v) || DiskEntries.Long(v) is not { } b || b < 0)
                 return false;
+            if (!doc.RootElement.TryGetProperty("params", out var p) || DiskEntries.Long(p) is not { } n || n < 0)
+                return false;
             bytes = b;
+            prms = n;
             return true;
         }
     }
 
-    public void PutStreamed(string repoId, HubQuant q, StreamedTensors list, long bytes) =>
-        _entries.Write(Key("streamed", repoId, q, StreamedVariant(list)), w => w.WriteNumber("streamed", bytes));
+    public void PutStreamed(string repoId, HubQuant q, StreamedTensors list, long bytes, long prms) =>
+        _entries.Write(Key("streamed", repoId, q, StreamedVariant(list)), w =>
+        {
+            w.WriteNumber("streamed", bytes);
+            w.WriteNumber("params", prms);
+        });
 
     public bool TryGetStructure(string repoId, HubQuant q, out StructureFacts? facts)
     {

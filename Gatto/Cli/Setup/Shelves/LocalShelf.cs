@@ -26,7 +26,7 @@ internal static class LocalShelf
             Params: null, Active: null, Arch: rowFile.Header?.Architecture, NativeCtx: rowFile.Header?.ContextLength, Vision: vision,
             Publishers: offers,
             RowPublisher: rowFolder, RowFile: FileRefOf(rowFile), Fit: FitOf(rowFile, hw, ctxForFit),
-            Structure: rowFile.Header is { } sh ? ModelStructure.Cell(sh) : null,
+            Structure: rowFile.Header is { } sh ? ShelfSearch.KindOf(ModelStructure.Cell(sh), g.Name) : null,
             Experts: rowFile.Header is { } eh ? ModelStructure.Experts(eh) : null,
             Badge: badge,
             ParamsLabel: ModelStructure.SizeCell(rowFile.Header?.SizeLabel),
@@ -71,7 +71,7 @@ internal static class LocalShelf
             FileRefOf(f.Files.Contains(rowFile) ? rowFile : f.Files.FirstOrDefault(x => x.IsComplete) ?? f.Files[0]),
             Marked: ruled && f.Files.Contains(rowFile))).ToList();
         return new Gatto.Cli.Setup.Shelves.ModelFacts(
-            Structure: rowFile.Header is { } h ? ModelStructure.Cell(h) : null,
+            Structure: rowFile.Header is { } h ? ShelfSearch.KindOf(ModelStructure.Cell(h), g.Name) : null,
             Experts: rowFile.Header is { } eh ? ModelStructure.Experts(eh) : null,
             //the folded frame steps through the row's folder, the face starts it on the row's file
             Files: [.. Folders(g).First(f => f.Files.Contains(rowFile)).Files.Select(Line)],

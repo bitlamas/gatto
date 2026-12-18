@@ -20,7 +20,8 @@ internal sealed record HubListing(
 internal sealed record HubQuant(string FileName, long Bytes, string? Sha256, int ShardCount = 1,
     IReadOnlyList<HubFile>? Files = null,
     long? StreamedBytes = null,   //bytes the engine never places on the GPU, read only for a listed architecture. the pick and the pane price from this one value
-    string? Path = null)   //the path in the repo, folder included. a URL built from the bare name answers 404 for a file kept in a folder
+    string? Path = null,   //the path in the repo, folder included. a URL built from the bare name answers 404 for a file kept in a folder
+    long? StreamedParams = null)   //the parameters of those tensors, read with their bytes, which the params cell leaves out
 {
     //the files to fetch in shard order, one entry for a plain file, so no caller branches on whether this is a set
     public IReadOnlyList<HubFile> Members => Files ?? [new HubFile(FileName, Bytes, Sha256, Path)];
@@ -370,6 +371,14 @@ internal sealed class HubClient(HttpClient http, TimeProvider? clock = null)
         StreamedTableRead.WithStreamedAsync(tree, listing.Arch, listing.Params,
             file => HubTrace.Ranged(HttpRangeFetch.Create(http, new Uri(HubUrl.Resolve(listing.RepoId, file))), "table", listing.RepoId, file), ct,
             disk, listing.RepoId, couldMove, tokenizers);
+
+    //one quant's streamed parameters for the params cell, read as the pick reads a table. the id is validated before any request
+    public Task<long?> StreamedParamsAsync(string repoId, HubQuant quant, CancellationToken ct,
+        HubReadStore? disk = null, TokenizerMemory? tokenizers = null) =>
+        !RepoIdShape.IsMatch(repoId) ? Task.FromResult<long?>(null)
+            : StreamedTableRead.ParamsAsync(quant,
+                file => HubTrace.Ranged(HttpRangeFetch.Create(http, new Uri(HubUrl.Resolve(repoId, file))), "table", repoId, file), ct,
+                disk, repoId, tokenizers);
 
     //one call returns the whole tree, with each quant's exact bytes and published sha and vision from an mmproj file. the id is validated before the request
     public async Task<HubTree> TreeAsync(string repoId, CancellationToken ct)

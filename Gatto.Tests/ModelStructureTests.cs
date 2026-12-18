@@ -235,6 +235,19 @@ public class ModelStructureTests
     public void A_FIVE_THOUSAND_CHARACTER_LABEL_SHOWS_BLANK() =>
         Assert.Null(ModelStructure.SizeCell(new string('9', 5000) + "B"));
 
+    //a dense model with a per-layer table reads the weights the cell shows each token, so the pane leaves the table out as the cell does
+    [Fact]
+    public void A_DENSE_ROW_READS_ITS_COUNT_WITHOUT_THE_TABLE()
+    {
+        var row = Row() with { Params = 7_500_000_000, TableParams = 3_500_000_000 };
+        var text = string.Join("\n", Pane
+            .Rows(row, new ModelFacts(Structure: "dense"), MachineShape.Discrete, 40)
+            .Select(r => r.Text.TrimEnd()));
+
+        Assert.Equal("4.0B", ShelfTable.ParamsCell(row));
+        Assert.Contains("reads 4B/token", text, StringComparison.Ordinal);
+    }
+
     private static ModelRow Row() => ShelfRows.Of(
         "qwen/Qwen3.8-27B-GGUF", "qwen", new HubQuant("q.gguf", 16_000_000_000, null),
         FitRegime.FitsGpu, 32768, false, null, 100, false);

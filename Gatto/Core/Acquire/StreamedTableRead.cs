@@ -16,12 +16,30 @@ internal static class StreamedTableRead
     //the bytes of this quant's streamed tensors, or null when any member could not be read to the end of its table
     public static async Task<long?> BytesAsync(
         HubQuant quant, Func<string, RangeFetch> fetchFor, StreamedTensors list, CancellationToken ct,
+        SemaphoreSlim? gate = null, TokenizerMemory? tokenizers = null) =>
+        (await ReadAsync(quant, fetchFor, list, ct, gate, tokenizers).ConfigureAwait(false))?.Bytes;
+
+    //the bytes and the parameters of this quant's streamed tensors from one read of its tables, or null when any member could not be read to the end
+    public static async Task<(long Bytes, long Params)?> ReadAsync(
+        HubQuant quant, Func<string, RangeFetch> fetchFor, StreamedTensors list, CancellationToken ct,
         SemaphoreSlim? gate = null, TokenizerMemory? tokenizers = null)
     {
         gate ??= new SemaphoreSlim(HubSearch.HubConcurrency);
         var tables = await Task.WhenAll(quant.Members.Select(m => MemberAsync(fetchFor(m.RepoPath), m.Bytes, gate, tokenizers, ct)))
             .ConfigureAwait(false);
-        return list.BytesIn(tables);
+        return list.BytesIn(tables) is { } bytes && list.ParamsIn(tables) is { } prms ? (bytes, prms) : null;
+    }
+
+    //one quant's table read for the params cell, kept on disk as the pick's reads are. null when a member could not be read
+    public static async Task<long?> ParamsAsync(HubQuant quant, Func<string, RangeFetch> fetchFor, CancellationToken ct,
+        HubReadStore? disk = null, string? repoId = null, TokenizerMemory? tokenizers = null)
+    {
+        var list = StreamedTensors.Load();
+        (long Bytes, long Params)? read;
+        try { read = await ReadAsync(quant, fetchFor, list, ct, tokenizers: tokenizers).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UriFormatException) { return null; }
+        if (read is { } r && disk is not null && repoId is not null) disk.PutStreamed(repoId, quant, list, r.Bytes, r.Params);
+        return read?.Params;
     }
 
     //a member's table, an empty table for a member with no tensors, or null when it could not be read
@@ -59,18 +77,18 @@ internal static class StreamedTableRead
         {
             if (!candidates.Contains(q)) return q;
             //a table read in an earlier run is not read again while the file's hash is unchanged
-            if (disk is not null && repoId is not null && disk.TryGetStreamed(repoId, q, list, out var kept))
+            if (disk is not null && repoId is not null && disk.TryGetStreamed(repoId, q, list, out var kept, out var keptParams))
             {
                 HubTrace.Hit("table", "disk", repoId, q.RepoPath);
-                return q with { StreamedBytes = kept };
+                return q with { StreamedBytes = kept, StreamedParams = keptParams };
             }
             if (couldMove is not null && !couldMove(q)) return q;
-            long? streamed;
-            try { streamed = await BytesAsync(q, fetchFor, list, ct, gate, tokenizers).ConfigureAwait(false); }
+            (long Bytes, long Params)? streamed;
+            try { streamed = await ReadAsync(q, fetchFor, list, ct, gate, tokenizers).ConfigureAwait(false); }
             catch (Exception ex) when (ex is HttpRequestException or IOException or UriFormatException) { streamed = null; }
             //only a whole read goes to disk, a failure is asked again next run
-            if (streamed is { } read && disk is not null && repoId is not null) disk.PutStreamed(repoId, q, list, read);
-            return q with { StreamedBytes = streamed };
+            if (streamed is { } read && disk is not null && repoId is not null) disk.PutStreamed(repoId, q, list, read.Bytes, read.Params);
+            return q with { StreamedBytes = streamed?.Bytes, StreamedParams = streamed?.Params };
         })).ConfigureAwait(false);
         return tree with { Quants = quants };
     }

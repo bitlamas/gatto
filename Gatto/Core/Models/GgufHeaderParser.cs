@@ -7,8 +7,8 @@ internal enum GgufOutcome { Complete, Truncated, Malformed }
 //the smallest file that could hold these tensors, so a shorter file cannot be complete (no record when a tensor type can't be priced)
 internal sealed record GgufTensors(long MinimumFileBytes, IReadOnlyList<GgufTensor> Entries);
 
-//one entry of the tensor table. the fit reads it to subtract the tensors the engine never places on the GPU
-internal sealed record GgufTensor(string Name, long Bytes);
+//one entry of the tensor table. the fit reads it to subtract the tensors the engine never places on the GPU, and the params cell to leave them out
+internal sealed record GgufTensor(string Name, long Bytes, long Elements);
 
 //everything the fit arithmetic wants from a GGUF header, best effort: a truncated header returns what it captured with the flag and never throws
 internal sealed record GgufHeader(
@@ -295,7 +295,7 @@ internal static class GgufHeaderParser
 
                 try { furthestEnd = Math.Max(furthestEnd, checked((long)offset + bytes)); }
                 catch (OverflowException) { return null; }
-                entries.Add(new GgufTensor(name, bytes));
+                entries.Add(new GgufTensor(name, bytes, elements));
             }
 
             var dataStart = Align(s.Position, _alignment);

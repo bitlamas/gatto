@@ -21,10 +21,10 @@ internal enum ShelfStage
 //the shelf as a table built for the REPL's own renderer, nothing rendered here. the ladder buys width, and a name past the floor wraps rather than being cut
 internal static class ShelfTable
 {
-    //the parameter count comes from the GGUF's own total, so no expert count is read from the repo name. absent means an empty cell rather than a guess
+    //the parameter count comes from the GGUF's own total less its per-layer table, so no expert count is read from the repo name. absent means an empty cell rather than a guess
     internal static string ParamsCell(ModelRow r)
     {
-        if (r.Params is not { } p || p <= 0) return r.ParamsLabel ?? "";
+        if (r.ParamsLessTable is not { } p || p <= 0) return r.ParamsLabel ?? "";
         var billions = p / 1_000_000_000.0;
         //1000B is a number with no unit, so the billions roll to T with the same format. sizes are not rolled past GB
         if (billions >= 1000)

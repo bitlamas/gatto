@@ -238,6 +238,19 @@ public class LocalShelfTests
     private static HardwareClass Hw() =>
         HardwareClassifier.Classify(new Gatto.Tests.Fakes.FakeSetupProbes().Hardware()!);
 
+    //a local file's bare MoE takes the A-term of the name the file declares, as a Hub row's does
+    [Fact]
+    public void A_BARE_MOE_TAKES_THE_A_TERM_OF_THE_NAME()
+    {
+        var h = GgufHeaderParser.Parse(new MemoryStream(
+            GgufTestBytes.WithStructure(expertCount: 256, expertUsed: 8, sizeLabel: "256x23B")));
+        var m = new FoundModel(Path.Combine(Dir, "unsloth", "Qwen4-35B-A3B-UD-Q6_K.gguf"), Gib(47.4), h, 1);
+        var g = Assert.Single(LocalShelf.Group([m]));
+
+        Assert.Equal("MoE A3B", OneRow(m, Hw()).Structure);
+        Assert.Equal("MoE A3B", LocalShelf.FactsFor(g, m, ruled: false, Hw()).Structure);
+    }
+
     //a local row leaves every field it cannot know empty, Params stays null and summing shard headers would report a third of the parameters
     [Fact]
     public void A_FOUND_MODEL_MAPS_ONTO_A_ROW_THAT_CLAIMS_NOTHING_IT_CANNOT_KNOW()

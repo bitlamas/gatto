@@ -149,7 +149,7 @@ internal static class HubSearch
         }, ct).ConfigureAwait(false))[0];
         row = row with
         {
-            Structure = read.Structure, Experts = read.Experts,
+            Structure = read.Structure, Experts = read.Experts, TableParams = read.TableParams,
             Active = row.RowFile is null ? row.Active : read.Active,
         };
         return (row, false);

@@ -11,6 +11,7 @@ public class HubStreamedTableTests
 {
     private const string Repo = "unsloth/Qwen3.8-Flash-Next-GGUF";
     private const long TableBytes = 28_800_138_240;
+    private const long TableParams = 51_200_245_760;
 
     private static readonly (string Name, long Bytes)[] Dn4 =
     [
@@ -127,17 +128,47 @@ public class HubStreamedTableTests
         Assert.Empty(hub.NotFound);
     }
 
-    //a file that fits the card whole needs no table, since no table could change that verdict, so it costs no read
+    //a file that fits the card whole is priced with no table, and reads its table once for the params cell, as a priced set does
     [Fact]
-    public async Task A_FILE_THAT_FITS_WHOLE_READS_NO_TABLE()
+    public async Task A_FILE_THAT_FITS_WHOLE_IS_PRICED_WITHOUT_ITS_TABLE_and_reads_it_once_for_its_params()
     {
+        var priced = new Hub("qwen4exp");
+        await Lookup(priced);
         var hub = new Hub("qwen4exp");
         var row = (await HubSearch.LookupModelAsync(Client(hub), Repo, Machine(200_000_000_000UL), 4096, CancellationToken.None)).Row;
 
-        Assert.Empty(TableReads(hub));
         Assert.Equal(FitRegime.FitsGpu, row!.Fit);
         Assert.Null(row.RowQuant!.StreamedBytes);
+        Assert.Equal(TableParams, row.TableParams);
+        Assert.Equal(TableReads(priced).Count(), TableReads(hub).Count());
     }
+
+    //the params cell counts the weights the model computes with, so the per-layer table the engine keeps in memory is left out
+    [Fact]
+    public async Task THE_PARAMS_CELL_LEAVES_OUT_THE_TABLE()
+    {
+        var hub = new Hub("qwen4exp");
+        var row = (await Lookup(hub)).Row!;
+
+        Assert.Equal(176_943_899_520, row.Params);
+        Assert.Equal(TableParams, row.TableParams);
+        Assert.Equal("125.7B", Gatto.Cli.Setup.Shelves.ShelfTable.ParamsCell(row));
+        Assert.Equal(TableReads(hub).Count(), TableReads(hub).Distinct().Count());
+    }
+
+    //the engine's order reads the count the cell shows, so a 56.4B file with a 20.5B table sorts below a 40B model
+    [Fact]
+    public void THE_ORDER_READS_THE_COUNT_THE_CELL_SHOWS()
+    {
+        var withTable = Row("Qwen4-35B-A3B") with { Params = 56_376_690_560, TableParams = 20_480_458_752 };
+        var plain = Row("Plain-40B") with { Params = 40_000_000_000 };
+
+        Assert.Equal(["Plain-40B", "Qwen4-35B-A3B"], ShelfSearch.ByWhereItRuns([withTable, plain]).Select(r => r.Model));
+        Assert.Equal(["Plain-40B", "Qwen4-35B-A3B"], ShelfSearch.Flat([withTable, plain]).Select(r => r.Model));
+    }
+
+    private static ModelRow Row(string model) => new(model, null, 0, null, null, "qwen4exp", 262144, false,
+        [], -1, null, FitRegime.FitsGpu);
 
     //the reads overlap to stay inside the search's budget, and a run that overlaps asks for the same ranges as one that doesn't
     [Fact]
@@ -238,6 +269,7 @@ public class HubStreamedTableTests
 
             Assert.Empty(second.Ranges);
             Assert.Equal(TableBytes, after.RowQuant!.StreamedBytes);
+            Assert.Equal(TableParams, after.TableParams);
             Assert.Equal(before.Fit, after.Fit);
             Assert.Equal(before.Structure, after.Structure);
             Assert.Equal(before.Experts, after.Experts);

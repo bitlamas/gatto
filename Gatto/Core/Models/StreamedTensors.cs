@@ -32,6 +32,19 @@ internal sealed record StreamedTensors(
         return total;
     }
 
+    //parameters of every named tensor across the tables, or null when any table is missing
+    public long? ParamsIn(IEnumerable<GgufTensors?> tables)
+    {
+        long total = 0;
+        foreach (var t in tables)
+        {
+            if (t is null) return null;
+            foreach (var e in t.Entries)
+                if (Names.Contains(e.Name)) total = checked(total + e.Elements);
+        }
+        return total;
+    }
+
     //a missing resource is a build error surfaced at runtime, since an empty list would silently price every file whole
     private static StreamedTensors Read()
     {

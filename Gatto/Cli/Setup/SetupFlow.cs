@@ -419,9 +419,9 @@ internal sealed partial class SetupFlow(ISetupProbes probes)
     //the params sort as the user last clicked it, null while the engine's own order stands
     private bool? _smallestFirst;
 
-    //the rows in hand by total parameters, the direction the click chose, a row with no total last
+    //the rows in hand by the count the params cell shows, the direction the click chose, a row with no total last
     private IReadOnlyList<ModelRow> Sorted(IReadOnlyList<ModelRow> rows) =>
-        SortedBy(rows, r => r.Params is { } p ? p : ModelStructure.SizeMagnitude(r.ParamsLabel), r => r.Model);
+        SortedBy(rows, r => r.ParamsLessTable is { } p ? p : ModelStructure.SizeMagnitude(r.ParamsLabel), r => r.Model);
 
     //the sort over anything that carries a total and a name, so the local shelf's options and facts move with their rows. each key is read once
     private IReadOnlyList<T> SortedBy<T>(IReadOnlyList<T> items, Func<T, double?> totalOf, Func<T, string> nameOf)

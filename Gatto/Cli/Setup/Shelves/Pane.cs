@@ -228,15 +228,15 @@ internal static class Pane
         return lines;
     }
 
-    //what one token reads: the active count of a MoE, the whole count of a dense model, the expert count when the header gave no size, null when nothing says
+    //what one token reads: a MoE's active count, a dense model's count as the params cell shows it, the expert count when the header gave no size, else null
     private static string? ReadsPerToken(ModelRow r, ModelFacts f)
     {
         var dense = string.Equals(f.Structure, "dense", StringComparison.Ordinal);
-        if (dense && r.Params is > 0 and { } whole) return Count(whole);
+        if (dense && r.ParamsLessTable is > 0 and { } whole) return Count(whole);
         if (ActiveSize(f.Structure) is { } a) return a;
         if (r.Active is > 0 and { } active) return Count(active);
         if (f.Experts is { } e) return $"{e.Active} of {e.Total} experts";
-        return f.Structure is null && r.Params is > 0 and { } p ? Count(p) : null;
+        return f.Structure is null && r.ParamsLessTable is > 0 and { } p ? Count(p) : null;
     }
 
     //a count as the facts line writes it, 9B and 3.5B, with no trailing zero
