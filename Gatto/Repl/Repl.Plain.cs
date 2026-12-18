@@ -81,6 +81,11 @@ public sealed partial class Repl
                 Console.WriteLine(gate.Refusal);
                 continue;
             }
+            if (NoTerminalRefusal(line) is { } unattended)
+            {
+                Console.WriteLine(unattended);
+                continue;
+            }
             line = gate.Text;
             var trimmedLine = gate.Literal ? "" : line.Trim();
 

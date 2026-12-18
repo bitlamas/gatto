@@ -195,7 +195,8 @@ public sealed partial class Repl
         {
             lock (gate)
             {
-                SayWild("", l => s.Renderer.CommitSystem(l.Text, l.Tone), s);
+                if (noTerminal) s.Renderer.CommitSystem(Commands.SlashGate.NoTerminalLine("/wild"), SystemTone.Warn);
+                else SayWild("", l => s.Renderer.CommitSystem(l.Text, l.Tone), s);
                 painter.Repaint();
             }
         });

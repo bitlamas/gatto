@@ -189,6 +189,9 @@ public static class GattoApp
     //the user folder a launch takes, null in production. a test run sets it so a launch under test reads no skill and spells no home from the machine's
     internal static string? ProfileDefault { get; set; }
 
+    //the terminal facts a launch takes when no context names its own, null in production. a test run sets them, since the test host's stdin is redirected
+    internal static TerminalFacts? TerminalDefault { get; set; }
+
     //a test's trace switch, carried in its own async flow like the probe deadline, so a parallel test never writes a trace
     private static readonly AsyncLocal<bool> TraceOverride = new();
 
@@ -358,7 +361,7 @@ public static class GattoApp
             launchAfterSetup = true;
         }
 
-        using var launch = new SessionLaunch(args, home, glyphs, launchedAt, terminal: ctx?.Terminal ?? TerminalFacts.Read());
+        using var launch = new SessionLaunch(args, home, glyphs, launchedAt, terminal: ctx?.Terminal ?? TerminalDefault ?? TerminalFacts.Read());
         return await launch.RunAsync();
     }
 
@@ -382,7 +385,7 @@ public static class GattoApp
         TerminalFacts? terminal = null) : IDisposable
     {
         //read once when the launch starts, so a toggle answers from the process gatto was started as
-        private readonly TerminalFacts _terminal = terminal ?? TerminalFacts.Read();
+        private readonly TerminalFacts _terminal = terminal ?? TerminalDefault ?? TerminalFacts.Read();
 
         //a bare run says nothing, its caller owns the screen and reads a failure as no prefix
         private TextWriter err => bare ? TextWriter.Null : Console.Error;
@@ -938,6 +941,8 @@ public static class GattoApp
                     replPicker = new PlainListPicker(Console.Out, glyphs);
                 }
             }
+            //a launch no person holds the terminal of asks nobody, so a tool call that needs a yes gets the gate's own refusal
+            if (_terminal.Refuses) permPrompter = null;
         }
 
         private async Task<int?> ProbeLaunchAsync()
@@ -1605,7 +1610,8 @@ public static class GattoApp
                 removeQuant: !state.ServedHere() || state.Model is null ? null : (Func<string, string>)(name =>
                     QuantEdit.Remove(modelsDir, state.Model, name,
                         () => ServeCommand.SessionServer(ManagerFor(home, ServeCommand.ServerBinaryFor(state.Model, config)), state.LaunchBaseUrl, state.Model.Id) is not null,
-                        Confirming(prompter))))
+                        Confirming(prompter))),
+                noTerminal: _terminal.Refuses)
     ;
             repl.OnReady = CloseLaunch;
             servedSink[0] = repl.SetServedName;

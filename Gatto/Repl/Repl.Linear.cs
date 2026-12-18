@@ -276,6 +276,13 @@ public sealed partial class Repl
                     //the placeholders beside a command seed the next Read here, where no restore can race the reseed
                     string? carry = null;
                     if (CommandAmongPlaceholders(text, KnownCommands()) is { } split) (text, carry) = split;
+                    if (NoTerminalRefusal(text) is { } unattended)
+                    {
+                        s.Renderer.CommitSystemBetweenBlocks(unattended, tone: SystemTone.Warn);
+                        lock (s.Gate) { if (!stopped) RedrawLocked(idleView); }
+                        rejected = carry;
+                        continue;
+                    }
                     //a background kill acts at once, at rest and during a turn alike, and never waits in the queue
                     if (KillNow(text, s))
                     {

@@ -305,6 +305,11 @@ public sealed partial class Repl
     internal IReadOnlyList<SlashCommands.Cmd> KnownCommands() =>
         [.. SlashCommands.All, .. _commands.Rows.Select(r => new SlashCommands.Cmd(r.Name, r.Args, r.Summary, Source: r.SourceFile)), .. SkillRows()];
 
+    //the refusal for a line typed where no person holds the terminal, read against the built-in and registered rows, so a skill goes on as the text it is
+    private string? NoTerminalRefusal(string line) => noTerminal
+        ? SlashGate.NoTerminalRefusal(line, [.. SlashCommands.All, .. _commands.Rows.Select(r => new SlashCommands.Cmd(r.Name, r.Args, r.Summary))])
+        : null;
+
     //the table plus the aliases, read by the ghost and Tab alone
     internal IReadOnlyList<SlashCommands.Cmd> CompletingCommands() => SlashAliases.Completing(KnownCommands());
 

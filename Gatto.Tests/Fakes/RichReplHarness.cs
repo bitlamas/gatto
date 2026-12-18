@@ -201,7 +201,8 @@ public sealed class RichReplHarness
         //the held skills, the rows the prompt listed and the home's list key, absent as a home with no skill
         Func<Gatto.Core.Skills.SkillSet>? listSkills = null, Func<IReadOnlyList<Gatto.Core.Skills.SkillRow>>? listedSkills = null, bool skillsList = true,
         //what the launch banner says in passing, absent as a launch whose index lists every fact
-        Gatto.Core.Aside? memoryAside = null)
+        Gatto.Core.Aside? memoryAside = null,
+        bool noTerminal = false)   //a session no person holds the terminal of, absent as one typed at a terminal
     {
         Surface = new VtScreenSurface(width, height);
         _tap = new TappedSurface(Surface, _changes);
@@ -253,7 +254,7 @@ public sealed class RichReplHarness
             armTasks: tasks => _context.Tasks = tasks,
             readAllowance: readAllowance, allowanceEndpoint: allowanceEndpoint, noAllowanceLine: noAllowanceLine,
             loginNow: loginNow, logoutNow: logoutNow, noLoginLine: noLoginLine, newSession: newSession, citedSink: citedSink,
-            listSkills: listSkills, listedSkills: listedSkills, skillsList: skillsList);
+            listSkills: listSkills, listedSkills: listedSkills, skillsList: skillsList, noTerminal: noTerminal);
     }
 
     //the tool context the loop runs on, which the rich face arms with its background tasks as the app context is armed

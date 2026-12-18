@@ -76,4 +76,19 @@ internal readonly record struct SlashGate(string Text, bool Literal, string? Ref
             if (string.Equals(cmd.Name, token, StringComparison.Ordinal)) return true;
         return false;
     }
+
+    //what a session no person holds the terminal of still answers, each in its bare form: it lists or leaves, and writes nothing
+    internal static readonly string[] AnsweredWithNoTerminal = ["/help", "/quit", "/tools", "/skills", "/extensions"];
+
+    //the refusal for a command typed where no person holds the terminal, null for text, a // escape and a bare listing
+    internal static string? NoTerminalRefusal(string input, IReadOnlyList<SlashCommands.Cmd> commands)
+    {
+        var trimmed = input.Trim();
+        if (trimmed.StartsWith("//", StringComparison.Ordinal)) return null;
+        var token = FirstToken(trimmed);
+        if (!IsDeclaredCommand(token, commands)) return null;
+        return token == trimmed && AnsweredWithNoTerminal.Contains(token, StringComparer.Ordinal) ? null : NoTerminalLine(token);
+    }
+
+    internal static string NoTerminalLine(string token) => $"{token} runs only at a terminal";
 }

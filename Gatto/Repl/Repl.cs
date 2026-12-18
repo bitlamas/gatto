@@ -181,7 +181,8 @@ public sealed partial class Repl(
     //the skills the session holds and the rows the last composition listed, read at each /skills. null lists none
     Func<Gatto.Core.Skills.SkillSet>? listSkills = null,
     Func<IReadOnlyList<Gatto.Core.Skills.SkillRow>>? listedSkills = null,
-    bool skillsList = true)   //the home's skills.list, so /skills can say a row is out because the list is off
+    bool skillsList = true,   //the home's skills.list, so /skills can say a row is out because the list is off
+    bool noTerminal = false)   //stdin is redirected or gatto runs inside another gatto, so only the listings answer a command
 {
     //the links the turn's last reply cited unseen, held until the turn ends, since the gate names them inside it
     private IReadOnlyList<string>? _cited;

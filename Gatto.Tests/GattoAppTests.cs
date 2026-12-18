@@ -2911,6 +2911,31 @@ public class GattoAppTests : IDisposable
         Assert.DoesNotContain("wild mode", stdout, StringComparison.Ordinal);
     }
 
+    //a launch no person holds the terminal of asks nobody, so the yes typed after the write is a message and the write gets the gate's refusal
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task A_PERMISSION_PROMPT_IS_NOT_ANSWERED_FROM_A_PIPE(bool sessionVariable, bool stdinRedirected)
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local"}""");
+        WriteModel("test-model", port: 1235);
+        UseDefaultModel("test-model");
+        server.Enqueue(ToolCallThenStop("c1", "write_file", "{\"path\":\"wild-out.txt\",\"content\":\"x\"}"));
+        server.Enqueue(Completion("all done"));
+        server.Enqueue(Completion("spare"));
+        Console.SetIn(new StringReader("write the file\n1\n/quit\n"));
+        Console.SetOut(new StringWriter());
+
+        await GattoApp.RunAsync([], new CommandContext(Console.Out, _home, Interactive: false, Theme: null, Terminal: new TerminalFacts(sessionVariable, stdinRedirected)));
+
+        var messages = server.LastRequestBody!.Value.GetProperty("messages").EnumerateArray().ToList();
+        var toolText = messages.Single(m => m.GetProperty("role").GetString() == "tool").GetProperty("content").GetString()!;
+        Assert.StartsWith("blocked: no interactive terminal", toolText, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_cwd, "wild-out.txt")));
+    }
+
     //a .gatto.json that forbids wild mode wins over wild set in the home: the write is refused and the launch says which file forbids it
     [Fact]
     public async Task Launch_HomeWildTrue_ForbiddenByTheProject_TheWriteIsRefused_AndTheNoticeNamesTheFile()
