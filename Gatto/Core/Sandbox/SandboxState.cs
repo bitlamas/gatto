@@ -87,6 +87,11 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
     {
         if (On) return true;
         if (_scratch is { } root) return TurnOnScratch(root, source);
+        if (HomeReached() is { } reached)
+        {
+            DidNotStart = reached;
+            return false;
+        }
         var token = SandboxToken.Create();
         try
         {
@@ -141,6 +146,30 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
             token.Dispose();
             throw;
         }
+    }
+
+    //the line for a start that would put the label on gatto's own folder, null when no planted folder holds it and the project is outside it
+    private string? HomeReached()
+    {
+        if (home.Length == 0) return null;
+        var homeAt = Landed(home);
+        var project = SandboxGrants.Project(cwd);
+        var projectAt = Landed(project);
+        if (string.Equals(projectAt, homeAt, StringComparison.OrdinalIgnoreCase)) return $"sandbox did not start: {project} is gatto's own folder";
+        if (projectAt.StartsWith(homeAt, StringComparison.OrdinalIgnoreCase)) return $"sandbox did not start: {project} is inside gatto's own folder";
+        string[] planted = [project, nugetFolder ?? SandboxGrants.NuGetPath(), httpCache ?? SandboxGrants.NuGetHttpCachePath(),
+            tempParent ?? SandboxGrants.TempParentPath(), .. grants.Select(Path.GetFullPath)];
+        foreach (var folder in planted)
+            if (homeAt.StartsWith(Landed(folder), StringComparison.OrdinalIgnoreCase)) return $"sandbox did not start: {folder} holds gatto's own folder";
+        return null;
+    }
+
+    //where a folder lands on disk with one trailing separator, its own text when the disk gives no answer
+    private static string Landed(string folder)
+    {
+        var full = Path.GetFullPath(folder);
+        var at = Gatto.Core.Loop.Permissions.FinalPath.OnDisk(full) ?? full;
+        return at.EndsWith(Path.DirectorySeparatorChar) ? at : at + Path.DirectorySeparatorChar;
     }
 
     //what turning the mode on and /sandbox say, in one sentence a user reads at a glance
