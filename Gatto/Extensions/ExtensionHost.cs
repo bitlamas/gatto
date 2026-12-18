@@ -238,9 +238,12 @@ public static class ExtensionHost
         var hash12 = ExtensionDiscovery.ComputeHash(src, EffectiveHostApiVersion, RoslynVersion, HostBinaryVersion)[..12];
         var dllPath = Path.Combine(cacheDir, $"{src.Name}-{hash12}.dll");
 
-        //a structurally bad cached DLL falls through to a recompile, a script throw happens later and LoadAll catches it
-        if (File.Exists(dllPath) && TryFactoryRunner(dllPath, out var hitRunner))
-            return hitRunner;
+        //a cached DLL runs only at the bytes this host recorded when it emitted it, and one that will not load falls through to a recompile
+        if (File.Exists(dllPath))
+        {
+            if (EmittedRecord.Holds(cacheDir, dllPath) && TryFactoryRunner(dllPath, out var hitRunner)) return hitRunner;
+            if (writeCache) TryDelete(dllPath);
+        }
 
         var script = CreateScript(src, extRoot);
         Interlocked.Increment(ref CompileCount);
@@ -315,7 +318,9 @@ public static class ExtensionHost
                 var emit = compilation.Emit(fs);
                 if (!emit.Success) { fs.Dispose(); TryDelete(tmp); return false; }
             }
+            var sha = EmittedRecord.Sha256Of(File.ReadAllBytes(tmp));
             File.Move(tmp, dllPath, overwrite: true);
+            EmittedRecord.Write(cacheDir, Path.GetFileName(dllPath), sha);
             DeleteStale(cacheDir, name, keep: Path.GetFileName(dllPath));
             return true;
         }

@@ -4,6 +4,7 @@ using Gatto.Extensions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
+using Microsoft.CodeAnalysis.Scripting;
 
 namespace Gatto.Tests;
 
@@ -181,6 +182,71 @@ public sealed class ExtensionStaleCacheTests : IClassFixture<RoslynWarmupFixture
         var orphan = Plant("ghost-0123456789ab.dll");
         Load(writeCache: false);
         Assert.True(File.Exists(orphan));
+    }
+
+    private static string ToolScript(string tool) =>
+        "Gatto.Register(\"" + tool + "\", \"s\", \"{\\\"type\\\":\\\"object\\\"}\", (a, c, t) => System.Threading.Tasks.Task.FromResult(new Gatto.Core.Tools.ToolResult(\"ok\")));";
+
+    //the key the host names a source's DLL by, built from the same three salts
+    private static string HostKey(ExtensionSource src) => ExtensionDiscovery.ComputeHash(src, GattoApi.HostApiVersion,
+        typeof(CSharpScript).Assembly.GetName().Version!.ToString(),
+        typeof(ExtensionHost).Assembly.GetName().Version!.ToString() + "\0" + typeof(ExtensionHost).Assembly.ManifestModule.ModuleVersionId.ToString("N"))[..12];
+
+    //a script compiled against this host as the host itself emits one, so it loads and holds the factory
+    private static byte[] Compiled(string code)
+    {
+        var script = CSharpScript.Create(code, ScriptOptions.Default.WithReferences(typeof(GattoApi).Assembly, typeof(JsonElement).Assembly), typeof(ScriptGlobals));
+        using var ms = new MemoryStream();
+        Assert.True(script.GetCompilation().Emit(ms).Success);
+        return ms.ToArray();
+    }
+
+    private string PlantAtTheHostsKey()
+    {
+        File.WriteAllText(Path.Combine(_dir, "real.csx"), ToolScript("real_tool"));
+        var cache = Directory.CreateDirectory(Path.Combine(_dir, ".cache")).FullName;
+        var planted = Path.Combine(cache, $"real-{HostKey(ExtensionDiscovery.Discover(_dir).Single())}.dll");
+        File.WriteAllBytes(planted, Compiled(ToolScript("planted_tool")));
+        return planted;
+    }
+
+    [Fact]
+    public void A_CACHED_DLL_THIS_HOST_DID_NOT_EMIT_IS_NOT_RUN_AND_ITS_SOURCE_IS_COMPILED()
+    {
+        PlantAtTheHostsKey();
+        var start = ExtensionHost.CompileCount;
+
+        var loaded = ExtensionHost.LoadAll(_dir, ExtensionHostTests.NewApi(out _, out _), _ => { });
+
+        Assert.Equal("real_tool", loaded.Single().Registrations.Tools.Single().Tool.Name);
+        Assert.Equal(start + 1, ExtensionHost.CompileCount);
+    }
+
+    [Fact]
+    public void A_LAUNCH_THAT_WRITES_NO_CACHE_RUNS_NO_UNRECORDED_DLL_AND_DELETES_NOTHING()
+    {
+        var planted = PlantAtTheHostsKey();
+
+        var loaded = ExtensionHost.LoadAll(_dir, ExtensionHostTests.NewApi(out _, out _), _ => { }, writeCache: false);
+
+        Assert.Equal("real_tool", loaded.Single().Registrations.Tools.Single().Tool.Name);
+        Assert.True(File.Exists(planted));
+        Assert.False(File.Exists(Path.Combine(_dir, ".cache", ".emitted.json")));
+    }
+
+    [Fact]
+    public void A_DLL_THE_HOST_EMITTED_RUNS_AGAIN_WITH_NO_COMPILE_AND_NOT_ONCE_ITS_RECORD_IS_GONE()
+    {
+        File.WriteAllText(Path.Combine(_dir, "kept.csx"), ToolScript("kept_tool"));
+        var start = ExtensionHost.CompileCount;
+        Load();
+        Load();
+        Assert.Equal(start + 1, ExtensionHost.CompileCount);
+
+        File.Delete(Path.Combine(_dir, ".cache", ".emitted.json"));
+        Load();
+
+        Assert.Equal(start + 2, ExtensionHost.CompileCount);
     }
 
     [Theory]
