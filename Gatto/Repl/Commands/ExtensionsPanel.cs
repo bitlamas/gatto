@@ -12,6 +12,8 @@ internal static class ExtensionsPanel
     internal const string Removed = "removed, off until gatto closes";
     internal const string Gone = "gone from disk, runs until gatto closes";
     internal const string Changed = "changed on disk, runs as launched until gatto closes";
+    internal const string NotAccepted = "not accepted";
+    internal const string AskedAtLaunch = "no yes on record, gatto asks at the next launch at a terminal";
     internal static readonly IReadOnlyList<string> Header = ["origin"];
     internal const string FootNote = "/extensions list";
 
@@ -22,7 +24,7 @@ internal static class ExtensionsPanel
             Tail: v.On && v.Loaded && !v.RemovedHere ? [new SelectRun(" "), new SelectRun(g.Ok, Theme.Ok)]
                 : [new SelectRun(" "), new SelectRun(new string(' ', UnicodeWidth.Of(g.Ok)))],
             Columns: [v.Origin ?? ""],
-            Mark: v.RemovedHere ? null : !v.On ? new SelectRun("off", Theme.Dim) : Failed(v) ? new SelectRun("failed", Theme.Warn) : null))];
+            Mark: v.RemovedHere ? null : !v.On ? new SelectRun("off", Theme.Dim) : v.Unaccepted ? new SelectRun(NotAccepted, Theme.Warn) : Failed(v) ? new SelectRun("failed", Theme.Warn) : null))];
 
     //the plain face's rows, one line per source with its state word and names, sanitized since a name and a tool come from a script
     public static List<string> PlainLines(IReadOnlyList<ExtensionView> views, GlyphSet g)
@@ -44,10 +46,10 @@ internal static class ExtensionsPanel
 
     //the word the panel draws as the tick or the mark, blank for a source that is on and waits for the next launch
     private static string State(ExtensionView v) =>
-        v.RemovedHere ? "" : !v.On ? "off" : Failed(v) ? "failed" : v.Loaded ? "on" : "";
+        v.RemovedHere ? "" : !v.On ? "off" : v.Unaccepted ? NotAccepted : Failed(v) ? "failed" : v.Loaded ? "on" : "";
 
-    //a source that is on and did not load failed, unless it waits for the next launch, off at this one or added since
-    public static bool Failed(ExtensionView v) => v.On && !v.Loaded && !v.OffAtLaunch && !v.AddedSinceLaunch && !v.RemovedHere;
+    //a source that is on and did not load failed, unless it waits for the next launch, off at this one, added since or not accepted
+    public static bool Failed(ExtensionView v) => v.On && !v.Loaded && !v.OffAtLaunch && !v.AddedSinceLaunch && !v.RemovedHere && !v.Unaccepted;
 
     //the source that serves the session's endpoint is never turned off here, and a removed one has no way back before gatto closes
     public static bool Toggles(ExtensionView v) => !v.ServesEndpoint && !v.RemovedHere;
@@ -58,6 +60,7 @@ internal static class ExtensionsPanel
         : v.RemovedHere ? Removed
         : v.GoneFromDisk ? Gone
         : v.ChangedSinceLaunch ? Changed
+        : v.On && v.Unaccepted ? AskedAtLaunch
         : v.On && (v.AddedSinceLaunch || v.OffAtLaunch) ? OnNextLaunch
         : v.ServesEndpoint ? ServesEndpoint
         : null;

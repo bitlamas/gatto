@@ -91,6 +91,7 @@ public class AskUserLaunchTests : IDisposable
         {
             Directory.CreateDirectory(Path.Combine(_home, "extensions"));
             File.WriteAllText(Path.Combine(_home, "extensions", "zz_asks_anyway.csx"), AsksAnyway);
+            Support.AcceptedHome.AcceptAll(_home);
         }
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         Environment.CurrentDirectory = _cwd;

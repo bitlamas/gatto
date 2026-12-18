@@ -34,21 +34,28 @@ public static class ExtensionRows
                 RemovedHere: armed.IsRemoved(name),
                 GoneFromDisk: src is null && loaded is not null,
                 ChangedSinceLaunch: changed,
-                Origin: origins.Of(name, loaded is not null || src is null ? ledger.HashOf(name) : ExtensionHost.HashOrNull(src), src, extensionsDir)));
+                Origin: origins.Of(name, loaded is not null || src is null ? ledger.HashOf(name) : ExtensionHost.HashOrNull(src), src, extensionsDir),
+                Unaccepted: ledger.IsUnaccepted(name)
+                    || (loaded is null && ledger.IsOff(name) && src is not null && !origins.Accepts(name, ExtensionHost.HashOrNull(src), src, extensionsDir))));
         }
         foreach (var (name, src) in disk)
         {
             if (known.Contains(name)) continue;
             rows.Add(new ExtensionView(name, !offOnDisk.Contains(name) && !armed.IsRemoved(name), false, false, null, false, [], [], [],
-                RemovedHere: armed.IsRemoved(name), AddedSinceLaunch: true, Origin: origins.Of(name, ExtensionHost.HashOrNull(src), src, extensionsDir)));
+                RemovedHere: armed.IsRemoved(name), AddedSinceLaunch: true, Origin: origins.Of(name, ExtensionHost.HashOrNull(src), src, extensionsDir),
+                Unaccepted: !origins.Accepts(name, ExtensionHost.HashOrNull(src), src, extensionsDir)));
         }
         return rows;
     }
 
     //the rows of a home no launch has read, the folder joined with the off list: on is what the next launch loads, so it wears the tick
     public static IReadOnlyList<ExtensionView> AtRest(string extensionsDir, OriginFacts origins, IReadOnlySet<string> off) =>
-        [.. OnDisk(extensionsDir).Select(p => new ExtensionView(p.Key, !off.Contains(p.Key), !off.Contains(p.Key), false, null, false, [], [], [],
-            Origin: origins.Of(p.Key, ExtensionHost.HashOrNull(p.Value), p.Value, extensionsDir)))];
+        [.. OnDisk(extensionsDir).Select(p =>
+        {
+            var accepted = origins.Accepts(p.Key, ExtensionHost.HashOrNull(p.Value), p.Value, extensionsDir);
+            return new ExtensionView(p.Key, !off.Contains(p.Key), !off.Contains(p.Key) && accepted, false, null, false, [], [], [],
+                Origin: origins.Of(p.Key, ExtensionHost.HashOrNull(p.Value), p.Value, extensionsDir), Unaccepted: !accepted);
+        })];
 
 
 
@@ -79,7 +86,7 @@ public static class ExtensionRows
 }
 
 //what an origin is read from: the vetted hashes, the install record and the repositories gatto.json holds, each read at the view
-public sealed record OriginFacts(IReadOnlySet<string> VettedHashes, InstalledRead Record, IReadOnlySet<string> Repos)
+public sealed record OriginFacts(IReadOnlySet<string> VettedHashes, InstalledRead Record, IReadOnlySet<string> Repos, AcceptedRead Accepted)
 {
     //the record and the repositories as the home holds them now, a gatto.json that does not read leaving no repository added
     public static OriginFacts At(string home, IReadOnlySet<string> vettedHashes)
@@ -87,11 +94,11 @@ public sealed record OriginFacts(IReadOnlySet<string> VettedHashes, InstalledRea
         IReadOnlyList<string> repos;
         try { repos = ExtensionRepos.ReadAdded(home); }
         catch (Gatto.Core.GattoConfigException) { repos = []; }
-        return new(vettedHashes, InstalledRecord.Read(home), new HashSet<string>(repos, StringComparer.Ordinal));
+        return new(vettedHashes, InstalledRecord.Read(home), new HashSet<string>(repos, StringComparer.Ordinal), AcceptedRecord.Read(home));
     }
 
     public static OriginFacts Vetted(IReadOnlySet<string> vettedHashes) =>
-        new(vettedHashes, new InstalledRead(new Dictionary<string, Installed>()), new HashSet<string>());
+        new(vettedHashes, new InstalledRead(new Dictionary<string, Installed>()), new HashSet<string>(), new AcceptedRead(new Dictionary<string, string>()));
 
     //gatto for a vetted hash, the repository when the record names one still added and the file's bytes are the recorded ones, else unknown. a record that does not read leaves every origin unknown
     public string? Of(string name, string? vetHash, ExtensionSource? src, string extensionsDir)
@@ -103,6 +110,10 @@ public sealed record OriginFacts(IReadOnlySet<string> VettedHashes, InstalledRea
         if (!string.Equals(Path.GetDirectoryName(src.EntryPath), Path.TrimEndingDirectorySeparator(extensionsDir), StringComparison.OrdinalIgnoreCase)) return null;
         return Sha256Of(src.EntryPath) == at.Sha256 ? at.Repo : null;
     }
+
+    //a source a launch may run: an origin vouches for it, or the user said yes to this name at these bytes
+    public bool Accepts(string name, string? hash, ExtensionSource src, string extensionsDir) =>
+        Of(name, hash, src, extensionsDir) is not null || (hash is not null && Accepted.Holds(name, hash));
 
     //the raw bytes as they sit on disk now, never the launch's hash, so an edit since shows as unknown
     internal static string? Sha256Of(string path)

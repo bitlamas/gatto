@@ -220,6 +220,20 @@ public static class GattoApp
         public void Dispose() => AttachedInputOverride.Value = false;
     }
 
+    //a test's answer to the launch's extension question, carried like the trace switch, since the test host has no console to ask on
+    private static readonly AsyncLocal<Func<ExtensionSource, bool, ExtensionAcceptance.Answer>?> AcceptAskOverride = new();
+
+    internal static IDisposable AcceptAskScope(Func<ExtensionSource, bool, ExtensionAcceptance.Answer> answer)
+    {
+        AcceptAskOverride.Value = answer;
+        return new AcceptAskReset();
+    }
+
+    private sealed class AcceptAskReset : IDisposable
+    {
+        public void Dispose() => AcceptAskOverride.Value = null;
+    }
+
     //internal, so the harness's ctx never joins the public surface, and no default argument, which would make one-argument calls ambiguous
     internal static async Task<int> RunAsync(string[] argv, CommandContext? ctx)
     {
@@ -425,6 +439,7 @@ public static class GattoApp
         private Gatto.Core.Web.CitationLedger ledger = null!;
         private CitationGate citationGate = null!;
         private IReadOnlyList<LoadedExtension> loadedExtensions = [];
+        private IReadOnlyList<string> turnedOffAtLaunch = [];
         private IReadOnlyList<LoadedExtension> committedExtensions = [];
         //every source discovery found, in its order, and what became of each, read by the /extensions panel
         private readonly ExtensionLedger extLedger = new();
@@ -622,13 +637,27 @@ public static class GattoApp
             };
             if (memoryOn) reservedTools.AddRange(new[] { "memory_write", "recall_memory" });
             var off = (config.ExtensionsOff ?? []).ToHashSet(StringComparer.Ordinal);
+            //the user's yes is resolved here, before any source runs, since a source can lend the launch its endpoint
+            var acceptance = ExtensionAcceptance.Resolve(home, off, AcceptAsker(), m => warn.Warn(m));
+            turnedOffAtLaunch = acceptance.TurnedOff;
+            off.UnionWith(turnedOffAtLaunch);
             loadedExtensions = ExtensionHost.Survivors(
-                ExtensionHost.LoadAll(extensionsDir, extApi, extDiag, off, extLedger, writeCache: !bare), reservedTools, config.Endpoints.Keys, extDiag, extLedger);
+                ExtensionHost.LoadAll(extensionsDir, extApi, extDiag, off, extLedger, writeCache: !bare, accepts: acceptance.Accepts), reservedTools, config.Endpoints.Keys, extDiag, extLedger);
             //the table every resolution reads: the endpoints of gatto.json plus the ones the surviving extensions contributed
             endpoints = new Dictionary<string, EndpointConfig>(config.Endpoints, StringComparer.Ordinal);
             foreach (var ext in loadedExtensions)
                 foreach (var (epName, epConfig) in ext.Registrations.Endpoints)
                     endpoints[epName] = epConfig with { Owner = ext.Name };   //the host stamps the owner, a script has no word in it
+        }
+
+        //the launch's own question, asked before any prompter exists. null where nobody can answer: a bare launch, -p, a pipe, a parent gatto, a console not attached both ways
+        private Func<ExtensionSource, bool, ExtensionAcceptance.Answer>? AcceptAsker()
+        {
+            if (bare || args.Prompt is not null || _terminal.Refuses) return null;
+            if (AcceptAskOverride.Value is { } scripted) return scripted;
+            if (Console.IsInputRedirected || Console.IsOutputRedirected) return null;
+            var ask = UninstallConsent.Prompter(EarlyLaunchTheme(), new ConsoleSurface(), new ConsoleKeySource(), glyphs, ExtensionAcceptance.Footer);
+            return (src, changed) => ExtensionAcceptance.Of(ask(ExtensionAcceptance.Question(src, changed), ExtensionAcceptance.Options));
         }
 
         //the endpoint the launch will resolve, named before any role is resolved, so a login and a live list run for the endpoint the session lands on
@@ -797,6 +826,7 @@ public static class GattoApp
             state = new LaunchState(args, config, home, cwd, rolesDir, modelsDir, endpoints, launchEndpoint, sessionModel, warn, memoryOn, policyLines, glyphs, bare,
                 sessionOf: bare ? () => null : () => sessions.Identity.IdText,   //the prefix a check prices belongs to no session, so a bare launch names none
                 catalogue: catalogue, catalogueFor: launchEndpointName, profile: ProfileDefault);
+            foreach (var name in turnedOffAtLaunch) state.Armed.Set(name, false);   //a no at the launch's question is off for this session too
 
             launchRole = picked.Role;
             string? brokenName = picked.BrokenName, brokenMessage = picked.BrokenMessage;

@@ -54,6 +54,7 @@ public class UsageLaunchTests : IDisposable
                   "return Task.FromResult<IReadOnlyList<Allowance>>(new[] { new Allowance(\"week\", AllowanceShape.Percent, UsedPercent: n) }); }"
                 : "") +
             ");");
+        Support.AcceptedHome.AcceptAll(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"), "{\"endpoints\":{\"local\":{}},\"default_endpoint\":\"hosted\"}");
         Directory.CreateDirectory(Path.Combine(_home, "roles"));
     }

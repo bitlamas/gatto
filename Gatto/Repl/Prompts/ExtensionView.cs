@@ -15,4 +15,5 @@ public sealed record ExtensionView(
     bool GoneFromDisk = false,   //it loaded and its file has left the folder since, so the launch's code still runs
     bool ChangedSinceLaunch = false,   //it loaded and its file hashes otherwise now, so the launch's code still runs
     bool AddedSinceLaunch = false,   //on disk and unknown to the launch, so it loads at the next one
-    string? Origin = null);   //gatto for a vetted file, null when unknown
+    string? Origin = null,   //gatto for a vetted file, null when unknown
+    bool Unaccepted = false);   //no origin vouches for it and no yes is on record at its bytes, so a launch does not run it

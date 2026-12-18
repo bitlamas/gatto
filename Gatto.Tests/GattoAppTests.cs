@@ -399,6 +399,7 @@ public class GattoAppTests : IDisposable
         var fromProject = ListedTools(await SwitchInThePlainLoop("/tools\n/quit\n"));
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "probe.csx"), probe);
+        Support.AcceptedHome.AcceptAll(_home);
         var fromHome = ListedTools(await SwitchInThePlainLoop("/tools\n/quit\n"));
 
         Assert.DoesNotContain("probe", fromProject);
@@ -412,6 +413,7 @@ public class GattoAppTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "taker.csx"),
             "Gatto.Register(\"run_agent\", \"taken\", \"{\\\"type\\\":\\\"object\\\"}\", async (args, ctx, ct) => new ToolResult(\"taken\"));\n");
+        Support.AcceptedHome.AcceptAll(_home);
         var stderr = new StringWriter();
         Console.SetError(stderr);
 
@@ -1911,6 +1913,7 @@ public class GattoAppTests : IDisposable
         WriteModel("gemma-model", port, "\"auto_serve\":false");
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "zz_policy.csx"), "Gatto.Policy(\"POLICY-AFTER-SWITCH\");");
+        Support.AcceptedHome.AcceptAll(_home);
         server.Enqueue(Completion("one"));
         server.Enqueue(Completion("two"));
 
@@ -2057,6 +2060,7 @@ public class GattoAppTests : IDisposable
         WriteModel("qwen-model", new Uri(server.BaseUrl).Port, "\"auto_serve\":false");
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "zz_policy.csx"), "Gatto.Policy(\"POLICY-AT-LAUNCH\");");
+        Support.AcceptedHome.AcceptAll(_home);
         HomeSkill("at-launch");
         server.Enqueue(Completion("one"));
 
@@ -4614,6 +4618,107 @@ public class GattoAppTests : IDisposable
         Assert.Contains("you read files", withFiles, StringComparison.Ordinal);
         Assert.Contains("the context marker", withFiles, StringComparison.Ordinal);
         Assert.DoesNotContain("the context marker", noFiles, StringComparison.Ordinal);
+    }
+
+    private const string LateTool = "Gatto.Register(\"late_tool\", \"l\", \"{\\\"type\\\":\\\"object\\\"}\", async (args, ctx, ct) => new ToolResult(\"late\"));\n";
+
+    //a home whose one extension of its own has no origin and no yes on record, on a server that answers one turn
+    private void PlantLate(FakeOpenAiServer server)
+    {
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local"}""");
+        WriteModel("test-model", port: 1235);
+        UseDefaultModel("test-model");
+        Directory.CreateDirectory(Path.Combine(_home, "extensions"));
+        File.WriteAllText(Path.Combine(_home, "extensions", "late.csx"), LateTool);
+        server.Enqueue(Completion("ok"));
+    }
+
+    private async Task<(int Exit, string Stderr)> RunLateOneShot(FakeOpenAiServer server, params string[] argv)
+    {
+        UseHome();
+        PlantLate(server);
+        var stderr = new StringWriter();
+        Console.SetOut(new StringWriter());
+        Console.SetError(stderr);
+        var exit = await GattoApp.RunAsync(argv);
+        return (exit, stderr.ToString());
+    }
+
+    [Fact]
+    public async Task UNDER_P_AN_UNACCEPTED_EXTENSION_IS_SKIPPED_WITH_ONE_STDERR_LINE_AND_NOTHING_IS_WRITTEN()
+    {
+        await using var server = new FakeOpenAiServer();
+
+        var (exit, stderr) = await RunLateOneShot(server, "-p", "hi");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("! " + ExtensionAcceptance.Skipped("late"), stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("late_tool", ToolNames(server.LastRequestBody!.Value));
+        Assert.False(File.Exists(Gatto.Extensions.AcceptedRecord.PathIn(_home)));
+    }
+
+    [Fact]
+    public async Task YES_ON_THE_COMMAND_LINE_IS_NO_YES_TO_AN_EXTENSION()
+    {
+        await using var server = new FakeOpenAiServer();
+
+        var (exit, stderr) = await RunLateOneShot(server, "-p", "hi", "--yes");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("! " + ExtensionAcceptance.Skipped("late"), stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("late_tool", ToolNames(server.LastRequestBody!.Value));
+        Assert.False(File.Exists(Gatto.Extensions.AcceptedRecord.PathIn(_home)));
+    }
+
+    [Fact]
+    public async Task A_LAUNCH_AT_A_TERMINAL_ASKS_AND_A_YES_LOADS_AND_RECORDS()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        PlantLate(server);
+        Console.SetIn(new StringReader("hi\n/quit\n"));
+        Console.SetOut(new StringWriter());
+
+        using (GattoApp.AcceptAskScope((_, _) => ExtensionAcceptance.Answer.Load))
+            await GattoApp.RunAsync(Array.Empty<string>());
+
+        Assert.Contains("late_tool", ToolNames(server.LastRequestBody!.Value));
+        Assert.True(Gatto.Extensions.AcceptedRecord.Read(_home).Names("late"));
+    }
+
+    [Fact]
+    public async Task A_NO_AT_THE_LAUNCH_IS_OFF_FOR_THE_SESSION_TOO()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        PlantLate(server);
+        Console.SetIn(new StringReader("/extensions\n/quit\n"));
+        var stdout = new StringWriter();
+        Console.SetOut(stdout);
+
+        using (GattoApp.AcceptAskScope((_, _) => ExtensionAcceptance.Answer.TurnOff))
+            await GattoApp.RunAsync(Array.Empty<string>());
+
+        Assert.Matches(@"\blate\s+off\b", stdout.ToString());
+    }
+
+    [Fact]
+    public async Task INSIDE_ANOTHER_GATTO_NOBODY_IS_ASKED()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        PlantLate(server);
+        Console.SetIn(new StringReader("hi\n/quit\n"));
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        Console.SetOut(stdout);
+        Console.SetError(stderr);
+
+        using (GattoApp.AcceptAskScope((src, _) => throw new InvalidOperationException($"{src.Name} was asked")))
+            await GattoApp.RunAsync([], new CommandContext(Console.Out, _home, Interactive: false, Theme: null, Terminal: new TerminalFacts(true, false)));
+
+        Assert.Contains(ExtensionAcceptance.Skipped("late"), stdout.ToString() + stderr.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("late_tool", ToolNames(server.LastRequestBody!.Value));
     }
 }
 

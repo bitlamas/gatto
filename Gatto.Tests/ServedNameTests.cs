@@ -120,6 +120,7 @@ public class ServedNameTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "hosted.csx"),
             "Gatto.Endpoint(\"hosted\", \"" + server.BaseUrl + "\", models: new[] { \"c1\", \"c2\" });");
+        Support.AcceptedHome.AcceptAll(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"), "{\"endpoints\":{\"local\":{}},\"default_endpoint\":\"hosted\"}");
         Directory.CreateDirectory(Path.Combine(_home, "roles"));
     }

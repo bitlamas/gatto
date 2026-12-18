@@ -230,6 +230,7 @@ public sealed class ResumeEqualityTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "planted_tool.csx"),
             """Gatto.Register("planted_tool", "a planted tool", "{\"type\":\"object\"}", (a,c,t) => System.Threading.Tasks.Task.FromResult(new Gatto.Core.Tools.ToolResult("ok")));""");
+        Support.AcceptedHome.AcceptAll(_home);
         File.WriteAllText(Path.Combine(_cwd, "GATTO.md"), "PLANTED CONTEXT 7c1e\n");
         await Run(server, "-p", "second", "--continue");
         var second = server.RequestBodies[1];
@@ -251,6 +252,7 @@ public sealed class ResumeEqualityTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "planted_tool.csx"),
             """Gatto.Register("planted_tool", "a planted tool", "{\"type\":\"object\"}", (a,c,t) => System.Threading.Tasks.Task.FromResult(new Gatto.Core.Tools.ToolResult("ok")));""");
+        Support.AcceptedHome.AcceptAll(_home);
         const string later = "LATER CONTEXT 9e07\n";
         server.OnNextRequest = () => File.WriteAllText(gattoMd, later);
         await Run(server, "-p", "second", "--continue");
@@ -338,6 +340,7 @@ public sealed class ResumeEqualityTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "planted_tool.csx"),
             """Gatto.Register("planted_tool", "a planted tool", "{\"type\":\"object\"}", (a,c,t) => System.Threading.Tasks.Task.FromResult(new Gatto.Core.Tools.ToolResult("ok")));""");
+        Support.AcceptedHome.AcceptAll(_home);
         server.OnNextRequest = () => HomeSkill("late");
         await Run(server, "-p", "second", "--continue");
         var files = Directory.GetFiles(Path.Combine(_home, "sessions"), "*.jsonl").Where(f => !f.EndsWith(".ledger.jsonl", StringComparison.Ordinal)).OrderBy(f => f, StringComparer.Ordinal).ToList();

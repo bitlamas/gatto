@@ -55,6 +55,7 @@ public class CatalogueLaunchTests : IDisposable
             "Gatto.Endpoint(\"hosted\", \"" + server.BaseUrl + "\", context: 4096, thinking: \"" + Map + "\"" +
             (declared.Length > 0 ? ", models: new[] { " + declared + " }" : "") +
             (catalogue.Length > 0 ? ", catalogue: ct => " + catalogue : "") + ");\n" + extra);
+        Support.AcceptedHome.AcceptAll(_home);
     }
 
     private static FakeResponse Text(string text) => new(Frames: new[]

@@ -64,6 +64,7 @@ public class LoginSeamLaunchTests : IDisposable
     private void Hosted(FakeOpenAiServer server, string? loginBody = null, string catalogue = "", string defaultEndpoint = "hosted")
     {
         File.WriteAllText(Path.Combine(_home, "extensions", "hosted.csx"), Endpoint(server, "hosted", loginBody, catalogue));
+        Support.AcceptedHome.AcceptAll(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"), "{\"endpoints\":{\"local\":{}},\"default_endpoint\":\"" + defaultEndpoint + "\"}");
     }
 
@@ -189,6 +190,7 @@ public class LoginSeamLaunchTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         File.WriteAllText(Path.Combine(_home, "extensions", "hosted.csx"), Endpoint(server, "hosted") + Endpoint(server, "acme"));
+        Support.AcceptedHome.AcceptAll(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"), "{\"endpoints\":{\"local\":{}},\"default_endpoint\":\"hosted\"}");
         File.WriteAllText(Path.Combine(_home, "roles", "writer.json"), "{\"endpoint\":\"acme\"}");
 
@@ -202,6 +204,7 @@ public class LoginSeamLaunchTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         File.WriteAllText(Path.Combine(_home, "extensions", "hosted.csx"), Endpoint(server, "hosted") + Endpoint(server, "acme"));
+        Support.AcceptedHome.AcceptAll(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"), "{\"endpoints\":{\"local\":{}},\"default_endpoint\":\"hosted\"}");
         File.WriteAllText(Path.Combine(_home, "roles", "writer.json"), "{\"endpoint\":\"acme\",");
 
@@ -323,6 +326,7 @@ public class LoginSeamLaunchTests : IDisposable
         await using var server = new FakeOpenAiServer();
         File.WriteAllText(Path.Combine(_home, "extensions", "hosted.csx"),
             "Gatto.Endpoint(\"hosted\", \"" + server.BaseUrl + "\", models: new[] { \"h1\" });");
+        Support.AcceptedHome.AcceptAll(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"), "{\"endpoints\":{\"local\":{}},\"default_endpoint\":\"hosted\"}");
         Console.SetIn(new StringReader("/login\n/logout\n/quit\n"));
 

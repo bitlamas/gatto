@@ -506,6 +506,35 @@ public sealed class ExtensionHostTests : IClassFixture<RoslynWarmupFixture>, IDi
     }
 
     [Fact]
+    public void AN_UNACCEPTED_SOURCE_IS_NEITHER_COMPILED_NOR_RUN_AND_THE_LEDGER_SAYS_SO()
+    {
+        WriteFile("late.csx", """Gatto.Register("late_tool", "l", "{\"type\":\"object\"}", (a,c,t) => System.Threading.Tasks.Task.FromResult(new Gatto.Core.Tools.ToolResult("ok")));""");
+        var ledger = new ExtensionLedger();
+        var start = ExtensionHost.CompileCount;
+
+        var loaded = ExtensionHost.LoadAll(_dir, NewApi(), _ => { }, null, ledger, accepts: _ => false);
+
+        Assert.Empty(loaded);
+        Assert.Equal(start, ExtensionHost.CompileCount);
+        Assert.True(ledger.IsUnaccepted("late"));
+        Assert.False(ledger.IsOff("late"));
+    }
+
+    [Fact]
+    public void OFF_WINS_OVER_UNACCEPTED()
+    {
+        WriteFile("cards.csx", "var b = 2;");
+        var ledger = new ExtensionLedger();
+        var judged = new List<string>();
+
+        ExtensionHost.LoadAll(_dir, NewApi(), _ => { }, new HashSet<string> { "cards" }, ledger, accepts: s => { judged.Add(s.Name); return false; });
+
+        Assert.True(ledger.IsOff("cards"));
+        Assert.False(ledger.IsUnaccepted("cards"));
+        Assert.Empty(judged);
+    }
+
+    [Fact]
     public void A_COMPILE_ERROR_AND_A_THROW_LAND_IN_THE_LEDGER_AS_THEIR_FIRST_LINE()
     {
         WriteFile("broken.csx", "this does not compile");

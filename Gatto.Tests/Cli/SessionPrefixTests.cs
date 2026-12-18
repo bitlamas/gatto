@@ -114,4 +114,24 @@ public class SessionPrefixTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Assert.Null(GattoApp.ComposeSessionPrefix(_home, "local", "no-such-model"));
     }
+
+    [Fact]
+    public void THE_BARE_PREFIX_SKIPS_AN_UNACCEPTED_EXTENSION_SAYS_NOTHING_AND_WRITES_NOTHING()
+    {
+        Environment.CurrentDirectory = _cwd;
+        File.WriteAllText(Path.Combine(_home, "gatto.json"),
+            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","default_model":"test-model"}""");
+        Directory.CreateDirectory(Path.Combine(_home, "extensions"));
+        File.WriteAllText(Path.Combine(_home, "extensions", "late.csx"),
+            "Gatto.Register(\"late_tool\", \"l\", \"{\\\"type\\\":\\\"object\\\"}\", async (args, ctx, ct) => new Gatto.Core.Tools.ToolResult(\"late\"));\n");
+        var stderr = new StringWriter();
+        Console.SetError(stderr);
+
+        var prefix = GattoApp.ComposeSessionPrefix(_home, "local", "test-model");
+
+        Assert.NotNull(prefix);
+        Assert.DoesNotContain("late_tool", prefix!.Tools.Select(t => t.Name));
+        Assert.Equal("", stderr.ToString());
+        Assert.False(File.Exists(Gatto.Extensions.AcceptedRecord.PathIn(_home)));
+    }
 }

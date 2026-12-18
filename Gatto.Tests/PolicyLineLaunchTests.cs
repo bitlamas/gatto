@@ -56,6 +56,7 @@ public class PolicyLineLaunchTests : IDisposable
         var dir = Path.Combine(_home, "extensions");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, name), body);
+        Support.AcceptedHome.AcceptAll(_home);
     }
 
     private void WriteConfig(FakeOpenAiServer server, string? defaultRole = null) =>

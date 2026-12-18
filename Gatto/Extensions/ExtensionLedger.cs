@@ -5,6 +5,7 @@ public sealed class ExtensionLedger
 {
     private readonly List<string> _names = new();
     private readonly HashSet<string> _off = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _unaccepted = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _errors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _hashes = new(StringComparer.Ordinal);
 
@@ -22,6 +23,11 @@ public sealed class ExtensionLedger
     public void Off(string name) => _off.Add(name);
 
     public bool IsOff(string name) => _off.Contains(name);
+
+    //a source the launch did not run for want of the user's yes
+    public void Unaccepted(string name) => _unaccepted.Add(name);
+
+    public bool IsUnaccepted(string name) => _unaccepted.Contains(name);
 
     //the first failure is the one the row shows, a later one is the same file's fallout
     public void Failed(string name, string line) => _errors.TryAdd(name, line.Split('\n')[0].TrimEnd('\r'));

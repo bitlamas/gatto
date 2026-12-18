@@ -41,6 +41,7 @@ public class WireRoleRefusalTests : IDisposable
         File.WriteAllText(Path.Combine(_home, "extensions", "pair.csx"),
             "Gatto.Endpoint(\"a\", \"" + server.BaseUrl + "\", models: new[] { \"m1\" });\n" +
             "Gatto.Endpoint(\"b\", \"" + server.BaseUrl + "\", models: new[] { \"m1\" }, wire: \"responses\");");
+        Support.AcceptedHome.AcceptAll(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"), "{\"endpoints\":{\"local\":{}},\"default_endpoint\":\"a\"}");
         Directory.CreateDirectory(Path.Combine(_home, "roles"));
         File.WriteAllText(Path.Combine(_home, "roles", "other.json"), "{\"endpoint\":\"b\",\"model\":\"m1\"}");

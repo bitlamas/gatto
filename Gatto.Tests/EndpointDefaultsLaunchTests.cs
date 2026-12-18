@@ -127,6 +127,7 @@ public class EndpointDefaultsLaunchTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "hosted.csx"),
             "Gatto.Endpoint(\"hosted\", \"" + server.BaseUrl + "\"" + thinking + (models.Length > 0 ? ", models: new[] { " + models + " }" : "") + ");");
+        Support.AcceptedHome.AcceptAll(_home);
         if (companion is not null) File.WriteAllText(Path.Combine(_home, "extensions", "hosted.json"), companion);
     }
 

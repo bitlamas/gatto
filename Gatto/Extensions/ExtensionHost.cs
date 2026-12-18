@@ -61,7 +61,8 @@ public static class ExtensionHost
     //load every extension in discovery order, report each failure and keep the ones that loaded. an off source is neither compiled nor run, a cached DLL included
     public static IReadOnlyList<LoadedExtension> LoadAll(string extensionsDir, GattoApi api, Action<string> diagnostic,
         IReadOnlySet<string>? off = null, ExtensionLedger? ledger = null,
-        bool writeCache = true)   //false reads a cached DLL and emits none, for a caller that must leave the home as it found it
+        bool writeCache = true,   //false reads a cached DLL and emits none, for a caller that must leave the home as it found it
+        Func<ExtensionSource, bool>? accepts = null)   //null runs every source, for a caller that holds no home to read a yes from
     {
         var loaded = new List<LoadedExtension>();
         var sources = ExtensionDiscovery.Discover(extensionsDir, diagnostic);
@@ -76,6 +77,11 @@ public static class ExtensionHost
             if (off?.Contains(src.Name) == true)
             {
                 ledger?.Off(src.Name);
+                continue;
+            }
+            if (accepts is not null && !accepts(src))
+            {
+                ledger?.Unaccepted(src.Name);
                 continue;
             }
             try

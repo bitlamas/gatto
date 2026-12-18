@@ -2,6 +2,7 @@ using Gatto.Cli;
 using Gatto.Core.Loop;
 using Gatto.Core.Tools;
 using Gatto.Extensions;
+using Gatto.Repl.Commands;
 using Gatto.Repl.Prompts;
 
 namespace Gatto.Tests;
@@ -46,8 +47,8 @@ public sealed class ExtensionRowsTests : IDisposable
     }
 
     private IReadOnlyList<ExtensionView> Rows(ExtensionLedger ledger, List<LoadedExtension> committed, ArmedSources armed,
-        IReadOnlySet<string>? vetted = null, IReadOnlySet<string>? offOnDisk = null) =>
-        ExtensionRows.Build(Dir, ledger, armed, committed, _ => [], _ => [], null, OriginFacts.Vetted(vetted ?? new HashSet<string>()),
+        IReadOnlySet<string>? vetted = null, IReadOnlySet<string>? offOnDisk = null, OriginFacts? origins = null) =>
+        ExtensionRows.Build(Dir, ledger, armed, committed, _ => [], _ => [], null, origins ?? OriginFacts.Vetted(vetted ?? new HashSet<string>()),
             offOnDisk ?? new HashSet<string>());
 
     private static ExtensionView Row(IReadOnlyList<ExtensionView> rows, string name) => Assert.Single(rows, r => r.Name == name);
@@ -196,5 +197,50 @@ public sealed class ExtensionRowsTests : IDisposable
 
         File.WriteAllText(Path.Combine(_home, "gatto.json"), "{ not json");
         Assert.Empty(ExtensionRows.OffOnDisk(_home));
+    }
+
+    [Fact]
+    public void A_SOURCE_THE_LAUNCH_DID_NOT_ACCEPT_IS_ITS_OWN_STATE_AND_NEVER_ON()
+    {
+        Plant("late");
+        var ledger = new ExtensionLedger();
+        ledger.Seen("late", ExtensionDiscovery.ContentHash(Source("late")));
+        ledger.Unaccepted("late");
+
+        var row = Row(Rows(ledger, [], new ArmedSources()), "late");
+
+        Assert.True(row.Unaccepted);
+        Assert.False(row.Loaded);
+        Assert.False(ExtensionsPanel.Failed(row));
+        Assert.Equal(ExtensionsPanel.AskedAtLaunch, ExtensionsPanel.Sentence(row));
+    }
+
+    [Fact]
+    public void A_FILE_OF_UNKNOWN_ORIGIN_ADDED_SINCE_THE_LAUNCH_IS_NOT_ACCEPTED_AND_ONE_WITH_A_YES_WAITS_FOR_THE_NEXT_LAUNCH()
+    {
+        var (ledger, committed) = Launch();
+        Plant("late");
+        Plant("kept");
+        AcceptedRecord.Accept(_home, "kept", ExtensionDiscovery.ContentHash(Source("kept")));
+
+        var rows = Rows(ledger, committed, new ArmedSources(), origins: OriginFacts.At(_home, new HashSet<string>()));
+
+        Assert.True(Row(rows, "late").Unaccepted);
+        Assert.Equal(ExtensionsPanel.AskedAtLaunch, ExtensionsPanel.Sentence(Row(rows, "late")));
+        Assert.False(Row(rows, "kept").Unaccepted);
+        Assert.Equal(ExtensionsPanel.OnNextLaunch, ExtensionsPanel.Sentence(Row(rows, "kept")));
+    }
+
+    [Fact]
+    public void AT_REST_AN_UNACCEPTED_FILE_WEARS_NO_TICK_AND_AN_OFF_ONE_READS_OFF()
+    {
+        Plant("late");
+        Plant("dropped");
+
+        var rows = ExtensionRows.AtRest(Dir, OriginFacts.Vetted(new HashSet<string>()), new HashSet<string> { "dropped" });
+
+        Assert.False(Row(rows, "late").Loaded);
+        Assert.True(Row(rows, "late").Unaccepted);
+        Assert.False(Row(rows, "dropped").On);
     }
 }

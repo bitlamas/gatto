@@ -139,4 +139,21 @@ public class ExtensionsPanelTests
         Assert.Equal(["gatto"], ExtensionsPanel.Extensions([View("cards") with { Origin = "gatto" }], GlyphSet.Unicode)[0].Columns);
         Assert.Equal([""], ExtensionsPanel.Extensions([View("mine")], GlyphSet.Unicode)[0].Columns);
     }
+
+    [Fact]
+    public void AN_UNACCEPTED_ROW_DRAWS_ITS_WORD_AND_NO_TICK()
+    {
+        var unaccepted = View("late", loaded: false) with { Unaccepted = true };
+        var offToo = View("dropped", on: false, loaded: false) with { Unaccepted = true };
+
+        var rows = ExtensionsPanel.Extensions([unaccepted, offToo], GlyphSet.Unicode);
+
+        Assert.Equal(ExtensionsPanel.NotAccepted, rows[0].Mark!.Text);
+        Assert.Equal(Theme.Warn, rows[0].Mark!.Ink);
+        Assert.DoesNotContain(rows[0].Tail!, t => t.Text == GlyphSet.Unicode.Ok);
+        Assert.Equal("off", rows[1].Mark!.Text);
+        var lines = ExtensionsPanel.PlainLines([unaccepted, offToo], GlyphSet.Unicode);
+        Assert.StartsWith("late     " + ExtensionsPanel.NotAccepted, lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("dropped  off", lines[1], StringComparison.Ordinal);
+    }
 }

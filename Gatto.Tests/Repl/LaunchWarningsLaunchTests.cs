@@ -143,6 +143,7 @@ public class LaunchWarningsLaunchTests : IDisposable
         await using var server = new FakeOpenAiServer();
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "zz_broken.csx"), "throw new System.Exception(\"boom\");");
+        Support.AcceptedHome.AcceptAll(_home);
 
         var (stdout, stderr) = await LaunchPlain(server);
 

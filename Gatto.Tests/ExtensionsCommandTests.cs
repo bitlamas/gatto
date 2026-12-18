@@ -155,6 +155,7 @@ public sealed class ExtensionsCommandTests : IDisposable
     public void THE_ROWS_OF_A_HOME_WHOSE_SCRIPT_NEVER_RETURNS_PRINT_WITHOUT_RUNNING_IT()
     {
         PlantHang();
+        Support.AcceptedHome.AcceptAll(_home);
         WriteConfig("""{"endpoints":{},"default_endpoint":"local"}""");
 
         var (exit, output) = Run(false, AtATerminal);
