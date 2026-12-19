@@ -65,8 +65,16 @@ internal static class LlamaAssetSteering
     private static string Bare(string url) => url["https://".Length..];
 
     //pick from the pinned table, by the graphics device's PCI vendor id
-    public static LlamaAsset Choose(HardwareClass hw)
+    public static LlamaAsset Choose(HardwareClass hw) => Choose(hw, OperatingSystem.IsLinux());
+
+    //the Linux builds are named after ubuntu and run on any distribution with a glibc as new. the processor build carries no word of its own there
+    internal static LlamaAsset Choose(HardwareClass hw, bool linux)
     {
+        string Build(string windows, string ubuntu) => linux
+            ? $"llama-{PinnedRelease}-bin-ubuntu-{ubuntu}x64.tar.gz"
+            : $"llama-{PinnedRelease}-bin-win-{windows}-x64.zip";
+        var vulkan = Build("vulkan", "vulkan-");
+
         var vendor = hw.Snapshot.GraphicsVendorId?.ToUpperInvariant();
 
         //a device with no graphics budget left is not a GPU here, the classifier already subtracted the reserve
@@ -75,13 +83,13 @@ internal static class LlamaAssetSteering
         //every HardwareFact is a noun phrase and every BuildName a bare adjective, and neither mentions the CUDA companion that CudartZipName already names
         if (hasGpuBudget && vendor == "10DE")
             return new LlamaAsset(
-                $"llama-{PinnedRelease}-bin-win-cuda-12.4-x64.zip",
-                $"cudart-llama-bin-win-cuda-12.4-x64.zip",
+                Build("cuda-12.4", "cuda-12.8-"),
+                linux ? $"cudart-llama-{PinnedRelease}-bin-ubuntu-cuda-12.8-x64.tar.gz" : "cudart-llama-bin-win-cuda-12.4-x64.zip",
                 "an NVIDIA adapter", "CUDA");
 
         if (hasGpuBudget && vendor == "1002")
             return new LlamaAsset(
-                $"llama-{PinnedRelease}-bin-win-vulkan-x64.zip", null,
+                vulkan, null,
                 hw.Topology == MemoryTopology.Unified
                     ? "an AMD integrated adapter sharing one memory pool"
                     : "an AMD discrete card",
@@ -90,7 +98,7 @@ internal static class LlamaAssetSteering
         //the Intel arm needs its own words, the generic one would say a 8086 adapter
         if (hasGpuBudget && vendor == "8086")
             return new LlamaAsset(
-                $"llama-{PinnedRelease}-bin-win-vulkan-x64.zip", null,
+                vulkan, null,
                 hw.Topology == MemoryTopology.Unified
                     ? "an Intel integrated adapter sharing one memory pool"
                     : "an Intel discrete card",
@@ -98,14 +106,14 @@ internal static class LlamaAssetSteering
 
         if (hasGpuBudget)
             return new LlamaAsset(
-                $"llama-{PinnedRelease}-bin-win-vulkan-x64.zip", null,
+                vulkan, null,
                 vendor is null
                     ? "a usable GPU whose vendor could not be read"
                     : $"a {vendor} adapter",
                 "Vulkan");
 
-        //one cpu zip serves every processor, and the fact says no usable GPU since the frame already says your hardware
-        return new LlamaAsset($"llama-{PinnedRelease}-bin-win-cpu-x64.zip", null,
+        //one cpu build serves every processor, and the fact says no usable GPU since the frame already says your hardware
+        return new LlamaAsset(Build("cpu", ""), null,
             "no usable GPU", "CPU");
 
     }

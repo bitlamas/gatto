@@ -37,6 +37,7 @@ public class SyncWaitCensusTests
         ["Gatto/Core/Acquire/RangeStream.cs"] = 1,
         ["Gatto/Core/Acquire/TokenizerMemory.cs"] = 2,
         ["Gatto/Core/Hardware/HardwareProbe.cs"] = 3,
+        ["Gatto/Core/Home/KeyringSeal.cs"] = 3,   //one bounded wait, then the two results it waited for
         ["Gatto/Extensions/ExtensionHost.cs"] = 1,
         //the panel slot: a try that never blocks, and a prompt's wait bounded per round while it signals the open panel to close
         ["Gatto/Repl/Repl.Background.cs"] = 2,

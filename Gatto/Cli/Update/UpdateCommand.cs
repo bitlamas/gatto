@@ -52,6 +52,13 @@ internal static class UpdateCommand
         //the one-line header, since this command answers a question about this machine. it sits after the interactive refusal so a piped run prints its error alone
         CommandBanner.WriteHeader(ctx.Out, ctx.Theme, "update", g, stamp: ctx.Stamp); //the header goes first, before every resolution that can throw, so a closing row never appears above a missing header
 
+        //gatto publishes no Linux build yet, so there is only the engine to update. a site given by a caller is still honoured
+        if (site is null && OperatingSystem.IsLinux())
+        {
+            cli.Say("gatto has no Linux release to update to yet, build it from source to update it.");
+            return 0;
+        }
+
         //the subject is the install directory, since a first install belongs to the wizard
         var where = site ?? UpdateSite.Probe(ctx.Home);
         var deeds = acts ?? UpdateActs.Production;

@@ -766,7 +766,7 @@ internal sealed partial class SetupFlow
             [
                 "Couldn't read this machine well enough to pick a llama.cpp build.",
                 "",
-                "You can download any llama.cpp Windows build and point gatto at llama-server.exe.",
+                $"You can download any llama.cpp {(OperatingSystem.IsLinux() ? "Linux" : "Windows")} build and point gatto at {Gatto.Core.Acquire.LlamaSiblings.ServerName}.",
                 "",
                 //name where to get a build, this branch has the least to go on. the url comes straight from LlamaAssetSteering
                 new("All builds:", RowTone.Aside),
@@ -826,7 +826,7 @@ internal sealed partial class SetupFlow
 
         //name no cause without a discriminator, so the sentence states what was observed and offers a conditional hint.
         Gatto.Core.Acquire.ProbeShape.DllNotFound =>
-            "That build starts and immediately stops, Windows says a file it needs is missing. "
+            $"That build starts and immediately stops, {(OperatingSystem.IsLinux() ? "Linux" : "Windows")} says a file it needs is missing. "
             + "Check that everything from the download was extracted into the same folder."
             + (cudartExpected
                 ? " If this is a CUDA build, it also needs the cudart zip extracted beside it."

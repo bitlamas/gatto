@@ -11,13 +11,15 @@ public interface ISecretSeal
 public static class SecretSeal
 {
     public static ISecretSeal ForThisOs() =>
-        OperatingSystem.IsWindows() ? new DpapiSeal() : new UnsupportedSeal();
+        OperatingSystem.IsWindows() ? new DpapiSeal()
+        : OperatingSystem.IsLinux() ? KeyringSeal.ForThisUser()
+        : new UnsupportedSeal();
 }
 
-//an OS with no data protection API keeps no secret at all, rather than one in the clear
+//an OS with neither a data protection API nor a keyring gatto can reach keeps no secret at all, rather than one in the clear
 public sealed class UnsupportedSeal : ISecretSeal
 {
-    private const string Message = "secrets need the Windows data protection API; this OS has no seal";
+    private const string Message = "secrets need the Windows data protection API or a Linux keyring; this OS has no seal";
 
     public byte[] Seal(byte[] plain) => throw new GattoConfigException(Message);
     public byte[] Unseal(byte[] @sealed, string what) => throw new GattoConfigException(Message);

@@ -347,7 +347,7 @@ public class EngineTests
         Assert.IsType<SetupScreen.Ask>(screen);   //the typed arm, where the fix is another path
         var sentence = FailureScreen.Sentence(screen);
         Assert.Contains("llama-cli.exe", sentence, StringComparison.Ordinal);
-        Assert.Contains("llama-server.exe", sentence, StringComparison.Ordinal);
+        Assert.Contains(Gatto.Core.Acquire.LlamaSiblings.ServerName, sentence, StringComparison.Ordinal);
     }
 
     //an engine that does not verify renders no found screen, since it must not be shown as checked when it was not

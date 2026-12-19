@@ -38,6 +38,10 @@ internal static class LlamaServerProbe
                 + "library it needs is not there",
                 VcRuntimeAbsent: vcRuntimeAbsent);
 
+        //the Linux loader's own exit, and it names the library
+        if (exitCode == 127 && MissingLibrary.Match(stderr) is { Success: true } missing)
+            return new(ProbeShape.DllNotFound, $"could not start, the library {missing.Groups[1].Value} is not on this machine");
+
         if (exitCode is not 0)
             return new(ProbeShape.Failed, $"--version exited {exitCode}");
 
@@ -52,6 +56,8 @@ internal static class LlamaServerProbe
             "'version: N (sha)' or 'version: X (build N, commit sha)' banner) — if this is the unified llama.exe CLI (llama.app " +
             "installer), download the classic llama-server release instead");
     }
+
+    private static readonly Regex MissingLibrary = new(@"error while loading shared libraries: ([^:\s]+):", RegexOptions.CultureInvariant);
 
     private static string LineAt(string text, int index)
     {
@@ -147,6 +153,7 @@ internal static class LlamaServerProbe
     //an unreadable System32 answers present, a failed look is no evidence that the file is missing
     private static bool VcRuntimePresent()
     {
+        if (!OperatingSystem.IsWindows()) return true;   //nothing else needs it
         try { return File.Exists(Path.Combine(Environment.SystemDirectory, "vcruntime140.dll")); }
         catch (Exception) { return true; }
     }

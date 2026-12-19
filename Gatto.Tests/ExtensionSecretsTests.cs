@@ -134,7 +134,7 @@ public sealed class ExtensionSecretsTests : IDisposable
     public void The_unsupported_seal_throws_the_config_exception()
     {
         var seal = new UnsupportedSeal();
-        const string message = "secrets need the Windows data protection API; this OS has no seal";
+        const string message = "secrets need the Windows data protection API or a Linux keyring; this OS has no seal";
 
         Assert.Equal(message, Assert.Throws<GattoConfigException>(() => seal.Seal([1])).Message);
         Assert.Equal(message, Assert.Throws<GattoConfigException>(() => seal.Unseal([1], "x")).Message);

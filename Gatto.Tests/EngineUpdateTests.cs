@@ -24,8 +24,8 @@ public sealed class EngineUpdateTests : IDisposable
     private static readonly string[] OldArgs = ["-np", "1", "-fa", "on", "--no-mmap", "--jinja", "--no-context-shift", "--cache-reuse", "0"];
     private static readonly string[] NewArgs = ["-np", "1", "-fa", "on", "-lm", "none", "--jinja", "--no-context-shift", "--cache-reuse", "0"];
 
-    private string OldServer => Path.Combine(_home, "llama", "b10737", "llama-server.exe");
-    private string Landed => Path.Combine(_home, "llama", Pin, "llama-server.exe");
+    private string OldServer => Path.Combine(_home, "llama", "b10737", Gatto.Core.Acquire.LlamaSiblings.ServerName);
+    private string Landed => Path.Combine(_home, "llama", Pin, Gatto.Core.Acquire.LlamaSiblings.ServerName);
     private string ProfilePath(string id) => Path.Combine(_home, "models", id, "profile.json");
 
     public EngineUpdateTests()
@@ -275,7 +275,7 @@ public sealed class EngineUpdateTests : IDisposable
     [Fact]
     public void A_FORK_IS_REFUSED_WITH_ITS_FOLDER_NAMED()
     {
-        var fork = Path.Combine(_home, "llama", "laguna-2bd55d0", "llama-server.exe");
+        var fork = Path.Combine(_home, "llama", "laguna-2bd55d0", Gatto.Core.Acquire.LlamaSiblings.ServerName);
         WriteServer(fork);
         Config(fork);
         var before = Snapshot();
@@ -322,7 +322,7 @@ public sealed class EngineUpdateTests : IDisposable
     public void A_NEWER_ENGINE_IS_NAMED_AND_NOTHING_IS_OFFERED()
     {
         var build = PinBuild + 129;
-        var newer = Path.Combine(_home, "llama", $"b{build}", "llama-server.exe");
+        var newer = Path.Combine(_home, "llama", $"b{build}", Gatto.Core.Acquire.LlamaSiblings.ServerName);
         WriteServer(newer);
         Config(newer);
         var before = Snapshot();

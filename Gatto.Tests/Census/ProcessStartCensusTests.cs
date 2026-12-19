@@ -24,6 +24,7 @@ public class ProcessStartCensusTests
         ["Gatto/Cli/Update/UpdateSeam.cs"] = 1,
         ["Gatto/Core/Acquire/LlamaServerProbe.cs"] = 1,
         ["Gatto/Core/Hardware/HardwareProbe.cs"] = 1,
+        ["Gatto/Core/Home/KeyringSeal.cs"] = 1,
         ["Gatto/Core/Tools/ShellTool.cs"] = 1,
         ["Gatto/Roles/Serve/ServeManager.cs"] = 2,
     };
