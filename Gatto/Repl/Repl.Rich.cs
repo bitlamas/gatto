@@ -51,7 +51,7 @@ public sealed partial class Repl
         var altScreen = painter.AltScreen;
         //the mouse-capture console mode, entered with the alt screen and restored on every path it goes away, null means no capture
         var inputMode = mouseEnabled
-            ? new Gatto.Terminal.ConsoleInputMode(modeControl ?? new Gatto.Terminal.Win32ConsoleModeControl())
+            ? new Gatto.Terminal.ConsoleInputMode(modeControl ?? Gatto.Terminal.ConsoleNatives.ModeControl())
             : null;
         var ticker = new ChromeTicker(painter, gate, slotsReader);
         _loginWait = open => { if (open) ticker.BeginUserWait(); else ticker.EndUserWait(); };
@@ -212,7 +212,7 @@ public sealed partial class Repl
         });
 
         //a failed copy leaves the selection alone, Win32Clipboard.TrySet never throws. the selection needs no wiring, the compositor reads the painter's SelectionController each paint and clears itself on reflow
-        var clip = clipboard ?? new Gatto.Terminal.Win32Clipboard();
+        var clip = clipboard ?? Gatto.Terminal.ConsoleNatives.Clipboard();
         void Copy()
         {
             lock (gate)

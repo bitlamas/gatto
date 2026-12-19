@@ -1,3 +1,6 @@
 bin/
 obj/
 *.user
+
+# working journal for the linux port, local only
+LINUX-JOURNAL.md

@@ -936,10 +936,10 @@ public static class GattoApp
                     //with mouse capture on the pump reads the native console source, with it off the plain key source
                     var mouseEnabled = config.Mouse && config.AltScreen;
                     IInputSource source = mouseEnabled
-                        ? new ConsoleInputSource(new Win32ConsoleInputReader())
-                        : new KeyInputSource(new ConsoleKeySource());
+                        ? new ConsoleInputSource(ConsoleNatives.Reader())
+                        : ConsoleNatives.Keys();
                     pump = new InputPump(source);
-                    deafWatch = InputDeafnessWatchdog.For(source, Console.IsInputRedirected, () => new Win32ConsoleInputWriter());
+                    deafWatch = InputDeafnessWatchdog.For(source, Console.IsInputRedirected, () => ConsoleNatives.Writer());
                     chrome = new ChromeHandle();
                     turnAbort = new TurnAbortHandle();
                     var promptSurface = new ConsoleSurface();

@@ -263,7 +263,11 @@ public sealed class GlyphSet
 
     //one detection for the resolver and the install nudge to share. it answers about the host even when unicode was forced
     public static bool IsLegacyConsole(IReadOnlyDictionary<string, string?> env) =>
-        !Set(env, "WT_SESSION") && !Set(env, "TERM_PROGRAM");
+        !Set(env, "WT_SESSION") && !Set(env, "TERM_PROGRAM") && !IsLinuxTerminal(env);
+
+    //a Linux terminal names itself in TERM. the bare text console draws few glyphs, and dumb promises nothing
+    private static bool IsLinuxTerminal(IReadOnlyDictionary<string, string?> env) =>
+        OperatingSystem.IsLinux() && env.TryGetValue("TERM", out var term) && term is { Length: > 0 } and not ("linux" or "dumb");
 
     //the host's environment read one way, the dictionary is case-insensitive on purpose. a differently-spelled variable mustn't read as unset
     public static IReadOnlyDictionary<string, string?> HostEnv() =>
