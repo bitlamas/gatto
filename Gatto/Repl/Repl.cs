@@ -147,7 +147,7 @@ public sealed partial class Repl(
     //gatto.json turns wild on for every launch, so /wild never can end this session's wild and not the next launch's
     bool wildFromHome = false,
     Func<bool>? wildPersisted = null,   //whether the home holds a wild grant for this folder, read before /wild never clears it
-    Gatto.Core.Sandbox.SandboxState? sandbox = null,   //the process's sandbox, which /sandbox reads and turns on. null off Windows
+    Gatto.Core.Sandbox.SandboxState? sandbox = null,   //the process's sandbox, which /sandbox reads and turns on. null off Windows and Linux
     //the role a bare launch runs from this home, and the rule names a role only when it is not this one. null names every role
     string? defaultRole = null,
     //d on /model writes the cursor row's level beside its model, through the caller since Repl never sees Roles. null writes no level

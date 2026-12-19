@@ -532,7 +532,7 @@ public static class GattoApp
         //the sandbox lives as long as the launch, so its labels come off when the session ends
         public void Dispose()
         {
-            if (OperatingSystem.IsWindows()) sandbox?.Dispose();
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) sandbox?.Dispose();
         }
 
         private int? LoadHome()
@@ -1058,11 +1058,11 @@ public static class GattoApp
         //the sandbox is one per process: the command line, then the home, then a .gatto.json up the path, and none of them turns it off
         private async Task StartSandboxAsync()
         {
-            if (!OperatingSystem.IsWindows())
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
             {
                 //asked for and not there must be said, or the user trusts a wall that does not exist
                 if (SandboxSource(args.Sandbox, config.Sandbox, cwd) is { } asked)
-                    sandboxLine = TermText.Sanitize($"sandbox did not start: it works on Windows only for now, so commands run without it (asked for by {asked})");
+                    sandboxLine = TermText.Sanitize($"sandbox did not start: it works on Windows and Linux only for now, so commands run without it (asked for by {asked})");
                 return;
             }
             var sandboxFolders = SandboxFoldersOverride.Value ?? SandboxFoldersDefault;
@@ -1701,6 +1701,7 @@ public static class GattoApp
 
     //the residue sweep and the plant each walk a packages folder's every entry, so an interactive launch draws them on the serve start's live line, one line for both. -p passes no line
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
     internal static async Task<string?> PrepareSandboxAsync(Gatto.Core.Sandbox.SandboxState sandbox, string? source, TickLine? line, GlyphSet glyphs, Theme? theme)
     {
         var residue = sandbox.HasResidue();

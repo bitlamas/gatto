@@ -26,6 +26,25 @@ internal static class SandboxRefusal
 
     public const string RegistryLine = "sandbox: writes to the registry are refused.";
 
+    public const string SocketLine = "sandbox: Docker, the desktop bus and other local services are out of reach.";
+
+    //what a Linux result gains: the kernel names a refused write in one way, and a hidden service is named by the program that missed it
+    public static string? LinuxNote(string stderr, string project)
+    {
+        var flat = Flatten(stderr);
+        if (flat.Contains("Read-onlyfilesystem", StringComparison.OrdinalIgnoreCase) || flat.Contains("EROFS", StringComparison.Ordinal)) return LinuxWriteLine(project);
+        return flat.Contains("docker.sock", StringComparison.Ordinal) || flat.Contains("podman.sock", StringComparison.Ordinal)
+            || flat.Contains("Failedtoconnectto", StringComparison.Ordinal) && flat.Contains("bus", StringComparison.Ordinal) ? SocketLine : null;
+    }
+
+    public static string LinuxWriteLine(string project) =>
+        $"sandbox: writes outside {project}, /tmp, the NuGet cache and sandbox_grants are refused.";
+
+    //a server left running with & is gone before the next command, and the model would look for it
+    public const string EndedLine = "sandbox: what a command leaves running ends with it; run a server with background true.";
+
+    internal static bool LeavesRunning(string command) => System.Text.RegularExpressions.Regex.IsMatch(command, @"(?<![&>|<\\])&(?![&>])|\b(?:nohup|setsid|disown)\b");
+
     //null when nothing matched, one line otherwise, the registry's when the refusal names a key. whitespace goes before matching, since a long id wraps at the console's width
     public static string? Note(string stderr, string project, IReadOnlyList<string>? roots = null, bool scratch = false)
     {

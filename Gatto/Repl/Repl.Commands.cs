@@ -539,7 +539,7 @@ public sealed partial class Repl
     //the mode is for the process: /sandbox says its state, on turns it on, and off names what keeps it on
     internal SystemLine HandleSandbox(string arg)
     {
-        if (sandbox is null || !OperatingSystem.IsWindows()) return "sandbox off";
+        if (sandbox is null || !(OperatingSystem.IsWindows() || OperatingSystem.IsLinux())) return "sandbox off";
         switch (arg)
         {
             case "":

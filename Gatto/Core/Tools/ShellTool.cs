@@ -116,6 +116,12 @@ public sealed class ShellTool : ITool
             var launch = Gatto.Core.Sandbox.SandboxLaunch.Start(box, startInfo, PowerShellUtf8.WithPrelude(command, sandbox: true));
             return new Started(launch.Process, launch.Stdout, launch.Stderr, launch, launch.JobHandle, box.Project ?? ctx.Cwd, box.Roots, box.Scratch);
         }
+        if (OperatingSystem.IsLinux() && ctx.Sandbox is { On: true } wall)
+        {
+            var behind = wall.LaunchLinux(startInfo);
+            behind.StandardInput.Close();
+            return new Started(behind, behind.StandardOutput, behind.StandardError, null, null, wall.Project ?? ctx.Cwd, wall.Roots);
+        }
         //a question such as sudo's for a password would go unseen, and the keys typed to it would reach gatto as a message
         if (!OwnSession.Wrap(startInfo))
             throw new InvalidOperationException("commands need the setsid program, which the util-linux package has");
@@ -187,6 +193,8 @@ public sealed class ShellTool : ITool
                 IsError: true, Gloss: TimedOutGloss);
         }
         var text = note + Compose(outText, errText, exit, pipeHeld, sandboxProject, sandboxRoots, scratch: scratch);
+        if (sandboxProject is not null && !OperatingSystem.IsWindows() && Gatto.Core.Sandbox.SandboxRefusal.LeavesRunning(command))
+            text += Environment.NewLine + Gatto.Core.Sandbox.SandboxRefusal.EndedLine;
         return new ToolResult(text, IsError: exit != 0, Gloss: $"exit {exit}");
     }
 
@@ -199,7 +207,8 @@ public sealed class ShellTool : ITool
         var sb = new StringBuilder(outText);
         if (errText.Length > 0) sb.AppendLine().AppendLine(StderrMarker).Append(errText);
         //the model reads why the write failed, the error itself stays and so does the exit code's verdict
-        if (sandboxProject is not null && Gatto.Core.Sandbox.SandboxRefusal.Note(errText, sandboxProject, sandboxRoots, scratch) is { } refusal)
+        if (sandboxProject is not null && (OperatingSystem.IsLinux() ? Gatto.Core.Sandbox.SandboxRefusal.LinuxNote(errText, sandboxProject)
+                : Gatto.Core.Sandbox.SandboxRefusal.Note(errText, sandboxProject, sandboxRoots, scratch)) is { } refusal)
             sb.AppendLine().Append(refusal);
         if (pipeHeld) sb.AppendLine().Append(PipeHeldNote);
         if (exitCode != 0 && !timedOut) sb.AppendLine().Append($"(exit code {exitCode})");   //a killed command's exit code is gatto's
