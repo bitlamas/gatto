@@ -6,7 +6,6 @@ namespace Gatto.Core.Home;
 //the Linux seal: AES-GCM under one random key the desktop keyring holds (GNOME Keyring, KWallet, KeePassXC), reached through libsecret's own tool. no keyring, no secret
 public sealed class KeyringSeal : ISecretSeal
 {
-    private const string Tool = "/usr/bin/secret-tool";
     private const byte Version = 1;
     private const int KeyBytes = 32, NonceBytes = 12, TagBytes = 16, Head = 1 + NonceBytes + TagBytes;
 
@@ -103,9 +102,9 @@ public sealed class KeyringSeal : ISecretSeal
     //the key crosses on stdin and stdout and never as an argument, which any process could list
     private static (int, string, string) RunTool(string[] args, string? input)
     {
-        if (!File.Exists(Tool))
-            throw new GattoConfigException("gatto keeps secrets under a key in the system keyring, and needs secret-tool to reach it. Install libsecret (libsecret-tools on Debian and Ubuntu)");
-        var start = new ProcessStartInfo(Tool)
+        if (PathTool.Find("secret-tool") is not { } tool)
+            throw new GattoConfigException("gatto keeps secrets under a key in the system keyring, and needs the program secret-tool to reach it. Install libsecret, or libsecret-tools where your distribution splits it");
+        var start = new ProcessStartInfo(tool)
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
         };

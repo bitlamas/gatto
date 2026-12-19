@@ -108,7 +108,7 @@ internal static class ModelSwitch
     //two paths naming the same file, compared normalized and case-insensitively, with a malformed path answering no instead of throwing
     private static bool Same(string a, string b)
     {
-        try { return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase); }
+        try { return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), Gatto.Core.PathCase.Comparison); }
         catch (Exception) { return false; }
     }
 }

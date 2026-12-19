@@ -82,7 +82,7 @@ public class LlamaAssetSteeringTests
         Assert.Null(a.CudartZipName);
     }
 
-    //the windows and the linux x64 assets the pinned release publishes, so a pin bump fails this list until someone reads the new release page
+    //the windows and the linux assets the pinned release publishes, so a pin bump fails this list until someone reads the new release page
     private static readonly string[] Published =
     [
         "cudart-llama-bin-win-cuda-12.4-x64.zip",
@@ -106,6 +106,10 @@ public class LlamaAssetSteeringTests
         "llama-b13418-bin-ubuntu-rocm-10.0-x64.tar.gz",
         "llama-b13418-bin-ubuntu-vulkan-x64.tar.gz",
         "llama-b13418-bin-ubuntu-x64.tar.gz",
+        "cudart-llama-b13418-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+        "llama-b13418-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+        "llama-b13418-bin-ubuntu-vulkan-arm64.tar.gz",
+        "llama-b13418-bin-ubuntu-arm64.tar.gz",
     ];
 
     //a steered name the release does not publish is a download that fails on the user's machine, far from the choice that made it.
@@ -119,13 +123,13 @@ public class LlamaAssetSteeringTests
         foreach (var budget in new ulong[] { 8_000_000_000, 0 })
             foreach (var topology in new[] { MemoryTopology.Discrete, MemoryTopology.Unified })
             {
-                foreach (var linux in new[] { false, true })
+                foreach (var (linux, arm) in new[] { (false, false), (true, false), (true, true) })
                 {
-                    var a = LlamaAssetSteering.Choose(Machine(budget, vendor, topology), linux);
+                    var a = LlamaAssetSteering.Choose(Machine(budget, vendor, topology), linux, arm);
                     Assert.Contains(a.ZipName, Published);
                     if (a.CudartZipName is { } c) Assert.Contains(c, Published);
                     foreach (var name in new[] { a.ZipName, a.CudartZipName })
-                        if (name is not null) Assert.Contains(linux ? "-ubuntu-" : "-win-", name, StringComparison.Ordinal);
+                        if (name is not null) { Assert.Contains(linux ? "-ubuntu-" : "-win-", name, StringComparison.Ordinal); Assert.Contains(arm ? "arm64." : "x64.", name, StringComparison.Ordinal); }
                 }
             }
     }

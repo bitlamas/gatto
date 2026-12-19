@@ -166,7 +166,7 @@ internal static class WriteSetApply
         string? note = null;
         if (projector is { Length: > 0 } enc
             && string.Equals(Path.GetDirectoryName(Path.GetFullPath(enc)),
-                Path.GetDirectoryName(Path.GetFullPath(ggufPath)), StringComparison.OrdinalIgnoreCase))
+                Path.GetDirectoryName(Path.GetFullPath(ggufPath)), Gatto.Core.PathCase.Comparison))
         {
             var moved = Gatto.Core.Acquire.ModelAdoption.MoveAsync(
                 new Gatto.Core.Acquire.AdoptionRequest(enc, destDir, _ => { }),

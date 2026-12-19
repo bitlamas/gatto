@@ -68,7 +68,7 @@ public static class ImagePaste
 
             default:
                 //pastes images only, so nothing to paste says so and points at Ctrl+V rather than adding a second text path
-                return new Result(Array.Empty<ImageRef>(), "nothing to paste — Ctrl+V pastes text");
+                return new Result(Array.Empty<ImageRef>(), clipboard.Missing ?? "nothing to paste — Ctrl+V pastes text");
         }
     }
 

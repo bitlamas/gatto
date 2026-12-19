@@ -12,7 +12,7 @@ public sealed class RecallMemoryTool : ITool
     public string Name => "recall_memory";
 
     public string Description =>
-        "Search this project's past sessions and memory files (.gatto\\memory\\); returns " +
+        "Search this project's past sessions and memory files (" + OsWords.Say(".gatto\\memory\\", ".gatto/memory/") + "); returns " +
         "pointers and short excerpts, never full turns. Results name absolute file paths " +
         "readable with read_file; limit defaults to 5.";
 

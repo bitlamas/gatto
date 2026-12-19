@@ -146,7 +146,7 @@ public static class ModelScaffold
         catch (Exception) { return null; }
 
         foreach (var (path, id) in ConfiguredByPath(modelsDir))
-            if (string.Equals(path, full, StringComparison.OrdinalIgnoreCase)) return id;
+            if (string.Equals(path, full, Gatto.Core.PathCase.Comparison)) return id;
         return null;
     }
 
@@ -208,7 +208,7 @@ public static class ModelScaffold
             .Where(e => string.Equals(e.Id, wanted, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (held.Count > 0)
-            return held.Any(e => string.Equals(e.Path, resolved, StringComparison.OrdinalIgnoreCase))
+            return held.Any(e => string.Equals(e.Path, resolved, Gatto.Core.PathCase.Comparison))
                 ? null : held[0].Id;
 
         //the directory exists but won't load, and Create would still throw on it
@@ -271,7 +271,7 @@ public static class ModelScaffold
         return ggufFiles
             .Select(Path.GetFullPath)
             .Select(ResolveShardOne)                      //shard 2 and 3 collapse onto shard 1
-            .Distinct(StringComparer.OrdinalIgnoreCase)    //the collapsed paths are deduped, so a sharded set counts once
+            .Distinct(Gatto.Core.PathCase.Comparer)    //the collapsed paths are deduped, so a sharded set counts once
             .Where(p => !modeled.Contains(p))
             .Where(IsServable)                             //a projector or an embedding GGUF fails IsServable, so it never reaches the picker
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)

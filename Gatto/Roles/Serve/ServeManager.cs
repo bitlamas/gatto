@@ -177,7 +177,7 @@ public sealed class ServeManager
         if (string.IsNullOrWhiteSpace(serverPath) || !File.Exists(serverPath))
             throw new GattoConfigException(overridden
                 ? $"model '{model.Id}' sets llama_server to '{serverPath}' which doesn't exist"
-                : "set llama_server in gatto.json to your llama-server.exe path");
+                : $"set llama_server in gatto.json to your {Gatto.Core.OsWords.Server} path");
 
         //refuse only when this model's own server is live, before the listing runs the engine. a stale or recycled record is overwritten
         if (LiveRecordOf(model.Id) is { } existing) return Refuse(existing, listener);
@@ -990,11 +990,23 @@ public sealed class ServeManager
     //limited query access reads an elevated process too, and the file time is the number any other reader of the record computes
     internal static long? CreationTime(int pid)
     {
+        if (OperatingSystem.IsLinux()) return LinuxCreationTime(pid);
         if (!OperatingSystem.IsWindows()) return null;
         var handle = OpenProcess(ProcessQueryLimitedInformation, false, pid);
         if (handle == IntPtr.Zero) return null;
         try { return GetProcessTimes(handle, out var created, out _, out _, out _) ? created : null; }
         finally { CloseHandle(handle); }
+    }
+
+    //field 22 of the stat line, in ticks since the boot. the name before it may hold spaces and brackets, so the count starts after the last one
+    private static long? LinuxCreationTime(int pid)
+    {
+        try
+        {
+            var stat = File.ReadAllText(Path.Combine("/proc", pid.ToString(CultureInfo.InvariantCulture), "stat"));
+            return long.TryParse(stat[(stat.LastIndexOf(')') + 2)..].Split(' ')[19], CultureInfo.InvariantCulture, out var ticks) ? ticks : null;
+        }
+        catch (Exception) { return null; }
     }
 
     private const uint ProcessQueryLimitedInformation = 0x1000;

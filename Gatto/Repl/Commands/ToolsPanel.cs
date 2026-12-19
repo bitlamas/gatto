@@ -14,7 +14,7 @@ internal static class ToolsPanel
         ["edit_file"] = "replace one exact string in a file",
         ["glob"] = "find files by pattern",
         ["grep"] = "search file contents",
-        ["shell"] = "run a PowerShell command",
+        ["shell"] = Gatto.Core.OsWords.Say("run a PowerShell command", "run a bash command"),
         ["memory_write"] = "save or retire a project fact",
         ["recall_memory"] = "search past sessions and memory",
         ["run_agent"] = "run a role on a task",

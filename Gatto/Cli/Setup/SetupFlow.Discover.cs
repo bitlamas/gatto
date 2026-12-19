@@ -63,7 +63,7 @@ internal sealed partial class SetupFlow
     //a typed .gguf the sweep found is adopted, and anything else answers with the local shelf and its invitation, so an empty folder says so
     private SetupScreen AfterTyped(string root) =>
         root.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
-        && _discovered.FirstOrDefault(m => string.Equals(m.Path, root, StringComparison.OrdinalIgnoreCase)) is { } named
+        && _discovered.FirstOrDefault(m => string.Equals(m.Path, root, Gatto.Core.PathCase.Comparison)) is { } named
             ? Adopt(named)
             : DiscoveredScreen(heading: null, invitation: true);
 
@@ -195,7 +195,7 @@ internal sealed partial class SetupFlow
         _pickedFromLocal = true;
         var path = _localChoice ?? RowFileFor(group, HardwareClass(), LoadedPath(), Memo(probes.ExistingModelFor)).File.Path;
         _localChoice = null;
-        return Adopt(group.Files.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase))
+        return Adopt(group.Files.FirstOrDefault(f => string.Equals(f.Path, path, Gatto.Core.PathCase.Comparison))
             ?? throw new InvalidOperationException($"{DiscoveredKey} chose {path}, which is not one of the row's files"));
     }
 
@@ -300,8 +300,8 @@ internal sealed partial class SetupFlow
         var rows = new List<SetupRow>
         {
             //state the fact and why it matters, don't tell the user they should move
-            new("This model is in your Downloads folder, which Windows can be set to clean out "
-                + "automatically."),
+            new("This model is in your Downloads folder, which " + Gatto.Core.OsWords.Say("Windows can be set to clean out "
+                + "automatically.", "is easy to clean out by accident.")),
         };
 
         if (offer.StorageSense == "armed") //storage sense informs, it never gates
@@ -443,7 +443,7 @@ internal sealed partial class SetupFlow
 
         return Emit(new SetupScreen.Ask(
             CustomBuildPathKey,
-            "Where is that llama-server.exe?",
+            $"Where is that {Gatto.Core.OsWords.Server}?",
             Validate: LlamaPathComplaint,
             Placeholder: LlamaPathPlaceholder), CustomBuildPathKey);
     }
@@ -454,7 +454,7 @@ internal sealed partial class SetupFlow
         _awaiting = null;
         var result = probes.VerifyLlamaServer(typed);
         if (LlamaProbeComplaint(result.Shape, probes.ChooseLlamaAsset()?.CudartZipName is not null,
-                steeredDoor: false, result.VcRuntimeAbsent, result.SiblingName)
+                steeredDoor: false, result.VcRuntimeAbsent, result.SiblingName, result.Detail)
             is { } complaint)
             return Emit(new SetupScreen.Ask(
                 CustomBuildPathKey, complaint,
@@ -559,7 +559,7 @@ internal sealed partial class SetupFlow
     private string? KnownHashFor(FoundModel model)
     {
         if (_knownHash is not { } known || !string.Equals(System.IO.Path.GetFullPath(known.Path),
-                System.IO.Path.GetFullPath(model.Path), StringComparison.OrdinalIgnoreCase))
+                System.IO.Path.GetFullPath(model.Path), Gatto.Core.PathCase.Comparison))
             return null;
         var now = StatOf(model.Path);
         return now is null || known.Size is null || (now.Value.Size == known.Size && now.Value.Written == known.Written)

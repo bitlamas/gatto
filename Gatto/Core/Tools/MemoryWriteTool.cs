@@ -10,7 +10,7 @@ public sealed class MemoryWriteTool(Func<int> indexBudgetTokens) : ITool
 
     //the gated wording, copied verbatim, don't reword it without a gate
     public string Description =>
-        "Save, revise, or retire one durable project fact in persistent memory (.gatto\\memory\\), " +
+        "Save, revise, or retire one durable project fact in persistent memory (" + OsWords.Say(".gatto\\memory\\", ".gatto/memory/") + "), " +
         "listed from the next session or /new — not this one. One fact per slug; a fact's first line " +
         "is auto-listed in every future session's Memory block, so revising means writing the same " +
         "slug again, never adding a duplicate. Args: slug (lowercase-hyphen name; reuse an existing " +

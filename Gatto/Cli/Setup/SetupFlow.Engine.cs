@@ -432,7 +432,7 @@ internal sealed partial class SetupFlow
 
     //the one typed-row placeholder for every engine screen that takes a path, so the door reads the same everywhere. take the glyph set as an argument rather than a const, tests must name the vocabulary they assert
     internal static string LlamaDoorPlaceholderOf(Gatto.Terminal.GlyphSet g) =>
-        $"type the path to llama-server.exe{g.Ellipsis}";
+        $"type the path to {Gatto.Core.OsWords.Server}{g.Ellipsis}";
 
     //the hub shelf's typed row, taken from the drawn corpus rather than written anew
     internal static string ShelfDoorPlaceholderOf(Gatto.Terminal.GlyphSet g) =>
@@ -492,7 +492,7 @@ internal sealed partial class SetupFlow
             "not the server",
         Gatto.Core.Acquire.ProbeShape.NotClassic => "it did not answer as the server",
         Gatto.Core.Acquire.ProbeShape.TimedOut => "it did not answer in time",
-        Gatto.Core.Acquire.ProbeShape.DllNotFound => "this Windows could not load it",
+        Gatto.Core.Acquire.ProbeShape.DllNotFound => $"this {Gatto.Core.OsWords.Os} could not load it",
         _ => "gatto could not run it",
     };
 
@@ -543,7 +543,7 @@ internal sealed partial class SetupFlow
         arm.Options,
         BodyRows:
         [
-            new SetupRow("llama-server.exe is already on this machine.", Glyph: RowGlyph.Good),
+            new SetupRow($"{Gatto.Core.OsWords.Server} is already on this machine.", Glyph: RowGlyph.Good),
             "",
             EngineFacts.Row(EngineFacts.Found, Shown(path)),
             //spell the build through ReleaseName, the probe captures what the banner said while gatto writes the b form elsewhere
@@ -675,7 +675,7 @@ internal sealed partial class SetupFlow
 
         var result = probes.VerifyLlamaServer(exe);
         if (LlamaProbeComplaint(result.Shape, offer.Pick.CudartZipName is not null,
-                steeredDoor: true, result.VcRuntimeAbsent, result.SiblingName) is { } complaint)
+                steeredDoor: true, result.VcRuntimeAbsent, result.SiblingName, result.Detail) is { } complaint)
             return Failed(result.Shape, complaint, exe);
 
         var verified = result.Ran ?? exe;
@@ -698,8 +698,8 @@ internal sealed partial class SetupFlow
             EngineFacts.Row("fetched", zipName + $" {Glyphs.Dot} digest matched", lift: zipName),
             EngineFacts.Row("into", Shown(offer.Into)),
             EngineFacts.Row(EngineFacts.Checked,
-                $"{Gatto.Roles.Serve.EngineSearch.ExeName} ran, the path gatto writes to its config is "
-                + "the .exe that ran"),
+                $"{Gatto.Core.OsWords.Server} ran, the path gatto writes to its config is "
+                + Gatto.Core.OsWords.Say("the .exe that ran", "the file that ran")),
             //keep the closing blank, without it the last fact sits directly on the footer rule
             "",
         ],
@@ -766,7 +766,7 @@ internal sealed partial class SetupFlow
             [
                 "Couldn't read this machine well enough to pick a llama.cpp build.",
                 "",
-                $"You can download any llama.cpp {(OperatingSystem.IsLinux() ? "Linux" : "Windows")} build and point gatto at {Gatto.Core.Acquire.LlamaSiblings.ServerName}.",
+                $"You can download any llama.cpp {Gatto.Core.OsWords.Os} build and point gatto at {Gatto.Core.OsWords.Server}.",
                 "",
                 //name where to get a build, this branch has the least to go on. the url comes straight from LlamaAssetSteering
                 new("All builds:", RowTone.Aside),
@@ -777,12 +777,12 @@ internal sealed partial class SetupFlow
             SteerKey);
 
     //hint pasting rather than typing, people paste paths and a pasted folder works too. name a folder, the screen above tells the user to extract into one
-    internal const string LlamaPathPlaceholder = @"Type or paste the path, e.g. C:\llama";
+    internal static string LlamaPathPlaceholder => "Type or paste the path, e.g. " + Gatto.Core.OsWords.Say(@"C:\llama", "~/llama");
 
     //the one home for the path rule, shared by the three screens that ask for a path.
     private static string? LlamaPathComplaint(string typed) =>
         Gatto.Roles.Serve.LlamaAssetSteering.NormalizePath(typed).Length == 0
-            ? "Paste the path to llama-server.exe"
+            ? $"Paste the path to {Gatto.Core.OsWords.Server}"
             : null;
 
     //drive every branch off ProbeShape rather than parsing the output, and leave the cuda-no-device shape out until a real run captures it
@@ -790,7 +790,7 @@ internal sealed partial class SetupFlow
     {
         var result = probes.VerifyLlamaServer(path);
         if (LlamaProbeComplaint(result.Shape, probes.ChooseLlamaAsset()?.CudartZipName is not null,
-                steeredDoor: true, result.VcRuntimeAbsent, result.SiblingName)
+                steeredDoor: true, result.VcRuntimeAbsent, result.SiblingName, result.Detail)
             is { } complaint) return Failed(result.Shape, complaint, path);
 
         //write the exe the probe ran, writing back the folder would store a path that cannot start a server while claiming verification
@@ -805,7 +805,7 @@ internal sealed partial class SetupFlow
     //the one home for what each probe shape means, shared by both verification paths. the cudart cause is certain only on the steered door
     private static string? LlamaProbeComplaint(
         Gatto.Core.Acquire.ProbeShape shape, bool cudartExpected, bool steeredDoor,
-        bool vcRuntimeAbsent, string? sibling) => shape switch
+        bool vcRuntimeAbsent, string? sibling, string? detail) => shape switch
     {
         Gatto.Core.Acquire.ProbeShape.ClassicServer => null,
 
@@ -824,9 +824,14 @@ internal sealed partial class SetupFlow
             "That build starts and immediately stops, its CUDA runtime is missing. "
             + "Extract the cudart zip into the SAME folder.",
 
+        //the published builds need a glibc system of their age, and a distribution's own package fits it by construction
+        Gatto.Core.Acquire.ProbeShape.DllNotFound when !cudartExpected && Gatto.Core.OsWords.Say("", "other") is { Length: > 0 } =>
+            $"That build {detail ?? "could not start"}. "
+            + "Install what is missing with your package manager, or type the path to a llama-server made for your distribution.",
+
         //name no cause without a discriminator, so the sentence states what was observed and offers a conditional hint.
         Gatto.Core.Acquire.ProbeShape.DllNotFound =>
-            $"That build starts and immediately stops, {(OperatingSystem.IsLinux() ? "Linux" : "Windows")} says a file it needs is missing. "
+            $"That build starts and immediately stops, {Gatto.Core.OsWords.Os} says a file it needs is missing. "
             + "Check that everything from the download was extracted into the same folder."
             + (cudartExpected
                 ? " If this is a CUDA build, it also needs the cudart zip extracted beside it."
@@ -835,12 +840,12 @@ internal sealed partial class SetupFlow
         //three programs are called llama.cpp and only one shape works, so the sentence names the file to look for.
         Gatto.Core.Acquire.ProbeShape.NotClassic =>
             "That runs, but it isn't the llama-server gatto drives, some builds ship "
-            + "a single combined program instead. Look for llama-server.exe specifically.",
+            + $"a single combined program instead. Look for {Gatto.Core.OsWords.Server} specifically.",
 
         Gatto.Core.Acquire.ProbeShape.TimedOut =>
             "That didn't answer in time. If it's on a network drive, try a local copy.",
 
-        _ => "Couldn't run that, check the path points at llama-server.exe itself.",
+        _ => $"Couldn't run that, check the path points at {Gatto.Core.OsWords.Server} itself.",
     };
 
     //two failure arms, re-checking the same path helps only when the file is right, otherwise the typed door is the only move

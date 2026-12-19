@@ -48,7 +48,7 @@ internal static class EngineSearch
         if (string.IsNullOrWhiteSpace(exe)) return;
 
         if (System.IO.File.Exists(exe)
-            && !found.Any(f => string.Equals(f.Path, exe, StringComparison.OrdinalIgnoreCase)))
+            && !found.Any(f => string.Equals(f.Path, exe, Gatto.Core.PathCase.Comparison)))
             found.Add(new FoundEngine(exe, null, gattoFolder));
     }
 

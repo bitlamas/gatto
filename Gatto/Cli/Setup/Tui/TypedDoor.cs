@@ -51,10 +51,11 @@ internal static class TypedDoor
         return DoorInput.Search;
     }
 
-    //only Windows shapes count, so a bare org/name stays a repo id and a forward slash alone proves nothing
+    //a bare org/name stays a repo id, so a forward slash counts only at the start, and only where a path can start with one
     private static bool LooksLikePath(string s) =>
         s.Contains('\\', StringComparison.Ordinal)
         || (s.Length >= 2 && char.IsAsciiLetter(s[0]) && s[1] == ':')
+        || (s.StartsWith('/') && !OperatingSystem.IsWindows())
         || s.StartsWith('.')
         || s.StartsWith('~')
         || s.Contains(".gguf", StringComparison.OrdinalIgnoreCase)

@@ -14,6 +14,7 @@ internal static class TestTempRoot
     [ModuleInitializer]
     internal static void Redirect()
     {
+        Gatto.Core.OsWords.DefaultSaysWindows = true;   //the goldens hold the Windows words, and the Linux ones have tests of their own
         var system = Path.GetTempPath();
         SweepFinishedRuns(system);
         Root = Directory.CreateDirectory(Path.Combine(system, Prefix + Environment.ProcessId)).FullName;

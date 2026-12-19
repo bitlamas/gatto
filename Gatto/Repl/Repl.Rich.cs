@@ -118,7 +118,7 @@ public sealed partial class Repl
             ctx.RecordUsedTokens(ContextBudget.UsedTokens(messages, _usageState));
             ctx.RecordEstimate(ContextBudget.Estimate(messages), contextBudget);
             //the Alt+V hint is listed while the clipboard holds an image, ahead of the focus hint, and the check is safe on every refresh
-            var pasteImage = _clipboardImages?.Available() is not null and not Gatto.Terminal.ClipboardImageKind.None;
+            var pasteImage = _clipboardImages?.Hint() is not null and not Gatto.Terminal.ClipboardImageKind.None;
             IReadOnlyList<HintKind> lastKinds;
             bool cellOn;
             lock (gate) { lastKinds = painter.LastHintKinds; cellOn = BackgroundFactsNow(editor).CellOn; }

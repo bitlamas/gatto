@@ -41,7 +41,7 @@ internal static class LocalShelf
         foreach (var f in g.Files)
         {
             var dir = System.IO.Path.GetDirectoryName(f.Path) ?? "";
-            var at = folders.FindIndex(x => string.Equals(x.Folder, dir, StringComparison.OrdinalIgnoreCase));
+            var at = folders.FindIndex(x => string.Equals(x.Folder, dir, Gatto.Core.PathCase.Comparison));
             if (at < 0) folders.Add((dir, [f])); else folders[at].Files.Add(f);
         }
         return folders;
@@ -140,7 +140,7 @@ internal static class LocalShelf
         string? activePath, Func<FoundModel, bool> listed, int ctxForFit = 4096, long? totalParams = null)
     {
         if (g.Files.FirstOrDefault(served) is { } s) return s;
-        if (activePath is not null && g.Files.FirstOrDefault(f => string.Equals(f.Path, activePath, StringComparison.OrdinalIgnoreCase)) is { } active)
+        if (activePath is not null && g.Files.FirstOrDefault(f => string.Equals(f.Path, activePath, Gatto.Core.PathCase.Comparison)) is { } active)
             return active;
         //a partial set is never chosen by the later rules while a complete file of the row exists
         var complete = g.Files.Where(f => f.IsComplete).ToList();

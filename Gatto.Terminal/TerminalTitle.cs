@@ -52,7 +52,7 @@ public sealed class TerminalTitle : ITerminalTitle
     public void Apply(string title)
     {
         //check IsWindows() at runtime instead of the attribute (the analyzer sees it too, so callers need no annotation)
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) { ApplyEscape(title); return; }
         try
         {
             if (!_applied) { _saved = Console.Title; _applied = true; }
@@ -64,10 +64,30 @@ public sealed class TerminalTitle : ITerminalTitle
         }
     }
 
+    //the terminal keeps the title it had on a stack of its own, since nothing here can read it back safely. one without the stack ignores both
+    private const string PushTitle = "\x1b[22;2t", PopTitle = "\x1b[23;2t";
+
+    private void ApplyEscape(string title)
+    {
+        if (Environment.GetEnvironmentVariable("TERM") is null or "" or "dumb" or "linux") return;   //no window to name
+        Send((_applied ? "" : PushTitle) + Escape(title));
+        _applied = true;
+    }
+
+    //a folder or a session may have any name, and a control character in it would end the title and speak to the terminal
+    internal static string Escape(string title) => "\x1b]2;" + string.Concat(title.Where(c => !char.IsControl(c))) + "\x07";
+
+    private static void Send(string text)
+    {
+        try { new ConsoleSurface().Write(text); }
+        catch (Exception) { }   //a decoration, a session must not die for it
+    }
+
     public void Restore()
     {
         if (!_applied) return;
         _applied = false;
+        if (!OperatingSystem.IsWindows()) { Send(PopTitle); return; }
         if (!OperatingSystem.IsWindows() || _saved is null) return;
         try { Console.Title = _saved; } catch { }
     }

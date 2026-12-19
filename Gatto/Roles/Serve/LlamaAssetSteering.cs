@@ -65,13 +65,16 @@ internal static class LlamaAssetSteering
     private static string Bare(string url) => url["https://".Length..];
 
     //pick from the pinned table, by the graphics device's PCI vendor id
-    public static LlamaAsset Choose(HardwareClass hw) => Choose(hw, OperatingSystem.IsLinux());
+    public static LlamaAsset Choose(HardwareClass hw) =>
+        Choose(hw, OperatingSystem.IsLinux(), System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64);
 
     //the Linux builds are named after ubuntu and run on any distribution with a glibc as new. the processor build carries no word of its own there
-    internal static LlamaAsset Choose(HardwareClass hw, bool linux)
+    internal static LlamaAsset Choose(HardwareClass hw, bool linux, bool arm = false)
     {
+        var cpu = linux && arm ? "arm64" : "x64";
+        var cuda = linux && arm ? "cuda-13.5" : "cuda-12.8";   //the one CUDA the release builds for arm
         string Build(string windows, string ubuntu) => linux
-            ? $"llama-{PinnedRelease}-bin-ubuntu-{ubuntu}x64.tar.gz"
+            ? $"llama-{PinnedRelease}-bin-ubuntu-{ubuntu}{cpu}.tar.gz"
             : $"llama-{PinnedRelease}-bin-win-{windows}-x64.zip";
         var vulkan = Build("vulkan", "vulkan-");
 
@@ -83,8 +86,8 @@ internal static class LlamaAssetSteering
         //every HardwareFact is a noun phrase and every BuildName a bare adjective, and neither mentions the CUDA companion that CudartZipName already names
         if (hasGpuBudget && vendor == "10DE")
             return new LlamaAsset(
-                Build("cuda-12.4", "cuda-12.8-"),
-                linux ? $"cudart-llama-{PinnedRelease}-bin-ubuntu-cuda-12.8-x64.tar.gz" : "cudart-llama-bin-win-cuda-12.4-x64.zip",
+                Build("cuda-12.4", cuda + "-"),
+                linux ? $"cudart-llama-{PinnedRelease}-bin-ubuntu-{cuda}-{cpu}.tar.gz" : "cudart-llama-bin-win-cuda-12.4-x64.zip",
                 "an NVIDIA adapter", "CUDA");
 
         if (hasGpuBudget && vendor == "1002")
@@ -124,6 +127,9 @@ internal static class LlamaAssetSteering
         var t = input.Trim();
         if (t.Length >= 2 && ((t[0] == '"' && t[^1] == '"') || (t[0] == '\'' && t[^1] == '\'')))
             t = t[1..^1].Trim();
+        //no shell reads this text, so the ~ a Linux user types is opened here
+        if (!OperatingSystem.IsWindows() && (t == "~" || t.StartsWith("~/", StringComparison.Ordinal)))
+            t = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + t[1..];
         return t.Replace('/', Path.DirectorySeparatorChar);
     }
 

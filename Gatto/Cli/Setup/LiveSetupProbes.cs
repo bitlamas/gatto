@@ -504,7 +504,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
             var dir = System.IO.Path.GetDirectoryName(ggufPath);
             return dir is { Length: > 0 } && Directory.Exists(dir)
                 && Directory.EnumerateFiles(dir, "*.gguf").Any(p =>
-                    !string.Equals(p, ggufPath, StringComparison.OrdinalIgnoreCase) && ModelDiscovery.IsProjector(p, header: null));
+                    !string.Equals(p, ggufPath, Gatto.Core.PathCase.Comparison) && ModelDiscovery.IsProjector(p, header: null));
         }
         catch (Exception) { return false; }
     }
@@ -574,7 +574,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
             var found = ModelDiscovery.Scan(ambient, ModelDiscovery.AmbientDepth, _localReads).ToList();
             if (extraRoot is { Length: > 0 })
             {
-                var seen = found.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var seen = found.Select(f => f.Path).ToHashSet(Gatto.Core.PathCase.Comparer);
                 found.AddRange(ModelDiscovery
                     .Scan([extraRoot], ModelDiscovery.TypedDepth, _localReads)
                     .Where(f => seen.Add(f.Path)));
@@ -998,7 +998,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
     {
         try
         {
-            var root = System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(path));
+            var root = Gatto.Core.Acquire.Volume.Of(path);
             if (root is not { Length: > 0 }) return null;
             var drive = new DriveInfo(root);
             return drive.IsReady ? drive.AvailableFreeSpace : null;

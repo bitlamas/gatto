@@ -135,7 +135,7 @@ internal static class ModelDiscovery
 
         foreach (var shard in ShardSiblings(path))
         {
-            if (string.Equals(shard, path, StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(shard, path, Gatto.Core.PathCase.Comparison)) continue;
             if (!IsWeightless(ReadHeader(shard))) return false;
         }
         return true;
@@ -150,7 +150,7 @@ internal static class ModelDiscovery
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
 
             var siblings = Directory.EnumerateFiles(dir, "*.gguf")
-                .Where(p => !string.Equals(p, modelPath, StringComparison.OrdinalIgnoreCase))
+                .Where(p => !string.Equals(p, modelPath, Gatto.Core.PathCase.Comparison))
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
@@ -195,7 +195,7 @@ internal static class ModelDiscovery
     public static IReadOnlyList<FoundModel> Scan(IEnumerable<string> roots, int depth = AmbientDepth,
         LocalReadStore? disk = null)
     {
-        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   //keyed on the full path, case-insensitively, so two spellings of one file count once
+        var files = new Dictionary<string, string>(PathCase.Comparer);   //keyed on the full path, with the case rule of the OS, so two spellings of one file count once
         foreach (var root in roots)
         {
             foreach (var f in Enumerate(root, depth))

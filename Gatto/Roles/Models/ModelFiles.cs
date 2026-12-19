@@ -110,7 +110,7 @@ internal static class ModelFiles
         {
             var resolved = System.IO.Path.GetFullPath(filePath);
             return Model.Load(modelsDir, id).Profile.Files
-                .FirstOrDefault(f => string.Equals(System.IO.Path.GetFullPath(f.Path), resolved, StringComparison.OrdinalIgnoreCase))
+                .FirstOrDefault(f => string.Equals(System.IO.Path.GetFullPath(f.Path), resolved, Gatto.Core.PathCase.Comparison))
                 is { } entry ? LiveKey(entry) : null;
         }
         catch (Exception) { return null; }   //a broken profile shows no mark, the shelf is not where it gets reported

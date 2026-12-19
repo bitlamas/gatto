@@ -39,8 +39,11 @@ internal static class LlamaServerProbe
                 VcRuntimeAbsent: vcRuntimeAbsent);
 
         //the Linux loader's own exit, and it names the library
-        if (exitCode == 127 && MissingLibrary.Match(stderr) is { Success: true } missing)
+        if (exitCode is not 0 && MissingLibrary.Match(stderr) is { Success: true } missing)
             return new(ProbeShape.DllNotFound, $"could not start, the library {missing.Groups[1].Value} is not on this machine");
+        //a distribution older than the build, whose C library is there and lacks a version
+        if (exitCode is not 0 && OldLibrary.Match(stderr) is { Success: true } old)
+            return new(ProbeShape.DllNotFound, $"could not start, it needs {old.Groups[1].Value} and this system's is older");
 
         if (exitCode is not 0)
             return new(ProbeShape.Failed, $"--version exited {exitCode}");
@@ -52,12 +55,14 @@ internal static class LlamaServerProbe
                 Build: banner.Groups["build"].Value);
 
         return new(ProbeShape.NotClassic,
-            "did not identify as the classic llama-server.exe gatto drives (expected a " +
-            "'version: N (sha)' or 'version: X (build N, commit sha)' banner) — if this is the unified llama.exe CLI (llama.app " +
+            $"did not identify as the classic {OsWords.Server} gatto drives (expected a " +
+            "'version: N (sha)' or 'version: X (build N, commit sha)' banner) — if this is the unified " + OsWords.Say("llama.exe", "llama") + " CLI (llama.app " +
             "installer), download the classic llama-server release instead");
     }
 
     private static readonly Regex MissingLibrary = new(@"error while loading shared libraries: ([^:\s]+):", RegexOptions.CultureInvariant);
+
+    private static readonly Regex OldLibrary = new(@"version `(\w+_[0-9.]+)' not found", RegexOptions.CultureInvariant);
 
     private static string LineAt(string text, int index)
     {
@@ -78,6 +83,9 @@ internal static class LlamaServerProbe
         var vcRuntimeAbsent = !VcRuntimePresent();
 
         var run = Capture(exePath, "--version", deadline);
+        //the file is there and the system says it is not: its loader is what is missing, as on NixOS and on musl distributions
+        if (run.StartError is not null && OperatingSystem.IsLinux() && File.Exists(exePath) && PathTool.Find(Path.GetFileName(exePath), Path.GetDirectoryName(Path.GetFullPath(exePath))) is not null)
+            return new(ProbeShape.DllNotFound, "could not start, it was built for another kind of Linux system");
         if (run.StartError is { } why) return new(ProbeShape.Failed, $"could not run: {why}");
         if (run.TimedOut) return new(ProbeShape.TimedOut, $"--version did not answer within {deadline.TotalSeconds:0}s");
         return Interpret(run.ExitCode, run.Stdout, run.Stderr, timedOut: false, vcRuntimeAbsent);

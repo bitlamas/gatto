@@ -201,7 +201,7 @@ internal sealed partial class SetupFlow
                 (IReadOnlyList<SetupRow>)[
                     //keep these as two rows, the copy's location then why the window can't find it, one paragraph wraps them together
                     new SetupRow($"A copy is already at {Shown(dir)}."),
-                    new SetupRow("Windows doesn't know to look there yet, so typing gatto in a "
+                    new SetupRow(Gatto.Core.OsWords.Os + " doesn't know to look there yet, so typing gatto in a "
                         + "new window won't work until it does."),
                     //show the version rows only when both versions can be read, a row that says unknown teaches nothing
                     .. installedHere is { Length: > 0 } iv && _repairOnly
@@ -229,7 +229,7 @@ internal sealed partial class SetupFlow
                     MapRow(ColumnLabel.To, Shown(dir)),
                     new SetupRow(""),
                     //the new-terminal line belongs on the completion screen (before a decision it reads as a caveat)
-                    new SetupRow("Your account only, Windows won't ask for administrator "
+                    new SetupRow("Your account only, " + Gatto.Core.OsWords.Say("Windows won't ask for administrator ", "it won't ask for administrator ")
                         + "permission."),
                 ],
                 //one aside from one place, appended to both branches (two copies would drift). it ends by saying this console works, or it would read as a requirement

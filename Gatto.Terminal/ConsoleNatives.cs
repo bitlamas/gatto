@@ -30,7 +30,7 @@ public sealed class OscClipboard(TextWriter terminal) : IClipboard
     }
 }
 
-//gatto can't read an image off a Linux clipboard yet, so it offers none
+//an OS with no reader here offers none, and the Linux one lives beside the paste since it starts a program
 public sealed class NoClipboardImages : IClipboardImageNative
 {
     public ClipboardImageKind Available() => ClipboardImageKind.None;

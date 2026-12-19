@@ -30,16 +30,14 @@ internal static class SpawnHandles
         }
     }
 
-    private const string Setsid = "/usr/bin/setsid";
-
     //a closed terminal hangs up every process of its session, so on Linux the engine gets one of its own. setsid becomes the engine, so the pid is the engine's
     internal static void InOwnSession(System.Diagnostics.ProcessStartInfo psi)
     {
-        if (!OperatingSystem.IsLinux() || !File.Exists(Setsid)) return;
+        if (!OperatingSystem.IsLinux() || Gatto.Core.PathTool.Find("setsid") is not { } setsid) return;
         //a file that cannot run is left to Process.Start, which says so, where setsid would start and then die
         if (!File.Exists(psi.FileName) || (File.GetUnixFileMode(psi.FileName) & UnixFileMode.UserExecute) == 0) return;
         psi.ArgumentList.Insert(0, psi.FileName);
-        psi.FileName = Setsid;
+        psi.FileName = setsid;
     }
 
     //a null, invalid or console pseudo handle reads as not inheritable and is left as it is

@@ -114,15 +114,15 @@ public static class GattoApp
     internal static string HelpText(IReadOnlyList<string> roles)
     {
         var line = string.Join(" | ", roles.Prepend(RoleFile.DefaultName));
-        if (roles.Count == 0) line += " | <any ~\\.gatto\\roles\\*.json>";
+        if (roles.Count == 0) line += " | <any " + Gatto.Core.OsWords.Say("~\\.gatto\\roles\\*.json", "~/.gatto/roles/*.json") + ">";
         return Help.Replace("{roles}", line, StringComparison.Ordinal);
     }
 
     //the null ctx is the production path, and only the outermost return holds a fatal exit open, the inbox wake exit exempt by design
     public static async Task<int> RunAsync(string[] argv) =>
         argv.Length >= 1 && argv[0] == "inbox"
-            ? await RunAsync(argv, null)
-            : FatalPause.Hold(await RunAsync(argv, null));
+            ? LinuxNeeds.Refusal(argv) ?? await RunAsync(argv, null)
+            : FatalPause.Hold(LinuxNeeds.Refusal(argv) ?? await RunAsync(argv, null));
 
     //a test's hand on the launch login's cancel, carried in its own async flow, and null in production where Esc and Ctrl+C hold it
     internal static readonly AsyncLocal<CancellationTokenSource?> LoginCancelOverride = new();
@@ -1058,7 +1058,13 @@ public static class GattoApp
         //the sandbox is one per process: the command line, then the home, then a .gatto.json up the path, and none of them turns it off
         private async Task StartSandboxAsync()
         {
-            if (!OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsWindows())
+            {
+                //asked for and not there must be said, or the user trusts a wall that does not exist
+                if (SandboxSource(args.Sandbox, config.Sandbox, cwd) is { } asked)
+                    sandboxLine = TermText.Sanitize($"sandbox did not start: it works on Windows only for now, so commands run without it (asked for by {asked})");
+                return;
+            }
             var sandboxFolders = SandboxFoldersOverride.Value ?? SandboxFoldersDefault;
             sandbox = new Gatto.Core.Sandbox.SandboxState(cwd, home, config.SandboxGrants ?? [], sandboxFolders?.NuGet, sandboxFolders?.HttpCache, sandboxFolders?.TempParent);
             //every launch that opens a session looks for labels a killed gatto left, so nothing is built on a labelled tree whether the mode is on or not

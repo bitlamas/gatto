@@ -21,6 +21,12 @@ public interface IClipboardImageNative
     //what is on the clipboard right now, answered with IsClipboardFormatAvailable, which does not open it, so a keystroke or a poll can ask safely
     ClipboardImageKind Available();
 
+    //what the status row may promise, asked on every refresh. the same answer where asking is free
+    ClipboardImageKind Hint() => Available();
+
+    //why nothing can be read on this machine, or null when it can
+    string? Missing => null;
+
     //the PNG bytes, or null. it opens the clipboard, so call it only when Available already said Png
     byte[]? ReadPng();
 
