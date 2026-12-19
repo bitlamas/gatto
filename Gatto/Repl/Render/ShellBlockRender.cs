@@ -224,7 +224,7 @@ public static class ShellBlockRender
     {
         var rows = new List<RenderedRow>();
         if (text.Length == 0) return rows;
-        var roles = theme.TrueColor ? SyntaxHighlight.Roles(CodeLanguage.PowerShell, text) : null;
+        var roles = theme.TrueColor ? SyntaxHighlight.Roles(SyntaxHighlight.CommandLanguage, text) : null;
         if (roles is not null && roles.Length != text.Length) roles = null;
         var budget = width > 0 ? Math.Max(1, width - GutterWrap.Hang.Length) : 0;
         var offset = 0;
@@ -237,7 +237,7 @@ public static class ShellBlockRender
             {
                 var seg = segs[s].Text;
                 var painted = roles is not null && string.CompareOrdinal(line, start, seg, 0, seg.Length) == 0
-                    ? theme.PaintRuns(SyntaxHighlight.Runs(text, roles, offset + start, seg.Length), Theme.ToolArgs, CodeLanguage.PowerShell)
+                    ? theme.PaintRuns(SyntaxHighlight.Runs(text, roles, offset + start, seg.Length), Theme.ToolArgs, SyntaxHighlight.CommandLanguage)
                     : theme.Paint(seg, Theme.ToolArgs);
                 rows.Add(new RenderedRow(GutterWrap.Hang + painted, s > 0, GutterWrap.Hang.Length, s > 0 ? 0 : GutterWrap.Hang.Length));
                 start += segs[s].SourceChars;

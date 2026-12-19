@@ -9,11 +9,11 @@ internal sealed record LlamaSiblings(
     private const string ResourceName = "Gatto.Core.Acquire.llama-siblings.json";
 
     //the name of the one program gatto drives, kept here because the sibling list is the release minus this and the two must agree
-    public const string ServerName = "llama-server.exe";
+    public static string ServerName { get; } = OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server";
 
     //true only for a name on the list, compared case-insensitively on the file name alone. a renamed server is not a sibling
     public bool IsSibling(string? fileName) =>
-        fileName is { Length: > 0 } && Executables.Contains(fileName);
+        fileName is { Length: > 0 } && Executables.Contains(OperatingSystem.IsWindows() ? fileName : fileName + ".exe");   //the list is read off the Windows release
 
     //a missing embedded resource throws, since an empty list would disarm the refusal of known siblings
     public static LlamaSiblings Load()

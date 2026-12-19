@@ -113,12 +113,12 @@ public sealed class RecallMemoryTool : ITool
         catch (ArgumentException) { return false; }   //an unparseable recorded cwd can't sit under any root
         r = NormalizeForCompare(root);
 
-        if (string.Equals(c, r, StringComparison.OrdinalIgnoreCase)) return true;
-        return c.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(c, r, PathCase.Comparison)) return true;
+        return c.StartsWith(r + Path.DirectorySeparatorChar, PathCase.Comparison);
     }
 
     private static bool PathEquals(string a, string b) =>
-        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), PathCase.Comparison);
 
     private static string NormalizeForCompare(string path) =>
         Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

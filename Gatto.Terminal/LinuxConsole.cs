@@ -125,7 +125,7 @@ public sealed class LinuxConsole : IConsoleInputReader, IConsoleInputWriter, ICo
 
     private static void Say(string s)
     {
-        try { Console.Out.Write(s); Console.Out.Flush(); }
+        try { new ConsoleSurface().Write(s); }
         catch (Exception) { }   //a terminal that is gone needs no mode
     }
 

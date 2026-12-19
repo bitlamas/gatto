@@ -351,7 +351,7 @@ public sealed class PermissionGate(
         var root = Path.GetFullPath(store.ProjectRoot);
         var rootTerm = Terminate(root);
         var pathTerm = Terminate(fullPath);
-        if (pathTerm.StartsWith(rootTerm, StringComparison.OrdinalIgnoreCase))
+        if (pathTerm.StartsWith(rootTerm, PathCase.Comparison))
             return root;
         return Path.GetDirectoryName(fullPath) ?? root;
     }

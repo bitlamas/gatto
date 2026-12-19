@@ -119,8 +119,8 @@ internal static class LlamaAssetSteering
         return t.Replace('/', Path.DirectorySeparatorChar);
     }
 
-    //the name every llama.cpp Windows build ships its server as
-    private const string ServerExe = "llama-server.exe";
+    //the name every llama.cpp build ships its server as on this OS
+    private static string ServerExe => Gatto.Core.Acquire.LlamaSiblings.ServerName;
 
     //a folder answers the exe question too, one level down since the zip extracts into its own folder. a path with no exe under it comes back unchanged
     public static string ResolveServerExe(string path)

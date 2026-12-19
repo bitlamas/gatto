@@ -231,9 +231,11 @@ public sealed class FreeLetterFactAttribute : FactAttribute
 //junctions and file links made through cmd, which needs no privilege for a junction
 internal static class Links
 {
-    internal static string Junction(string link, string target) => Make($"/J \"{link}\" \"{target}\"", link);
+    internal static string Junction(string link, string target) =>
+        OperatingSystem.IsWindows() ? Make($"/J \"{link}\" \"{target}\"", link) : Directory.CreateSymbolicLink(link, target).FullName;
 
-    internal static string FileLink(string link, string target) => Make($"\"{link}\" \"{target}\"", link);
+    internal static string FileLink(string link, string target) =>
+        OperatingSystem.IsWindows() ? Make($"\"{link}\" \"{target}\"", link) : File.CreateSymbolicLink(link, target).FullName;
 
     private static string Make(string args, string link)
     {

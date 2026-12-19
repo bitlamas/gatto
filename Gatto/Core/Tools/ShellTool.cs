@@ -22,23 +22,24 @@ public sealed class ShellTool : ITool
     public const string ForegroundNote = "(background is not available here; the command ran in the foreground)";
 
     public string Name => "shell";
-    public string Description => "Run a PowerShell command in the working directory; timeout_ms defaults to 120000 in the foreground, background true returns at once and the output arrives when the command ends, so a long command goes in the background.";
+    public string Description => "Run a " + (OperatingSystem.IsWindows() ? "PowerShell" : "bash") + " command in the working directory; timeout_ms defaults to 120000 in the foreground, background true returns at once and the output arrives when the command ends, so a long command goes in the background.";
     public JsonElement ParametersSchema => ToolArgs.Schema("""
         {"type":"object","properties":{"command":{"type":"string"},"timeout_ms":{"type":"integer"},"background":{"type":"boolean"}},"required":["command"]}
         """);
 
     private static readonly Lazy<string> Exe = new(() =>
     {
+        if (!OperatingSystem.IsWindows()) return File.Exists("/bin/bash") ? "/bin/bash" : "bash";
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
             if (dir.Length > 0 && File.Exists(Path.Combine(dir.Trim(), "pwsh.exe")))
                 return "pwsh.exe";
         return "powershell.exe";
     });
 
-    //the PowerShell every shell call runs, which a check names beside what its script printed
+    //the shell every call runs, which a check names beside what its script printed
     internal static string ExeName => Exe.Value;
 
-    //the PowerShell start settings, in one place a test can read. stdin is redirected and closed right away, so a command that reads it gets an EOF at once
+    //the shell's start settings, in one place a test can read. stdin is redirected and closed right away, so a command that reads it gets an EOF at once
     internal static ProcessStartInfo StartInfo(string command, string cwd,
         Gatto.Core.SessionIdentity? session = null)
     {
@@ -66,6 +67,13 @@ public sealed class ShellTool : ITool
             psi.Environment.Remove(Gatto.Core.SessionIdentity.IdVariable);
             psi.Environment.Remove(Gatto.Core.SessionIdentity.StartVariable);
             psi.Environment.Remove(Gatto.Core.SessionIdentity.NameVariable);
+        }
+        if (!OperatingSystem.IsWindows())
+        {
+            //no startup file of the user's runs, so a command means the same on every machine. BASH_ENV would name one even here
+            psi.Environment.Remove("BASH_ENV");
+            foreach (var arg in new[] { "--noprofile", "--norc", "-c", command }) psi.ArgumentList.Add(arg);
+            return psi;
         }
         psi.ArgumentList.Add("-NoProfile");
         psi.ArgumentList.Add("-NonInteractive");

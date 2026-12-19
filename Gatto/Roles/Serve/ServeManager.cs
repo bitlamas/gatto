@@ -954,6 +954,8 @@ public sealed class ServeManager
             }
         }
 
+        SpawnHandles.InOwnSession(psi);
+
         //the engine outlives this gatto, so it must not hold the stdout a program reads this gatto through
         var proc = SpawnHandles.WithoutInheriting(SpawnHandles.StdOutputs(), () => Process.Start(psi))
             ?? throw new InvalidOperationException("failed to start llama-server");

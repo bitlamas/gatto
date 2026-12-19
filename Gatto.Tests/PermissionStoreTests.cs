@@ -69,12 +69,12 @@ public class PermissionStoreTests : IDisposable
     }
 
     [Fact]
-    public void AllowsShell_is_case_insensitive_on_prefix()
+    public void AllowsShell_ignores_case_on_prefix_only_where_the_os_does()
     {
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: false);
 
-        Assert.True(store.AllowsShell("GIT STATUS --short"));
+        Assert.Equal(!OperatingSystem.IsLinux(), store.AllowsShell("GIT STATUS --short"));   //GIT is another program on Linux
     }
 
     [Fact]
@@ -343,7 +343,7 @@ public class PermissionStoreTests : IDisposable
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: true);
         store.GrantShellPrefix("git status", persist: true);
-        store.GrantShellPrefix("GIT STATUS", persist: true);
+        if (!OperatingSystem.IsLinux()) store.GrantShellPrefix("GIT STATUS", persist: true);   //another program there
 
         var text = File.ReadAllText(PermsPath).ToLowerInvariant();
         //a repeated grant, in any case, must appear once in the saved array.

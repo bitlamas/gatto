@@ -486,13 +486,13 @@ public class RecallMemoryToolTests : IDisposable
         Assert.Equal([newer, older], ParseHits(result.Text).Select(SessionOf));
     }
 
-    //the store and the scan can spell one file differently, so the comparison is on the full path with case folded
+    //the store and the scan can spell one file differently, so the comparison is on the full path, with case folded where the OS folds it
     [Fact]
     public async Task SESSION_FILES_COMPARE_FULL_PATHS()
     {
         var older = WriteSessionFile("0001-older.jsonl", Proj, ("user", "the widget broke", null));
         WriteSessionFile("0002-own.jsonl", Proj, ("user", "the widget broke", null));
-        var spelled = Path.Combine(SessionsDir, "..", "SESSIONS", "0002-OWN.jsonl");
+        var spelled = Path.Combine(SessionsDir, "..", OperatingSystem.IsLinux() ? "sessions" : "SESSIONS", OperatingSystem.IsLinux() ? "0002-own.jsonl" : "0002-OWN.jsonl");
         var ctx = new RecallTestContext(Proj, Home) { SessionFiles = [spelled] };
 
         var result = await new RecallMemoryTool().ExecuteAsync(Args("""{"query":"widget"}"""), ctx, default);

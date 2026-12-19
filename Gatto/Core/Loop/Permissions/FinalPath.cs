@@ -4,7 +4,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Gatto.Core.Loop.Permissions;
 
-//where a path lands on disk with every junction and link followed, as Windows answers it, so a name cannot fool a compare of folders
+//where a path lands on disk with every junction and link followed, as the OS answers it, so a name cannot fool a compare of folders
 internal static class FinalPath
 {
     //the prefixes a raw call takes for a long drive path and a long share path, and the short form of a share
@@ -12,10 +12,10 @@ internal static class FinalPath
     private const string LongShare = @"\\?\UNC\";
     private const string Share = @"\\";
 
-    //the final path of the nearest ancestor that exists with the rest appended as text, null on any fault. another OS answers with the text
+    //the final path of the nearest ancestor that exists with the rest appended as text, null on any fault
     public static string? OnDisk(string fullPath) => Walk(fullPath).Final;
 
-    //true when the walk stops at an entry that is there and whose open fails, as a link whose target is missing does. false for an entry that opens and names no final path, a share, a fault and another OS
+    //true when the walk stops at an entry that is there and whose open fails, as a link whose target is missing does. false for an entry that opens and names no final path, a share and a fault
     public static bool Unopened(string fullPath) => Walk(fullPath).Unopened;
 
     //the walk with its open handed in, so a test answers for a volume that opens an entry and names no final path
@@ -24,7 +24,7 @@ internal static class FinalPath
         try
         {
             var full = Path.GetFullPath(fullPath);
-            if (!OperatingSystem.IsWindows()) return (full, false);
+            if (!OperatingSystem.IsWindows()) return PosixFinalPath.Resolve(full);
             return Resolve(full, open ?? Opened);
         }
         catch (Exception) { return (null, false); }

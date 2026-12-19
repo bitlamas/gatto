@@ -247,11 +247,10 @@ public static class GattoApp
             //the child must encode utf-8 here too, since this returns before RunInnerAsync pins Console.OutputEncoding and the parent decodes utf-8
             try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch (Exception) { }
 
-            //write through ctx?.Out so the harness owns the writer, and keep the Windows test on this line, answering with the protocol's error line elsewhere
+            //write through ctx?.Out so the harness owns the writer, and an OS with no reader answers with the protocol's error line
             (ctx?.Out ?? Console.Out).Write(
                 ctx?.ProbeMachine is { } fake ? fake()
-                : OperatingSystem.IsWindows() ? Gatto.Cli.Hardware.MachineProbeCommand.Report()
-                : "error_probe=the hardware child reads Windows interfaces only\n");
+                : Gatto.Cli.Hardware.MachineProbeCommand.Report());
             return 0;
         }
 

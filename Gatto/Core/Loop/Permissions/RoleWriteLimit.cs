@@ -17,10 +17,10 @@ public static class RoleWriteLimit
         //the resolver the tools write through, so the check and the write cannot read a path two ways
         var target = Ended(ToolArgs.Resolve(cwd, typed));
         foreach (var dir in writeDirs)
-            if (string.Equals(target, Ended(Path.GetFullPath(Path.Combine(cwd, dir))), StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(target, Ended(Path.GetFullPath(Path.Combine(cwd, dir))), PathCase.Comparison))
                 return $"{dir} is the folder this role writes under";
         foreach (var dir in writeDirs)
-            if (!target.StartsWith(Ended(Path.GetFullPath(Path.Combine(cwd, dir))), StringComparison.OrdinalIgnoreCase))
+            if (!target.StartsWith(Ended(Path.GetFullPath(Path.Combine(cwd, dir))), PathCase.Comparison))
                 return writeDirs.Count == 1 ? $"this role writes only under {dir}" : $"a write must be inside both {string.Join(" and ", writeDirs)}";
         return ThroughLink(Ended(Path.GetFullPath(cwd)), target, attributes);
     }
@@ -31,8 +31,8 @@ public static class RoleWriteLimit
         var asked = "";
         foreach (var segment in target[root.Length..].TrimEnd(Path.DirectorySeparatorChar).Split(Path.DirectorySeparatorChar))
         {
-            //a name with a stream reads as absent while the write opens the stream through the link, so the segment is asked without it
-            var colon = segment.IndexOf(':');
+            //a name with a stream reads as absent while the write opens the stream through the link, so the segment is asked without it. elsewhere a colon is a letter of the name
+            var colon = OperatingSystem.IsWindows() ? segment.IndexOf(':') : -1;
             var name = colon >= 0 ? segment[..colon] : segment;
             if (name.Length == 0) continue;
             asked = asked.Length == 0 ? name : Path.Combine(asked, name);

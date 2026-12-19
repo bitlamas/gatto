@@ -12,6 +12,9 @@ public static class SyntaxHighlight
     private static readonly Dictionary<(CodeLanguage, string), SpanRole[]> Cache = new();
     private static readonly object CacheGate = new();
 
+    //the language of a shell call's command, the one the shell tool runs on this OS
+    public static CodeLanguage CommandLanguage { get; } = LanguageOfTag(OperatingSystem.IsWindows() ? "powershell" : "bash");
+
     public static CodeLanguage LanguageOfTag(string? tag) => (tag ?? "").Trim().ToLowerInvariant() switch
     {
         "csharp" or "cs" or "c#" or "csx" => CodeLanguage.CSharp,

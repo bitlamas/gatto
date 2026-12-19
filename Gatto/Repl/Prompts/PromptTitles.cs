@@ -78,7 +78,7 @@ internal static class PromptTitles
 
             //the shell command goes in the detail unelided, and past the line cap a row counts what it does not show
             case "shell":
-                return ("shell command", GenericQuestion, WithRoles(Detail(r, g), CodeLanguage.PowerShell));
+                return ("shell command", GenericQuestion, WithRoles(Detail(r, g), SyntaxHighlight.CommandLanguage));
 
             case "web_search":
             {

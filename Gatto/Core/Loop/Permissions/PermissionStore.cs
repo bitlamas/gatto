@@ -138,7 +138,7 @@ public sealed class PermissionStore
         lock (_sync)
         {
             foreach (var prefix in _shellPrefixes)
-                if (prefix.Length > 0 && trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                if (prefix.Length > 0 && trimmed.StartsWith(prefix, PathCase.Comparison)
                     && (trimmed.Length == prefix.Length || char.IsWhiteSpace(trimmed[prefix.Length])))
                     return true;
             return false;
@@ -152,7 +152,7 @@ public sealed class PermissionStore
         lock (_sync)
         {
             foreach (var baseDir in finalOf is null ? _writeDirs.Select(d => TerminateWithSeparator(Path.GetFullPath(d))) : FinalsLocked(finalOf))
-                if (normalized.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase))
+                if (normalized.StartsWith(baseDir, PathCase.Comparison))
                     return true;
             return false;
         }
@@ -283,26 +283,26 @@ public sealed class PermissionStore
         return entry;
     }
 
-    //true if a new prefix was added, false for empty or duplicate (case-insensitive)
+    //true if a new prefix was added, false for empty or duplicate (by the OS's case rule, the same as AllowsShell)
     private bool AddShellPrefix(string prefix)
     {
         var trimmed = prefix.Trim();
         if (trimmed.Length == 0)
             return false;
-        if (_shellPrefixes.Any(p => string.Equals(p, trimmed, StringComparison.OrdinalIgnoreCase)))
+        if (_shellPrefixes.Any(p => string.Equals(p, trimmed, PathCase.Comparison)))
             return false;
         _shellPrefixes.Add(trimmed);
         return true;
     }
 
-    //true if a new dir was added, false for empty or duplicate (compared case-insensitive and separator-terminated, the same as AllowsWrite)
+    //true if a new dir was added, false for empty or duplicate (compared by the OS's case rule and separator-terminated, the same as AllowsWrite)
     private bool AddWriteDir(string dir)
     {
         if (string.IsNullOrWhiteSpace(dir))
             return false;
         var trimmed = dir.Trim();
         var full = TerminateWithSeparator(Path.GetFullPath(trimmed));
-        if (_writeDirs.Any(d => string.Equals(TerminateWithSeparator(Path.GetFullPath(d)), full, StringComparison.OrdinalIgnoreCase)))
+        if (_writeDirs.Any(d => string.Equals(TerminateWithSeparator(Path.GetFullPath(d)), full, PathCase.Comparison)))
             return false;
         _writeDirs.Add(trimmed);
         _writeFinals = null;

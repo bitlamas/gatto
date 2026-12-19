@@ -767,7 +767,7 @@ public class RoleCompositionTests
             date: new DateTime(2026, 3, 4)).SystemText;
 
         Assert.Contains("a local agent harness, on Windows.", text, StringComparison.Ordinal);
-        Assert.StartsWith("Run a PowerShell command", new Gatto.Core.Tools.ShellTool().Description, StringComparison.Ordinal);
+        Assert.StartsWith(OperatingSystem.IsWindows() ? "Run a PowerShell command" : "Run a bash command", new Gatto.Core.Tools.ShellTool().Description, StringComparison.Ordinal);
         Assert.DoesNotContain("PowerShell", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Bash", text, StringComparison.Ordinal);
     }

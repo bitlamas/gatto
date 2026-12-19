@@ -3,10 +3,14 @@ using System.Text;
 
 namespace Gatto.Cli.Hardware;
 
-//two Vulkan 1.0 calls, the device type and the memory heaps, and no logical device. the suite never runs Dump, the live check is what proves this port. declared so CA1416 does not fire, since a zero-warnings citation counts that warning
-[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+//two Vulkan 1.0 calls, the device type and the memory heaps, and no logical device. the suite never runs Dump, the live check is what proves this port. the loader has another file name on Linux and the same calls
 internal static class VulkanReader
 {
+    private const string Loader = "vulkan-1.dll";
+
+    static VulkanReader() => NativeLibrary.SetDllImportResolver(typeof(VulkanReader).Assembly, (name, assembly, path) =>
+        name == Loader && OperatingSystem.IsLinux() ? NativeLibrary.Load("libvulkan.so.1", assembly, path) : IntPtr.Zero);
+
     //the ordinal of VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO
     private const uint InstanceCreateInfo = 1;
 
@@ -24,23 +28,23 @@ internal static class VulkanReader
         public IntPtr PpEnabledExtensionNames;
     }
 
-    [DllImport("vulkan-1.dll")]
+    [DllImport(Loader)]
     private static extern int vkCreateInstance(ref VkInstanceCreateInfo info, IntPtr alloc, out IntPtr instance);
 
-    [DllImport("vulkan-1.dll")]
+    [DllImport(Loader)]
     private static extern int vkEnumeratePhysicalDevices(IntPtr instance, ref uint count, IntPtr devices);
 
-    [DllImport("vulkan-1.dll")]
+    [DllImport(Loader)]
     private static extern void vkGetPhysicalDeviceProperties(IntPtr device, IntPtr props);
 
-    [DllImport("vulkan-1.dll")]
+    [DllImport(Loader)]
     private static extern void vkGetPhysicalDeviceMemoryProperties(IntPtr device, IntPtr props);
 
-    [DllImport("vulkan-1.dll")]
+    [DllImport(Loader)]
     private static extern void vkDestroyInstance(IntPtr instance, IntPtr alloc);
 
     //the device's extension list, no layer and no logical device, which is where a card says whether it has matrix cores the engine can use
-    [DllImport("vulkan-1.dll")]
+    [DllImport(Loader)]
     private static extern int vkEnumerateDeviceExtensionProperties(IntPtr device, IntPtr layerName, ref uint count, IntPtr props);
 
     //the extension record is a 256-byte name then a 4-byte version
@@ -166,7 +170,7 @@ internal static class VulkanReader
         catch (DllNotFoundException)
         {
             //no loader means no vendor driver on Windows, every vendor installs it with the driver
-            sb.AppendLine("vulkan=absent (vulkan-1.dll not found: no vendor GPU driver)");
+            sb.AppendLine("vulkan=absent (" + (OperatingSystem.IsLinux() ? "libvulkan.so.1 not found: no Vulkan loader)" : "vulkan-1.dll not found: no vendor GPU driver)"));
         }
         catch (Exception ex)
         {

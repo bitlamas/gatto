@@ -3,8 +3,7 @@ using System.Text;
 
 namespace Gatto.Cli.Hardware;
 
-//prints key=value lines for Core to parse. a probe reads nothing under the home and writes nothing, and a section that throws still reports. it is Windows-only by construction, declared so CA1416 does not have to find it at every call site
-[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+//prints key=value lines for Core to parse. a probe reads nothing under the home and writes nothing, and a section that throws still reports.
 internal static class MachineProbeCommand
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -29,8 +28,36 @@ internal static class MachineProbeCommand
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetPhysicallyInstalledSystemMemory(out ulong totalMemoryInKilobytes);
 
-    //the kernel32 half, no driver and no spawn. installed is optional, a firmware that hides its modules makes the call return false
-    public static IEnumerable<string> MemoryLines()
+    //the memory and the processor, no driver and no spawn
+    public static IEnumerable<string> MemoryLines() =>
+        OperatingSystem.IsWindows() ? WindowsLines()
+        : OperatingSystem.IsLinux() ? LinuxLines(File.ReadAllText)
+        : ["error_visible=this OS has no reader"];
+
+    //proc answers both. what the firmware keeps for the graphics is not in MemTotal and no file an ordinary user may read says it, so installed stays unsaid
+    internal static List<string> LinuxLines(Func<string, string> read)
+    {
+        var lines = new List<string>();
+        try
+        {
+            if (Field(read("/proc/meminfo"), "MemTotal") is { } total && ulong.TryParse(total.Split(' ')[0], out var kilobytes))
+                lines.Add("visible=" + kilobytes * 1024);
+        }
+        catch (Exception ex) { lines.Add("error_visible=" + OneLine(ex.Message)); }
+        try
+        {
+            if (Field(read("/proc/cpuinfo"), "model name") is { Length: > 0 } name) lines.Add("cpu=" + OneLine(name));
+        }
+        catch (Exception ex) { lines.Add("error_cpu=" + OneLine(ex.Message)); }
+        return lines;
+    }
+
+    private static string? Field(string text, string name) =>
+        text.Split('\n').Select(l => l.Split(':', 2)).FirstOrDefault(p => p.Length == 2 && p[0].Trim() == name)?[1].Trim();
+
+    //installed is optional, a firmware that hides its modules makes the call return false
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static List<string> WindowsLines()
     {
         var lines = new List<string>();
 

@@ -6,7 +6,7 @@ internal readonly record struct FoundEngine(string Path, string? Build, string? 
 //only PATH, gatto's own llama folder and <drive>\llama* one level in are swept, a disk-wide hunt would find engines nobody installed
 internal static class EngineSearch
 {
-    public const string ExeName = "llama-server.exe";
+    public static string ExeName => Gatto.Core.Acquire.LlamaSiblings.ServerName;
 
     //every engine found, each once, in a fixed order: gatto's folder, the configured exe, PATH, the drive. the configured path has no default, so a caller can't leave it out by accident
     public static IReadOnlyList<FoundEngine> Find(

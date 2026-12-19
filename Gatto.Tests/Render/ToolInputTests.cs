@@ -260,7 +260,7 @@ public sealed class ToolInputTests
         var (_, _, detail) = PromptTitles.For(new PermissionRequest("shell", "Write-Output 'first\nsecond' | Out-Null", null), null, @"C:\proj");
 
         Assert.Equal(2, detail.Count);
-        Assert.All(detail, d => Assert.Equal(CodeLanguage.PowerShell, d.Language));
+        Assert.All(detail, d => Assert.Equal(Gatto.Repl.Render.Syntax.SyntaxHighlight.CommandLanguage, d.Language));
         Assert.All(detail, d => Assert.NotNull(d.Roles));
         Assert.Equal(SpanRole.Function, detail[0].Roles![0]);
         Assert.All(detail[1].Roles!.Take("second'".Length), role => Assert.Equal(SpanRole.String, role));
