@@ -84,4 +84,14 @@ public sealed class ShellToolBashTests : IDisposable
         Assert.Equal("here", (await Run("echo here")).Text);
         Assert.Equal(ShellTool.ForegroundNote + "\nhere", (await Run("echo here", background: true)).Text);
     }
+
+    //two gattos must read one number for one process, or a live one reads as gone
+    [LinuxFact]
+    public void ONE_PROCESS_HAS_ONE_START_AND_A_GONE_ONE_HAS_NONE()
+    {
+        var seen = new HashSet<long?>();
+        for (var i = 0; i < 5; i++) { seen.Add(Gatto.Core.ProcessStart.Ticks(Environment.ProcessId)); Thread.Sleep(15); }
+        Assert.NotNull(Assert.Single(seen));
+        Assert.Null(Gatto.Core.ProcessStart.Ticks(int.MaxValue));
+    }
 }

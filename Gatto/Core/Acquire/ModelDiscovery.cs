@@ -149,7 +149,7 @@ internal static class ModelDiscovery
             var dir = System.IO.Path.GetDirectoryName(modelPath);
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
 
-            var siblings = Directory.EnumerateFiles(dir, "*.gguf")
+            var siblings = Listing.Gguf(dir)
                 .Where(p => !string.Equals(p, modelPath, Gatto.Core.PathCase.Comparison))
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -313,13 +313,13 @@ internal static class ModelDiscovery
 
     private static string[] SafeFiles(string dir)
     {
-        try { return Directory.GetFiles(dir, "*.gguf"); }
+        try { return Listing.Gguf(dir); }
         catch (Exception) { return []; }         //missing, unreadable, or deleted during the scan, so nothing is listed
     }
 
     private static string[] SafeDirs(string dir)
     {
-        try { return Directory.GetDirectories(dir); }
+        try { return Listing.Sorted(Directory.GetDirectories(dir)); }
         catch (Exception) { return []; }
     }
 }

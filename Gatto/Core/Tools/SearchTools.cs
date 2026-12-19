@@ -58,8 +58,8 @@ internal static class Globbing
             string[] subs, files;
             try
             {
-                subs = Directory.GetDirectories(dir);
-                files = Directory.GetFiles(dir);
+                subs = Listing.Sorted(Directory.GetDirectories(dir));
+                files = Listing.Sorted(Directory.GetFiles(dir));
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or DirectoryNotFoundException)
             {

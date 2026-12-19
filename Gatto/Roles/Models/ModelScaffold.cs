@@ -291,7 +291,7 @@ public static class ModelScaffold
             IEnumerable<string> files = [];
             try
             {
-                files = Directory.EnumerateFiles(currentDir, "*.gguf");
+                files = Gatto.Core.Listing.Gguf(currentDir);
             }
             catch (UnauthorizedAccessException) { }
             catch (DirectoryNotFoundException) { }   //any other failure is left to bubble, so a real error is not swallowed
@@ -302,7 +302,7 @@ public static class ModelScaffold
             IEnumerable<string> subdirs = [];
             try
             {
-                subdirs = Directory.EnumerateDirectories(currentDir);
+                subdirs = Gatto.Core.Listing.Sorted(Directory.GetDirectories(currentDir));
             }
             catch (UnauthorizedAccessException) { }
             catch (DirectoryNotFoundException) { }   //any other failure is left to bubble, so a real error is not swallowed

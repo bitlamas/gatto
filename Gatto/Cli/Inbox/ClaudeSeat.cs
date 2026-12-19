@@ -58,7 +58,7 @@ internal static class ClaudeSeat
 
     //the .md names directly in the inbox, the same filter the watch applies, so a .md.tmp is never a letter
     public static IReadOnlyList<string> Letters(string inbox) =>
-        [.. Directory.GetFiles(inbox, "*.md", SearchOption.TopDirectoryOnly)
+        [.. Gatto.Core.Listing.Sorted(Directory.GetFiles(inbox, "*.md", SearchOption.TopDirectoryOnly))
             .Select(f => Path.GetFileName(f)!)
             .Where(n => Path.GetExtension(n).Equals(".md", StringComparison.OrdinalIgnoreCase))];
 

@@ -503,7 +503,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         {
             var dir = System.IO.Path.GetDirectoryName(ggufPath);
             return dir is { Length: > 0 } && Directory.Exists(dir)
-                && Directory.EnumerateFiles(dir, "*.gguf").Any(p =>
+                && Gatto.Core.Listing.Gguf(dir).Any(p =>
                     !string.Equals(p, ggufPath, Gatto.Core.PathCase.Comparison) && ModelDiscovery.IsProjector(p, header: null));
         }
         catch (Exception) { return false; }

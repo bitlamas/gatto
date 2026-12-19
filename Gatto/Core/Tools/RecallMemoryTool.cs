@@ -175,7 +175,7 @@ public sealed class RecallMemoryTool : ITool
         var dir = Gatto.Core.Memory.MemoryDir.DirFor(root);
         if (!Directory.Exists(dir)) return hits;
 
-        foreach (var file in Directory.EnumerateFiles(dir, "*.md"))
+        foreach (var file in Listing.Sorted(Directory.GetFiles(dir, "*.md")))
         {
             string[] lines;
             //a fact file mid-write can fail the read, so skip this file and keep the other hits. an ACL denial or AV lock needs its own catch, it is not an IOException
