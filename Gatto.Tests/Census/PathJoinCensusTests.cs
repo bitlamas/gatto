@@ -37,7 +37,7 @@ public class PathJoinCensusTests
         ("Gatto/Core/Acquire/HubClient.cs", @"var named = string.Join('/', parts.Skip(4));"),   //a file inside a repo
         ("Gatto/Core/Loop/AgentLoop.cs", @"if (answeredOn > 0) observer.OnAside($""server hiccup, replied on retry {answeredOn}/{triedOf}"");"),   //a count over a total
         ("Gatto/Core/Loop/Permissions/WorkspaceBoundary.cs", @"return new Regex(@""(~|\$home|\$env:userprofile|%userprofile%)\\"" + Regex.Escape(tail) + @""(\\|$|[\s""""';)|])"", RegexOptions.IgnoreCase);"),   //a regex
-        ("Gatto/Core/Loop/Permissions/PosixCommandText.cs", @"names.Add(@""(?:~[\w.\-]*|\$(?:HOME|\{HOME\}))/"" + Regex.Escape(tail));"),   //a regex
+        ("Gatto/Core/Loop/Permissions/PosixCommandText.cs", @"names.Add(@""(?:~[\w.\-]*|\$(?:HOME|\{HOME\b[^}\s]*\}))/"" + Regex.Escape(tail));"),   //a regex
         ("Gatto/Core/Repos/RepoAddress.cs", @"public string Text => Owner + ""/"" + Repo;"),   //a repository id
         ("Gatto/Core/Repos/RepoAddress.cs", @"public string Qualify(string name) => Text + ""/"" + name;"),   //a qualified extension name
         ("Gatto/Core/Repos/RepoAddress.cs", @"public Uri Raw(string file) => new(RawRoot + Owner + ""/"" + Repo + ""/HEAD/"" + file);"),   //a raw file url

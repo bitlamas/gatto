@@ -20,7 +20,7 @@ public class ShellToolTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (Exception) { } //give up quietly, an untidy temp directory is not worth failing a test over
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Runs_command_in_cwd_and_captures_stdout()
     {
         var r = await new ShellTool().ExecuteAsync(Args(new { command = "Get-Location | Select-Object -ExpandProperty Path" }), Ctx, default);
@@ -36,7 +36,7 @@ public class ShellToolTests : IDisposable
         Assert.Contains("exit code 3", r.Text);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Stderr_is_captured()
     {
         var r = await new ShellTool().ExecuteAsync(
@@ -44,7 +44,7 @@ public class ShellToolTests : IDisposable
         Assert.Contains("boom", r.Text);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Timeout_kills_and_reports()
     {
         var r = await new ShellTool().ExecuteAsync(
@@ -54,7 +54,7 @@ public class ShellToolTests : IDisposable
     }
 
     //the output printed before the timeout comes back under the note, and the kill's exit code is gatto's, so no exit line is written
-    [Fact]
+    [WindowsFact]
     public async Task A_TIMED_OUT_COMMAND_KEEPS_WHAT_IT_PRINTED()
     {
         var r = await new ShellTool().ExecuteAsync(
@@ -65,7 +65,7 @@ public class ShellToolTests : IDisposable
         Assert.Equal("command timed out after 4000ms, killed; output so far:\nbefore the wait", r.Text.Replace("\r\n", "\n"));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_TIMED_OUT_COMMAND_THAT_PRINTED_NOTHING_SAYS_SO()
     {
         var r = await new ShellTool().ExecuteAsync(
@@ -95,7 +95,7 @@ public class ShellToolTests : IDisposable
     }
 
     //the tool must leave no child of its own running when it returns, so the timeout path is the one this test drives
-    [Fact]
+    [WindowsFact]
     public async Task The_tools_own_child_has_exited_when_the_tool_returns()
     {
         var r = await new ShellTool().ExecuteAsync(
@@ -113,7 +113,7 @@ public class ShellToolTests : IDisposable
         catch (ArgumentException) { } //the process is gone, which is the property this test wants
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Backgrounded_child_holding_the_pipe_does_not_hang_the_tool()
     {
         //a grandchild holding the stdout handle means EOF never comes, so the 20 s bound is what tells a hang from a bounded drain
@@ -132,7 +132,7 @@ public class ShellToolTests : IDisposable
         Assert.Contains("background child", r.Text);  //a held pipe is disclosed in the text
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Captures_non_ascii_output_without_corruption()
     {
         //PS 5.1 writes redirected stdout through the OEM codepage, so CJK comes back as ? unless the prelude forces UTF-8
@@ -143,7 +143,7 @@ public class ShellToolTests : IDisposable
         Assert.Equal("terra 月球 café", r.Text);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Leading_using_statement_still_runs_with_utf8()
     {
         //a using statement has to be first in a PowerShell script, so the UTF-8 prelude goes after it
@@ -153,7 +153,7 @@ public class ShellToolTests : IDisposable
         Assert.Equal("月球 café", r.Text);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Leading_param_block_still_runs_with_utf8()
     {
         //a leading param() block is the other shape the prelude must follow, and the default value still applies
@@ -164,7 +164,7 @@ public class ShellToolTests : IDisposable
     }
 
     //a nested powershell prints the bytes it reads from its stdin, so the test reads what a native program receives
-    [Fact]
+    [WindowsFact]
     public async Task A_string_piped_to_a_native_program_arrives_as_utf8_without_a_bom()
     {
         const string dump = "$ms = New-Object IO.MemoryStream; [Console]::OpenStandardInput().CopyTo($ms); [BitConverter]::ToString($ms.ToArray())";
@@ -176,7 +176,7 @@ public class ShellToolTests : IDisposable
     }
 
     //the prelude sits on its own line, so the error quotes the command alone and its position reads one line down
-    [Fact]
+    [WindowsFact]
     public async Task A_failed_command_error_quotes_the_command_line_without_the_prelude()
     {
         var r = await new ShellTool().ExecuteAsync(Args(new { command = "Get-Item .\\nope" }), Ctx, default);
@@ -187,7 +187,7 @@ public class ShellToolTests : IDisposable
         Assert.DoesNotContain("OutputEncoding", r.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_FOREGROUND_RESULT_IS_THE_COMPOSER_S_TEXT()
     {
         var r = await new ShellTool().ExecuteAsync(
@@ -197,7 +197,7 @@ public class ShellToolTests : IDisposable
         Assert.Equal("out line\n" + ShellTool.StderrMarker + "\nerr line\n(exit code 2)", r.Text.Replace("\r\n", "\n"));
     }
 
-    [Fact]
+    [WindowsFact]
     public void THE_SCHEMA_OFFERS_THE_BACKGROUND_FLAG_AND_THE_DESCRIPTION_SAYS_WHERE_THE_DEFAULT_APPLIES()
     {
         var tool = new ShellTool();
@@ -220,14 +220,14 @@ public class ShellToolTests : IDisposable
         Assert.Equal(plain.Gloss, flagged.Gloss);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_BACKGROUND_FALSE_CALL_READS_AS_TODAY()
     {
         var r = await new ShellTool().ExecuteAsync(Args(new { command = "Write-Output 'here'", background = false }), Ctx, default);
         Assert.Equal("here", r.Text);
     }
 
-    [Fact]
+    [WindowsFact]
     public void THE_SHELL_PRELUDE_SETS_THE_INPUT_ENCODING()
     {
         var tool = ShellTool.StartInfo("x", Path.GetTempPath()).ArgumentList[^1];

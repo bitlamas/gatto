@@ -89,7 +89,7 @@ public class RichPermissionPrompterTests
         new("frobnicate", "{\"x\":1}", null);
 
     private static readonly PermissionRequest WriteRequest =
-        new("write_file", @"C:\proj\sub\a.txt (+2 lines)", @"C:\proj",
+        new("write_file", OsPath.Of(@"C:\proj\sub\a.txt") + " (+2 lines)", OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "one", "two" }, PreviewTotalLines: 2);
 
     //display only, the stored grant and the gate match stay absolute. the option row and the gloss both read FormatOffer, so they can't drift
@@ -97,29 +97,29 @@ public class RichPermissionPrompterTests
     [Fact]
     public void FormatOffer_WriteDirUnderTheProject_RendersProjectRelative()
     {
-        var r = WriteRequest with { GrantOffer = @"C:\proj\sub" };
-        Assert.Equal(@"proj\sub\*", PermissionPromptText.FormatOffer(r, cwd: @"C:\proj"));
+        var r = WriteRequest with { GrantOffer = OsPath.Of(@"C:\proj\sub") };
+        Assert.Equal(OsPath.Of(@"proj\sub\*"), PermissionPromptText.FormatOffer(r, cwd: OsPath.Of(@"C:\proj")));
     }
 
     [Fact]
     public void FormatOffer_WriteDirIsTheProjectItself_RendersTheProjectName()
     {
-        var r = WriteRequest with { GrantOffer = @"C:\proj" };
-        Assert.Equal(@"proj\*", PermissionPromptText.FormatOffer(r, cwd: @"C:\proj"));
+        var r = WriteRequest with { GrantOffer = OsPath.Of(@"C:\proj") };
+        Assert.Equal(OsPath.Of(@"proj\*"), PermissionPromptText.FormatOffer(r, cwd: OsPath.Of(@"C:\proj")));
     }
 
     [Fact]
     public void FormatOffer_OutsideTheProject_StaysAbsolute()
     {
-        var r = WriteRequest with { GrantOffer = @"D:\other\place" };
-        Assert.Equal(@"D:\other\place\*", PermissionPromptText.FormatOffer(r, cwd: @"C:\proj"));
+        var r = WriteRequest with { GrantOffer = OsPath.Of(@"D:\other\place") };
+        Assert.Equal(OsPath.Of(@"D:\other\place\*"), PermissionPromptText.FormatOffer(r, cwd: OsPath.Of(@"C:\proj")));
     }
 
     [Fact]
     public void FormatOffer_ShellPrefix_IsUntouchedByTheCwd()
     {
         var r = ShellRequest with { GrantOffer = "git status" };
-        Assert.Equal("\"git status\"", PermissionPromptText.FormatOffer(r, cwd: @"C:\proj"));
+        Assert.Equal("\"git status\"", PermissionPromptText.FormatOffer(r, cwd: OsPath.Of(@"C:\proj")));
     }
 
     //the live chrome the app builds on the rich REPL path, so tests render what ships
@@ -127,7 +127,7 @@ public class RichPermissionPrompterTests
     {
         var surface = new RecordingSurface { Width = width, Height = 0 };
         var gate = new object();
-        var status = new StatusInfo(@"C:\proj", "qwen", "coder", new CtxState(), @"C:\Users\x");
+        var status = new StatusInfo(OsPath.Of(@"C:\proj"), "qwen", "coder", new CtxState(), OsPath.Of(@"C:\Users\x"));
         var painter = new ChromePainter(surface, T, gate)
         {
             Frame = new InputFrame(surface, T, "coder", status, glyphs: GlyphSet.Unicode),
@@ -395,7 +395,7 @@ public class RichPermissionPrompterTests
             new ToolResult("", Gloss: "2 lines"), out var answer);
 
         Assert.Equal(PermissionAnswer.Always, answer);
-        Assert.Contains(@"  auto-approved on this project: C:\proj\*", rows);
+        Assert.Contains("  auto-approved on this project: " + OsPath.Of(@"C:\proj\*"), rows);
     }
 
     //a subagent shares the prompter but its inner call has no row, so its outcome must paint nothing
@@ -485,7 +485,7 @@ public class RichPermissionPrompterTests
         //the expected title keeps the full path, shortening reads the process working directory and the runner's one differs
         var rows = Plain(live);
         var rule = new string('-', s.Width);
-        Assert.Equal(@"  Write new file C:\proj\sub\a.txt", rows[0]);
+        Assert.Equal("  Write new file " + OsPath.Of(@"C:\proj\sub\a.txt"), rows[0]);
         Assert.Equal(rule, rows[1]);
         Assert.Equal("  1  one", rows[2]);
         Assert.Equal("  2  two", rows[3]);
@@ -494,7 +494,7 @@ public class RichPermissionPrompterTests
         //one blank row must follow the question, as on every question screen
         Assert.Equal("", rows[6]);
         Assert.Equal("❯ 1. Yes", rows[7]);
-        Assert.Equal(@"  2. Yes, always allow C:\proj\* on this project", rows[8]);
+        Assert.Equal("  2. Yes, always allow " + OsPath.Of(@"C:\proj\*") + " on this project", rows[8]);
         Assert.Equal("  3. No", rows[9]);
         Assert.Equal("", rows[10]);
         Assert.Equal("  Esc to cancel", rows[^1]);

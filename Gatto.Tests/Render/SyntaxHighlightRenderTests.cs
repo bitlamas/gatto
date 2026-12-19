@@ -194,7 +194,15 @@ public sealed class SyntaxHighlightRenderTests
         Assert.Contains(block.Render(80, T, GlyphSet.Unicode), r => r.Contains(T.Paint("def", Theme.VsKeyword), StringComparison.Ordinal));
     }
 
-    [Fact]
+    [LinuxFact]
+    public void THE_BASH_COMMAND_ON_A_COMMITTED_TOOL_ROW_IS_HIGHLIGHTED()
+    {
+        var command = "if true; then echo 'x'; fi";
+        var header = ItemRender.ToolRows("shell", command, "ok", true, T, "generalist", glyphs: GlyphSet.Unicode)[0];
+        Assert.Contains("\x1b[", header[header.IndexOf("if", StringComparison.Ordinal)..header.IndexOf("fi", StringComparison.Ordinal)], StringComparison.Ordinal);
+    }
+
+    [WindowsFact]
     public void The_shell_command_on_a_committed_tool_row_is_highlighted()
     {
         var header = ItemRender.ToolRows("shell", "Get-ChildItem -Path $env:TEMP", "ok", true, T, "generalist", glyphs: GlyphSet.Unicode)[0];

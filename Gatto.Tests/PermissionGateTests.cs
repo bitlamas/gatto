@@ -1552,7 +1552,7 @@ public sealed class PermissionGateSkillTests : IDisposable
     }
 
     //the gate answers a share's path from its text: under --yes it is refused, and a write is asked, neither after a connection to the host. the addresses are documentation ranges
-    [Fact]
+    [WindowsFact]
     public async Task A_SHARE_IS_REFUSED_OR_ASKED_WITHOUT_A_CONNECTION()
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
