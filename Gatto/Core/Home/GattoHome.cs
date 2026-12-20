@@ -21,11 +21,12 @@ public static class GattoHome
     //scaffolds the directories, the starter config and the schema, and never writes a home GATTO.md
     public static void EnsureInitialized(string homePath)
     {
+        OwnerOnly.CreateFolder(homePath);
         foreach (var sub in new[] { "sessions", "extensions", "models", "roles" })
             Directory.CreateDirectory(Path.Combine(homePath, sub));
         var cfgPath = Path.Combine(homePath, "gatto.json");
         if (!File.Exists(cfgPath))
-            File.WriteAllText(cfgPath, StarterConfig);
+            OwnerOnly.WriteText(cfgPath, StarterConfig);
 
         //the schema is overwritten whenever it differs from the embedded copy, unlike gatto.json, since gatto's own documentation has nothing worth preserving
         var schemaPath = Path.Combine(homePath, ConfigSchema.FileName);

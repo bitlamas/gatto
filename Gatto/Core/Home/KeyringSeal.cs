@@ -67,8 +67,8 @@ public sealed class KeyringSeal : ISecretSeal
             if (Lookup() is { } held) return _key = held;
             if (!create) return null;
 
-            //two gattos that both found none must not each store one, the second would orphan what the first sealed
-            using var one = new Mutex(false, "gatto-keyring-" + _purpose);
+            //two gattos that both found none must not each store one, the second would orphan what the first sealed. two terminals are two sessions, so the name spans them
+            using var one = new Mutex(false, "gatto-keyring-" + _purpose, new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = false });
             try { if (!one.WaitOne(Patience)) throw new GattoConfigException("another gatto is waiting for the keyring, try again"); }
             catch (AbandonedMutexException) { }   //its holder died, and the lookup below says what it left
             try
