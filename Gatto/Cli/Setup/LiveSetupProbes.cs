@@ -776,6 +776,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
     public (InstallState State, string Dir) InstallStatus()
     {
         var dir = SelfInstall.DefaultDir();
+        if (!SelfInstall.Supported) return (InstallState.NoInstaller, dir);
         var (raw, _) = PathInstaller.ReadRaw();
         var onPath = raw is not null && UserPath.Contains(raw, dir);
         return (SelfInstall.Probe(dir, Environment.ProcessPath,

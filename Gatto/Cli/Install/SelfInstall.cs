@@ -14,6 +14,9 @@ internal enum InstallState
 
     //this copy needs gatto.dll beside it, so installing it alone would leave a command that will not start
     DevBuild,
+
+    //this system has no installer yet, so nothing is offered
+    NoInstaller,
 }
 
 //put a copy where PATH can find it. a running exe can be renamed aside but not deleted, so it moves to a numbered aside name and a later launch sweeps those
@@ -22,14 +25,17 @@ internal static class SelfInstall
     private const string ExeName = "gatto.exe";
     private const string AsidePrefix = ExeName + ".old-";   //the free aside names: gatto.exe.old-1, -2, ...
 
-    //per-user, no elevation, and the conventional home for a user-scoped program
+    //the copy and the PATH entry are both written the Windows way
+    public static bool Supported => OperatingSystem.IsWindows();
+
+    //per-user, no elevation, and the conventional home for a user-scoped program. unverified, since a folder not made yet answers empty and the path would turn relative
     public static string DefaultDir() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "gatto");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Programs", "gatto");
 
     public static string ExeIn(string dir) => Path.Combine(dir, ExeName);
 
     //one home for whether gatto is installed, read by the weekly line, doctor and gatto update
-    public static bool IsInstalled() => File.Exists(ExeIn(DefaultDir()));
+    public static bool IsInstalled() => Supported && File.Exists(ExeIn(DefaultDir()));
 
     //the installed copy's version, or null when it can't be read. strip the + tail, as GattoVersion.Compute does
     public static string? InstalledVersion(string dir)

@@ -148,7 +148,7 @@ internal static class UninstallCommand
         if (pathRemoved) cli.Say("gatto is off your PATH.");
         if (install.ExePresent)
         {
-            cli.Say("the program file removes itself as this exits.");
+            cli.Say(OsWords.Say("the program file removes itself as this exits.", "removing the program file."));
             deeds.ArmSweeper(installDir);
         }
         //the closing row for the banner above, on every path that printed one
@@ -161,6 +161,12 @@ internal static class UninstallCommand
     {
         try
         {
+            //Linux lets a running program's file go, so no helper has to wait for the exit
+            if (!OperatingSystem.IsWindows())
+            {
+                Directory.Delete(installDir, recursive: true);
+                return;
+            }
             var pid = Environment.ProcessId;
             var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe")
             {

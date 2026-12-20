@@ -130,7 +130,7 @@ internal sealed partial class SetupFlow
     private bool InstallAsks(InstallState state) => state switch
     {
         InstallState.Installed => false,
-        InstallState.DevBuild => false,
+        InstallState.DevBuild or InstallState.NoInstaller => false,
         //an installed copy elsewhere asks only while this image is newer than it. an older or equal copy passes in silence, with the fact on the summary's row
         InstallState.AlreadyInstalledElsewhere => RunningIsNewerThanInstalled(),
         _ => true,

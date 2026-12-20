@@ -428,8 +428,8 @@ internal sealed partial class SetupFlow
                 + "can install it later. Have fun with your local model!",
                 Highlight: ["gatto setup"]),
 
-            //a dev build was never installable, so nothing here was declined
-            InstallState.DevBuild => new SetupRow(
+            //a dev build was never installable and some systems have no installer, so nothing here was declined
+            InstallState.DevBuild or InstallState.NoInstaller => new SetupRow(
                 "Run gatto from where it is. Have fun with your local model!", Highlight: ["gatto"]),
 
             _ => new SetupRow("Have fun with your local model!"),

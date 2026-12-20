@@ -205,4 +205,18 @@ public class SelfInstallTests : IDisposable
             try { Directory.Delete(dst, true); } catch { }
         }
     }
+
+    //a home with no .local/share yet once turned the folder into a relative path
+    [Fact]
+    public void THE_INSTALL_FOLDER_IS_A_FULL_PATH() => Assert.True(Path.IsPathRooted(SelfInstall.DefaultDir()));
+
+    //no helper waits for the exit on Linux, and the folder is gone when the deed returns
+    [LinuxFact]
+    public void AN_UNINSTALL_REMOVES_THE_INSTALL_FOLDER()
+    {
+        var dir = Directory.CreateTempSubdirectory("gatto-gone-").FullName;
+        File.WriteAllText(SelfInstall.ExeIn(dir), "x");
+        UninstallCommand.ArmSweeper(dir);
+        Assert.False(Directory.Exists(dir));
+    }
 }

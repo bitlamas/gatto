@@ -178,6 +178,18 @@ public class InstallOnDoneTests
         Assert.Contains("runs from a development build", GattoRow(flow), StringComparison.Ordinal);
     }
 
+    //a system with no installer is offered none, and the row claims none
+    [Fact]
+    public void A_SYSTEM_WITH_NO_INSTALLER_ASKS_NOTHING_AND_THE_ROW_SAYS_NOT_INSTALLED()
+    {
+        var flow = ToTheCheck(Machine(InstallState.NoInstaller));
+
+        var next = Drive(flow, SetupFlow.AuditionPassedNext);
+
+        Assert.NotEqual(SetupFlow.InstallKey, ScreenKey.Of(next));
+        Assert.Contains("not installed, runs from", GattoRow(flow), StringComparison.Ordinal);
+    }
+
     //gatto model takes the add road, which skips the install question, so the row reads the probe or an installed gatto reads as not installed
     [Fact]
     public void THE_ADD_ROAD_STATES_THE_INSTALL_IT_NEVER_ASKED_ABOUT()
