@@ -2,7 +2,7 @@ using Gatto.Core.Loop.Permissions;
 
 namespace Gatto.Tests;
 
-//WorkspaceBoundaryTests over bash: the same promises, in the spellings a Linux shell gives them. PROJ, GRANT and HOMEDIR stand for the full paths
+//the bash twin of WorkspaceBoundaryTests: the same promises, in the spellings a Linux shell gives them. PROJ, GRANT and HOMEDIR stand for the full paths
 public class WorkspaceBoundaryBashTests
 {
     private static readonly string Base = Path.Combine(Path.GetTempPath(), "gatto-ws-0f3b");

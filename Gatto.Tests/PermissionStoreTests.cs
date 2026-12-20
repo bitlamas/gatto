@@ -74,7 +74,7 @@ public class PermissionStoreTests : IDisposable
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: false);
 
-        Assert.Equal(!OperatingSystem.IsLinux(), store.AllowsShell("GIT STATUS --short"));   //GIT is another program on Linux
+        Assert.Equal(!OperatingSystem.IsLinux(), store.AllowsShell("GIT STATUS --short"));   //there GIT is another program on Linux
     }
 
     [Fact]

@@ -1,7 +1,6 @@
 namespace Gatto.Tests;
 
-//a test that speaks one system's shell or paths runs there and is skipped elsewhere, so a skip is counted and a failure means something.
-//a Windows one that guards a command has a bash twin, in the class of the same name with Bash in it
+//a test that speaks one system's shell or paths runs there and is skipped elsewhere, so a failure means something. a Windows one that guards a command has a bash twin, in the class of the same name with Bash in it
 internal static class OsFacts
 {
     internal static string? Windows => OperatingSystem.IsWindows() ? null : "speaks PowerShell or Windows paths";

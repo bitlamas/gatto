@@ -1,6 +1,6 @@
 namespace Gatto.Core.Loop.Permissions;
 
-//FinalPath's answer on a unix disk: each segment is read in turn and every link followed, as the kernel does when a tool opens the path
+//the answer of FinalPath on a unix disk: each segment is read in turn and every link followed, as the kernel does when a tool opens the path
 internal static class PosixFinalPath
 {
     //the kernel's own limit, past which a path is a loop

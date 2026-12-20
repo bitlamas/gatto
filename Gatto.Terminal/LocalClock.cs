@@ -21,8 +21,8 @@ public static class LocalClock
     public static string? Now() =>
         OperatingSystem.IsLinux() ? LinuxFormat(DateTime.Now, LinuxTimePattern()) : Format(DateTime.Now, ShortTimePattern(null), null);
 
-    private const int LcTimeMask = 1 << 2;   //LC_TIME is 2 in glibc and in musl
-    private const int TimeFormatItem = 0x2002A;   //T_FMT, the same number in both
+    private const int LcTimeMask = 1 << 2;   //the category is 2 in glibc and in musl
+    private const int TimeFormatItem = 0x2002A;   //the T_FMT item, the same number in both
 
     [DllImport("libc")] private static extern nint newlocale(int mask, [MarshalAs(UnmanagedType.LPStr)] string name, nint from);
     [DllImport("libc")] private static extern nint nl_langinfo_l(int item, nint locale);

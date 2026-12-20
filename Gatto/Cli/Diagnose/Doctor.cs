@@ -250,7 +250,7 @@ public sealed class Doctor(
         foreach (var (id, (model, _)) in loadedModels)
             if (model is not null && Gatto.Core.Acquire.ModelLocation.IsInside(dl, model.Profile.ActivePath))
                 return new CheckResult(true,
-                    $"model '{id}': model file is inside Downloads, which {Gatto.Core.OsWords.Say("Windows can be set to clean automatically", "is easy to clean out by accident")} {g.Dot} " +
+                    $"model '{id}': model file is inside Downloads, {Gatto.Core.OsWords.Say("which Windows can be set to clean automatically", "which is easy to clean out by accident")} {g.Dot} " +
                     "consider moving it and updating the model's files", Info: true);
         return null;
     }

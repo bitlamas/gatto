@@ -18,8 +18,7 @@ internal static class ProcessStart
         catch (Exception) { return null; }
     }
 
-    //.NET works StartTime out from the clock on Linux and each read differs a little, so this takes field 22 of the stat line, in ticks since the boot.
-    //the name before it may hold spaces and brackets, so the count starts after the last one
+    //field 22 of the stat line, in ticks since the boot, since StartTime differs a little on each read here. the name before it may hold brackets, so the count starts after the last one
     public static long? LinuxTicks(int pid)
     {
         try
