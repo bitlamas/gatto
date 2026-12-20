@@ -185,6 +185,8 @@ public sealed class BackgroundTasks : IDisposable
         }
         try { started.Process.Kill(entireProcessTree: true); }
         catch (Exception) { }   //it has already exited, or a child went first, and the exit the task observes ends it either way
+        try { OwnSession.End(started.Process.Id); }
+        catch (InvalidOperationException) { }   //released, so its end was already told
     }
 
     private async Task RunAsync(Entry e)

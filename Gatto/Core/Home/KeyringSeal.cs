@@ -41,12 +41,16 @@ public sealed class KeyringSeal : ISecretSeal
     {
         if (@sealed.Length < Head || @sealed[0] != Version)
             throw new GattoConfigException($"cannot unseal {what}: gatto did not seal it on this system. Delete it and log in again");
-        if (Key(create: false) is { } key && TryOpen(key, @sealed) is { } plain) return plain;
-
-        //the key may have been replaced since this process read it, so ask the keyring once more
-        lock (_gate) _key = null;
-        if (Key(create: false) is { } fresh && TryOpen(fresh, @sealed) is { } second) return second;
-        throw new GattoConfigException($"cannot unseal {what}: the keyring no longer holds its key. Delete it and log in again");
+        if (Key(create: false) is { } key)
+        {
+            if (TryOpen(key, @sealed) is { } plain) return plain;
+            //the key may have been replaced since this process read it, so ask the keyring once more
+            lock (_gate) _key = null;
+            if (Key(create: false) is { } fresh)
+                return TryOpen(fresh, @sealed) ?? throw new GattoConfigException($"cannot unseal {what}: the keyring no longer holds its key. Delete it and log in again");
+        }
+        //a keyring left locked answers as an empty one does, so the words must not send anyone to delete a secret that is still good
+        throw new GattoConfigException($"cannot unseal {what}: the keyring gave no key for it. If the keyring is locked, unlock it and try again. If its key is gone, delete it and log in again");
     }
 
     private static byte[]? TryOpen(byte[] key, byte[] @sealed)
@@ -58,13 +62,13 @@ public sealed class KeyringSeal : ISecretSeal
         return plain;
     }
 
-    //null only when the keyring answered that it holds none and none was asked to be made
+    //null when the keyring gave none and none was asked to be made
     private byte[]? Key(bool create)
     {
         lock (_gate)
         {
             if (_key is not null) return _key;
-            if (Lookup() is { } held) return _key = held;
+            if (Lookup() is { } first) return _key = first;
             if (!create) return null;
 
             //two gattos that both found none must not each store one, the second would orphan what the first sealed. two terminals are two sessions, so the name spans them
@@ -73,10 +77,13 @@ public sealed class KeyringSeal : ISecretSeal
             catch (AbandonedMutexException) { }   //its holder died, and the lookup below says what it left
             try
             {
-                if (Lookup() is { } raced) return _key = raced;
+                //a locked keyring whose window was closed also says it holds none, and a new key would replace the one in use. one that takes a write is open, so its next answer counts
+                var check = _purpose + "-check";
+                Store(check, "open");
+                _keyring(["clear", .. Attributes(check)], null);
+                if (Lookup() is { } held) return _key = held;
                 var made = RandomNumberGenerator.GetBytes(KeyBytes);
-                var (exit, _, err) = _keyring(["store", "--label=gatto extension secrets", .. Attributes], Convert.ToBase64String(made));
-                if (exit != 0) throw Refused(err);
+                Store(_purpose, Convert.ToBase64String(made));
                 //read back, so nothing is sealed under a key the keyring did not keep
                 return _key = Lookup() is { } kept && kept.AsSpan().SequenceEqual(made) ? made : throw Refused("the key was not kept");
             }
@@ -84,12 +91,18 @@ public sealed class KeyringSeal : ISecretSeal
         }
     }
 
-    private string[] Attributes => ["application", "gatto", "purpose", _purpose];
+    private static string[] Attributes(string purpose) => ["application", "gatto", "purpose", purpose];
 
-    //the tool exits 1 in silence when there is no such item, and says why when the keyring did not answer
+    private void Store(string purpose, string text)
+    {
+        var (exit, _, err) = _keyring(["store", "--label=gatto extension secrets", .. Attributes(purpose)], text);
+        if (exit != 0) throw Refused(err);
+    }
+
+    //the tool exits 1 in silence when there is no such item or the keyring stayed locked, and says why when the keyring did not answer
     private byte[]? Lookup()
     {
-        var (exit, text, err) = _keyring(["lookup", .. Attributes], null);
+        var (exit, text, err) = _keyring(["lookup", .. Attributes(_purpose)], null);
         if (exit != 0) return err.Trim().Length == 0 ? null : throw Refused(err);
         var key = new byte[KeyBytes];
         return Convert.TryFromBase64String(text.Trim(), key, out var n) && n == KeyBytes ? key

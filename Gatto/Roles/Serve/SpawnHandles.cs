@@ -34,14 +34,18 @@ internal static class SpawnHandles
     internal static void InOwnSession(System.Diagnostics.ProcessStartInfo psi)
     {
         if (!OperatingSystem.IsLinux()) return;
-        //a file that cannot run is left to Process.Start, which says so, where setsid would start and then die
-        if (!File.Exists(psi.FileName) || (File.GetUnixFileMode(psi.FileName) & UnixFileMode.UserExecute) == 0) return;
+        //a file that cannot run is left to Process.Start, which says so, where setsid would start and then die. the kernel is asked, since a disk can be mounted to allow no programs
+        if (access(psi.FileName, MayRun) != 0) return;
         Gatto.Core.OwnSession.Wrap(psi);
     }
 
     //a null, invalid or console pseudo handle reads as not inheritable and is left as it is
     internal static bool Inheritable(nint handle) =>
         handle != 0 && handle != -1 && GetHandleInformation(handle, out var flags) && (flags & HandleFlagInherit) != 0;
+
+    private const int MayRun = 1;
+
+    [DllImport("libc")] private static extern int access([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern nint GetStdHandle(int which);

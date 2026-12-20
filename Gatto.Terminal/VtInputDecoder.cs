@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Gatto.Terminal;
@@ -38,20 +39,15 @@ public sealed class VtInputDecoder(Func<long> nowMs, int doubleClickMs = 500)
 
     private void Drain(Queue<INPUT_RECORD> sink)
     {
-        while (_buf.Count > 0)
-        {
-            var used = Step(_buf.ToArray(), sink);
-            if (used == 0)
-            {
-                if (_buf.Count > MaxSequence) _buf.Clear();
-                return;
-            }
-            _buf.RemoveRange(0, used);
-        }
+        //read in place and dropped once at the end, or a long paste would be copied again for every letter
+        var all = CollectionsMarshal.AsSpan(_buf);
+        var at = 0;
+        while (at < all.Length && Step(all[at..], sink) is > 0 and var used) at += used;
+        _buf.RemoveRange(0, _buf.Count - at > MaxSequence ? _buf.Count : at);
     }
 
     //decodes one thing off the front and answers how many bytes it took, 0 when it needs more
-    private int Step(byte[] b, Queue<INPUT_RECORD> sink)
+    private int Step(ReadOnlySpan<byte> b, Queue<INPUT_RECORD> sink)
     {
         if (b[0] != Esc) return Text(b, 0, 0, sink);
         if (b.Length == 1) return 0;
@@ -79,21 +75,21 @@ public sealed class VtInputDecoder(Func<long> nowMs, int doubleClickMs = 500)
         }
     }
 
-    private static int Text(byte[] b, int at, uint state, Queue<INPUT_RECORD> sink)
+    private static int Text(ReadOnlySpan<byte> b, int at, uint state, Queue<INPUT_RECORD> sink)
     {
-        var status = Rune.DecodeFromUtf8(b.AsSpan(at), out var rune, out var used);
+        var status = Rune.DecodeFromUtf8(b[at..], out var rune, out var used);
         if (status == System.Buffers.OperationStatus.NeedMoreData) return 0;
         Char(rune, state, sink);
         return used;
     }
 
-    private int Csi(byte[] b, Queue<INPUT_RECORD> sink)
+    private int Csi(ReadOnlySpan<byte> b, Queue<INPUT_RECORD> sink)
     {
         for (var i = 2; i < b.Length; i++)
         {
             if (b[i] is >= 0x20 and <= 0x3f) continue;
             if (b[i] is < 0x40 or > 0x7e) return i;   //a control byte cuts the sequence and is read on its own
-            Sequence(Encoding.ASCII.GetString(b, 2, i - 2), (char)b[i], sink);
+            Sequence(Encoding.ASCII.GetString(b[2..i]), (char)b[i], sink);
             return i + 1;
         }
         return 0;

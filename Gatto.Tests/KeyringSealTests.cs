@@ -10,13 +10,19 @@ public sealed class KeyringSealTests
     {
         public string? Held;
         public string Error = "";
+        //a locked keyring asks for its password at each call. a lookup whose window is closed is silent, and a store says so
+        public bool Locked, OpensForAStore;
         public List<string> Calls { get; } = [];
+        public int KeysStored { get; private set; }
 
         public (int, string, string) Answer(string[] args, string? input)
         {
             Calls.Add(string.Join(' ', args));
             if (Error.Length > 0) return (1, "", Error);
-            if (args[0] == "store") { Held = input; return (0, "", ""); }
+            if (args[0] == "store" && OpensForAStore) Locked = false;
+            if (Locked) return (1, "", args[0] == "store" ? "secret-tool: Cannot create an item in a locked collection" : "");
+            if (args[^1].EndsWith("-check", StringComparison.Ordinal)) return (0, "", "");
+            if (args[0] == "store") { Held = input; KeysStored++; return (0, "", ""); }
             return Held is null ? (1, "", "") : (0, Held, "");
         }
     }
@@ -31,7 +37,8 @@ public sealed class KeyringSealTests
 
         Assert.Equal("the token"u8.ToArray(), New(ring).Unseal(sealedBytes, "x.bin"));
         Assert.DoesNotContain("the token", System.Text.Encoding.Latin1.GetString(sealedBytes), StringComparison.Ordinal);
-        Assert.Single(ring.Calls, c => c.StartsWith("store", StringComparison.Ordinal));
+        Assert.Equal(1, ring.KeysStored);
+        Assert.Single(ring.Calls, c => c.StartsWith("clear", StringComparison.Ordinal) && c.EndsWith("-check", StringComparison.Ordinal));
         Assert.DoesNotContain(ring.Calls, c => c.Contains(ring.Held!, StringComparison.Ordinal));   //an argument is readable by any process
     }
 
@@ -66,6 +73,32 @@ public sealed class KeyringSealTests
         var later = New(ring).Seal([2]);
 
         Assert.Equal([2], running.Unseal(later, "x.bin"));
+    }
+
+    //the lookup's window was closed and the next one was answered. a second key would leave every secret sealed before it unreadable
+    [Fact]
+    public void A_KEYRING_UNLOCKED_ONLY_FOR_THE_STORE_KEEPS_THE_KEY_IT_HELD()
+    {
+        var ring = new Ring();
+        var before = New(ring).Seal([1]);
+        (ring.Locked, ring.OpensForAStore) = (true, true);
+        var after = New(ring).Seal([2]);
+
+        Assert.Equal(1, ring.KeysStored);
+        Assert.Equal([1], New(ring).Unseal(before, "x.bin"));
+        Assert.Equal([2], New(ring).Unseal(after, "x.bin"));
+    }
+
+    [Fact]
+    public void A_KEYRING_THAT_STAYS_LOCKED_SEALS_NOTHING_AND_IS_NOT_CALLED_EMPTY()
+    {
+        var ring = new Ring();
+        var sealedBytes = New(ring).Seal([1]);
+        ring.Locked = true;
+
+        Assert.Contains("locked", Assert.Throws<GattoConfigException>(() => New(ring).Seal([2])).Message, StringComparison.Ordinal);
+        Assert.Contains("unlock it and try again", Assert.Throws<GattoConfigException>(() => New(ring).Unseal(sealedBytes, "x.bin")).Message, StringComparison.Ordinal);
+        Assert.Equal(1, ring.KeysStored);
     }
 
     //a keyring that fails is not an empty one, or a new key would be stored over the one in use

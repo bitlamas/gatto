@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Gatto.Core;
 using Gatto.Core.Tools;
 
 namespace Gatto.Tests;
@@ -47,10 +48,56 @@ public sealed class ShellToolBashTests : IDisposable
     {
         using var child = Process.Start(new ProcessStartInfo("/bin/bash", ["-c", "sleep 60; true"]) { UseShellExecute = false })!;
         ShellChildren.Add(child);
-        ShellChildren.EndAll();
+        ShellChildren.End(child.Id);
         using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await child.WaitForExitAsync(bound.Token);
         Assert.NotEqual(0, child.ExitCode);
+    }
+
+    private string[] Written(string file) => File.ReadAllLines(Path.Combine(_dir, file));
+    private static bool Runs(string pid) => OwnSession.Members().Any(m => m.Pid == int.Parse(pid));
+
+    //the shell of such a job has ended, so no parent link leads to it. timeout puts its own child in another process group
+    [LinuxFact]
+    public async Task A_JOB_LEFT_BY_A_FINISHED_COMMAND_ENDS_WITH_GATTO_UNLESS_IT_RUNS_UNDER_NOHUP()
+    {
+        await Run("echo $$ > pids; sleep 60 >/dev/null 2>&1 & echo $! >> pids; timeout 60 sleep 59 >/dev/null 2>&1 & echo $! >> pids; nohup sleep 60 >/dev/null 2>&1 & echo $! >> pids; sleep 0.3");
+        var pids = Written("pids");
+        try
+        {
+            Assert.Equal([false, true, true, true], pids.Select(Runs));
+            await Run("true");   //a later command must not make gatto forget the earlier one's jobs
+            ShellChildren.End(int.Parse(pids[0]));
+            Assert.Equal([false, false, false, true], pids.Select(Runs));
+        }
+        finally { OwnSession.End(int.Parse(pids[0])); }
+        Assert.False(Runs(pids[3]));
+    }
+
+    [LinuxFact]
+    public async Task A_TIMEOUT_ENDS_A_JOB_WHOSE_PARENT_HAS_ALREADY_ENDED()
+    {
+        await Run("(sleep 60 & echo $! > pid); sleep 30", 800);
+        Assert.False(Runs(Assert.Single(Written("pid"))));
+    }
+
+    private sealed class TaskContext(string cwd, BackgroundTasks tasks) : IToolContext
+    {
+        public string Cwd => cwd;
+        public string HomePath => cwd;
+        public IUserPrompter? Prompter => null;
+        public BackgroundTasks? Tasks => tasks;
+    }
+
+    [LinuxFact]
+    public async Task A_KILLED_BACKGROUND_TASK_TAKES_ITS_ORPHANS_WITH_IT()
+    {
+        using var tasks = new BackgroundTasks();
+        await new ShellTool().ExecuteAsync(JsonSerializer.SerializeToElement(new { command = "(sleep 60 & echo $! > part; mv part pid); sleep 30", background = true }),
+            new TaskContext(_dir, tasks), default);
+        Assert.True(SpinWait.SpinUntil(() => File.Exists(Path.Combine(_dir, "pid")), TimeSpan.FromSeconds(10)));
+        Assert.True(tasks.Kill(1, BackgroundTasks.ByTasks));
+        Assert.False(Runs(Assert.Single(Written("pid"))));
     }
 
     //the user's startup files and BASH_ENV would make a command mean something else on this machine

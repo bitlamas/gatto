@@ -57,6 +57,7 @@ public sealed partial class Repl
                     e.Cancel = true;            //first Ctrl+C aborts the turn and keeps the REPL
                     try { turnCts.Cancel(); } catch (ObjectDisposedException) { }
                 }
+                else Gatto.Core.Tools.ShellChildren.EndAll();   //that exit runs no hook, and on Linux what a command left running would stay
             }
             //with no turn in flight Ctrl+C keeps its default, the process exits
         };

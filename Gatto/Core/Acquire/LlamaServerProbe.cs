@@ -60,6 +60,9 @@ internal static class LlamaServerProbe
             "installer), download the classic llama-server release instead");
     }
 
+    //the kernel's two answers for a program of another system. any other one, such as a disk that allows no programs, keeps its own words
+    private const int NoSuchFile = 2, NotAProgram = 8;
+
     private static readonly Regex MissingLibrary = new(@"error while loading shared libraries: ([^:\s]+):", RegexOptions.CultureInvariant);
 
     private static readonly Regex OldLibrary = new(@"version `(\w+_[0-9.]+)' not found", RegexOptions.CultureInvariant);
@@ -84,9 +87,9 @@ internal static class LlamaServerProbe
 
         var run = Capture(exePath, "--version", deadline);
         //the file is there and the system says it is not: its loader is what is missing, as on NixOS and on musl distributions
-        if (run.StartError is not null && OperatingSystem.IsLinux() && File.Exists(exePath) && PathTool.Find(Path.GetFileName(exePath), Path.GetDirectoryName(Path.GetFullPath(exePath))) is not null)
+        if (run.StartError is System.ComponentModel.Win32Exception { NativeErrorCode: NoSuchFile or NotAProgram } && OperatingSystem.IsLinux() && File.Exists(exePath))
             return new(ProbeShape.DllNotFound, "could not start, it was built for another kind of Linux system");
-        if (run.StartError is { } why) return new(ProbeShape.Failed, $"could not run: {why}");
+        if (run.StartError is { } why) return new(ProbeShape.Failed, $"could not run: {why.Message}");
         if (run.TimedOut) return new(ProbeShape.TimedOut, $"--version did not answer within {deadline.TotalSeconds:0}s");
         return Interpret(run.ExitCode, run.Stdout, run.Stderr, timedOut: false, vcRuntimeAbsent);
     }
@@ -130,7 +133,7 @@ internal static class LlamaServerProbe
         ulong.TryParse(line.Groups["free"].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var mib) ? mib : 0;
 
     //one bounded spawn for every question asked of the binary, the deadline the only bound and the whole tree killed on expiry
-    private static (string? StartError, bool TimedOut, int ExitCode, string Stdout, string Stderr) Capture(
+    private static (Exception? StartError, bool TimedOut, int ExitCode, string Stdout, string Stderr) Capture(
         string exePath, string arguments, TimeSpan deadline)
     {
         using var p = new System.Diagnostics.Process();
@@ -142,7 +145,7 @@ internal static class LlamaServerProbe
             CreateNoWindow = true,
         };
         try { p.Start(); }
-        catch (Exception ex) { return (ex.Message, false, 0, "", ""); }
+        catch (Exception ex) { return (ex, false, 0, "", ""); }
 
         var so = p.StandardOutput.ReadToEndAsync();
         var se = p.StandardError.ReadToEndAsync();

@@ -81,6 +81,20 @@ public class VtInputDecoderTests
         Assert.False(_d.Pending);
     }
 
+    //a long paste comes in full reads, and copying the rest again for each letter made it lag
+    [Fact]
+    public void A_FULL_READ_IS_DECODED_IN_PLACE_AND_ITS_CUT_TAIL_WAITS()
+    {
+        var read = Encoding.UTF8.GetBytes(new string('a', 4_091) + "\u001b[1;5");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _d.Feed(read, _q);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000_000);
+        Assert.Equal(4_091, _q.Count);
+        Assert.True(_d.Pending);
+        _q.Clear();
+        Assert.Equal(ConsoleKey.UpArrow, Key("A").Key);
+    }
+
     [Fact]
     public void A_CUT_CHARACTER_WAITS_FOR_ITS_REST()
     {

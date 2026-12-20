@@ -137,6 +137,52 @@ public class WorkspaceBoundaryBashTests
     [InlineData("d=~; ls $d")]
     public void A_PATTERN_BESIDE_A_FOLDER_LEAVES(string command) => Leaves(command);
 
+    //the brackets of arithmetic around something that runs, or around text of another language
+    [LinuxTheory]
+    [InlineData("cat <((cat /etc/passwd))")]
+    [InlineData("cat <((cat ../secret))")]
+    [InlineData("echo x > >((cat > /etc/x))")]
+    [InlineData("echo $(( `cat /etc/passwd >&2; echo 1` ))")]
+    [InlineData("((`cat /etc/passwd`))")]
+    [InlineData("echo $(( $HOME / 2 ))")]
+    [InlineData("python3 -c \"print(open(('/etc/passwd')).read())\"")]
+    [InlineData("python3 -c \"x = (('/etc/passwd')); print(open(x).read())\"")]
+    public void A_COMMAND_INSIDE_ARITHMETIC_BRACKETS_LEAVES(string command) => Leaves(command);
+
+    [LinuxTheory]
+    [InlineData("((n = 10 / 2)); echo $n")]
+    [InlineData("if ((a / b > 1)); then echo yes; fi")]
+    [InlineData("for ((i = 0; i < n / 2; i++)); do echo $i; done")]
+    [InlineData("N=8; echo $(( $N / 2 )) $(( \"$N\" / 4 ))")]
+    public void ARITHMETIC_OF_EVERY_SHAPE_STAYS(string command) => Stays(command);
+
+    //bash reads the escapes of $'...' before it opens anything, so a slash or a dot can be spelled without one
+    [LinuxTheory]
+    [InlineData(@"cat $'\x2fetc\x2fpasswd'")]
+    [InlineData(@"cat $'\x{2f}etc/passwd'")]
+    [InlineData(@"cat $'\57etc\57passwd'")]
+    [InlineData(@"cat $'\457etc\457passwd'")]
+    [InlineData(@"cat $'\u002fetc\U0000002fpasswd'")]
+    [InlineData(@"cd $'\56\56' && cat x")]
+    [InlineData(@"cat $'\56'$'\56'/secret")]
+    [InlineData(@"cat .$'./secret'")]
+    [InlineData(@"cat .$""./secret""")]
+    [InlineData(@"cat $'..\0zz'/secret")]
+    [InlineData(@"bash -c $'cat\t/etc/passwd'")]
+    [InlineData(@"bash -c $'cat \'/etc/passwd\''")]
+    [InlineData(@"bash -c $'cat \x24HOME/x'")]
+    [InlineData(@"grep 'a$' b; cat $'\x2fetc\x2fpasswd'")]
+    public void A_PATH_SPELLED_WITH_ESCAPES_LEAVES(string command) => Leaves(command);
+
+    [LinuxTheory]
+    [InlineData(@"cut -d$'\t' -f1 a.txt")]
+    [InlineData(@"while IFS=$'\n' read -r a; do echo $a; done < a.txt")]
+    [InlineData(@"find . -print0 | while read -r -d $'\0' f; do echo $f; done")]
+    [InlineData(@"echo $'\x1b[31mred\033[0m \u2713'")]
+    [InlineData(@"cat $'a\x2fb.txt'")]
+    [InlineData(@"grep 'a$' b | sed 's/\t/_/' | tr 'a' 'b'")]
+    public void AN_ESCAPE_THAT_SPELLS_NO_FOLDER_STAYS(string command) => Stays(command);
+
     [LinuxTheory]
     [InlineData("env")]
     [InlineData("printenv PATH")]
@@ -210,6 +256,9 @@ public class WorkspaceBoundaryBashTests
     [InlineData("curl -s https://example.com/x|jq .name")]
     [InlineData("curl \"https://example.com/r?a=1&next=/home/x\"")]
     [InlineData("curl https://example.com/a/../b -o out.json")]
+    [InlineData("curl 'https://example.com/points?at=1,2'")]
+    [InlineData("git clone ssh://git@example.com/a/b.git")]
+    [InlineData("pip install git+https://example.com/a/b.git")]
     [InlineData("python3 -c \"import urllib.request as u; print(u.urlopen('https://example.com/x').read())\"")]
     public void A_command_naming_a_URL_STAYS(string command) => Stays(command);
 
@@ -223,6 +272,13 @@ public class WorkspaceBoundaryBashTests
     [InlineData("curl FILE:///etc/passwd")]
     [InlineData("curl https://example.com/$HOME")]
     [InlineData("curl \"https://example.com/?p=${PATH}\"")]
+    //a folder can be called ab: or http: here, and then the rest of the address is a path
+    [InlineData("mkdir -p ab: && cat ab://../../etc/passwd")]
+    [InlineData("mkdir -p http: && cat http://../../etc/passwd")]
+    [InlineData("cat http://.\\./.\\./etc/passwd")]
+    [InlineData("cat {http://a,/etc/passwd}")]
+    [InlineData("docker -H unix:///var/run/docker.sock ps")]
+    [InlineData("php -r 'readfile(\"php://filter/resource=/etc/passwd\");'")]
     public void A_command_with_a_URL_that_also_reaches_outside_LEAVES(string command) => Leaves(command);
 
     [LinuxTheory]
@@ -234,6 +290,8 @@ public class WorkspaceBoundaryBashTests
     [InlineData("cat ${GATTO_HOME%/}/gatto.json")]
     [InlineData("cat ${GATTO_HOME:-$HOME/.gatto}/gatto.json")]
     [InlineData("echo x > 'HOMEDIR/gatto.json'")]
+    [InlineData("cat ~/.gat$'to'/gatto.json")]
+    [InlineData(@"cat ~/$'\x2egatto'/gatto.json")]
     public void A_command_naming_gattos_folder_by_a_shell_name_NAMES_HOME(string command) =>
         Assert.True(Boundary.NamesHome(Spell(command)));
 

@@ -148,6 +148,7 @@ public sealed class ShellTool : ITool
         catch (OperationCanceledException)
         {
             try { proc.Kill(entireProcessTree: true); } catch { }
+            OwnSession.End(proc.Id);
             if (ct.IsCancellationRequested) throw;
             timedOut = true;
             //the kill returns before the exit, and the exit code is read below, so wait for it under the drain's own bound

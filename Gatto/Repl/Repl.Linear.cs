@@ -58,7 +58,7 @@ public sealed partial class Repl
         s.OnDegraded = () => { degraded = true; s.RestoreMouseMode?.Invoke(); };
         s.Renderer.OnDegraded = s.OnDegraded;
         //the Alt+V key pastes an image and names Ctrl+V when there is nothing to paste, Ctrl+V itself belongs to the terminal
-        var clipboardImages = clipboardImageSource ?? (OperatingSystem.IsLinux() ? new Gatto.Repl.Input.LinuxClipboardImages() : ConsoleNatives.ClipboardImages());
+        var clipboardImages = clipboardImageSource ?? (OperatingSystem.IsLinux() ? new Gatto.Repl.Input.LinuxClipboardImages() : new Win32ClipboardImageNative());
         _clipboardImages = clipboardImages;   //the footer's Alt+V hint reads this field too
         //this runs on the editor thread mid-turn, so never read convo here, dedupe and caps happen at submit
         editor.OnPasteImage = () =>

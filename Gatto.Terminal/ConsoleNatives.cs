@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Gatto.Terminal;
 
-//the one place that picks the console this OS has, so no caller names an OS
+//the one place that picks the console this OS has, so no caller names an OS. pictures are picked beside the paste, since on Linux reading one starts a program
 public static class ConsoleNatives
 {
     public static IConsoleInputReader Reader() => OperatingSystem.IsLinux() ? LinuxConsole.Shared : new Win32ConsoleInputReader();
@@ -12,7 +12,6 @@ public static class ConsoleNatives
     public static IConsoleInputWriter Writer() => OperatingSystem.IsLinux() ? LinuxConsole.Shared : new Win32ConsoleInputWriter();
     public static IConsoleModeControl ModeControl() => OperatingSystem.IsLinux() ? LinuxConsole.Shared : new Win32ConsoleModeControl();
     public static IClipboard Clipboard() => OperatingSystem.IsLinux() ? new OscClipboard(Console.Out) : new Win32Clipboard();
-    public static IClipboardImageNative ClipboardImages() => OperatingSystem.IsLinux() ? new NoClipboardImages() : new Win32ClipboardImageNative();
 }
 
 //copies through the terminal itself (OSC 52), which needs no helper program and works over ssh. a terminal without it ignores the text
@@ -28,12 +27,4 @@ public sealed class OscClipboard(TextWriter terminal) : IClipboard
         }
         catch (Exception) { return false; }
     }
-}
-
-//an OS with no reader here offers none, and the Linux one lives beside the paste since it starts a program
-public sealed class NoClipboardImages : IClipboardImageNative
-{
-    public ClipboardImageKind Available() => ClipboardImageKind.None;
-    public byte[]? ReadPng() => null;
-    public IReadOnlyList<string> ReadFileDrop() => [];
 }

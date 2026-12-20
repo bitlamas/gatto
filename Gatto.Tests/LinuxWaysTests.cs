@@ -46,6 +46,19 @@ public sealed class LinuxWaysTests : IDisposable
     public void A_PATH_BELONGS_TO_ITS_DEEPEST_MOUNT(string path, string mount) =>
         Assert.Equal(mount, Volume.Deepest(path, ["/", "/home", "/mnt/data"]));
 
+    //a models folder is often a link to a bigger disk, and the room and the move are judged there
+    [LinuxFact]
+    public void A_LINKED_FOLDER_IS_ON_THE_DISK_IT_LEADS_TO()
+    {
+        var link = Path.Combine(_root, "models");
+        Directory.CreateSymbolicLink(link, "/proc");
+        Assert.Equal("/proc", Volume.Of(link));
+        Assert.Equal("/proc", Volume.Of(Path.Combine(link, "not-there-yet", "m.gguf")));
+        Assert.False(Volume.Same(link, _root));
+        File.CreateSymbolicLink(Path.Combine(_root, "dead"), Path.Combine(_root, "nothing"));
+        Assert.Equal(Volume.Of(_root), Volume.Of(Path.Combine(_root, "dead")));
+    }
+
     [Theory]
     [InlineData("/srv/models", nameof(DoorInput.Path))]
     [InlineData("~/models", nameof(DoorInput.Path))]
@@ -97,6 +110,21 @@ public sealed class LinuxWaysTests : IDisposable
         File.WriteAllText(exe, "#!/no/such/loader\n");
         File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         Assert.Equal(ProbeShape.DllNotFound, LlamaServerProbe.Run(exe, TimeSpan.FromSeconds(5)).Shape);
+        File.WriteAllText(exe, "no program at all\n");
+        Assert.Equal(ProbeShape.DllNotFound, LlamaServerProbe.Run(exe, TimeSpan.FromSeconds(5)).Shape);
+    }
+
+    //a disk that allows no programs refuses with the same error as a loader that may not run, and no other build would help
+    [LinuxFact]
+    public void AN_ENGINE_THE_SYSTEM_REFUSES_TO_RUN_KEEPS_THE_REASON_IT_GAVE()
+    {
+        var (exe, loader) = (Path.Combine(_root, "llama-server"), Path.Combine(_root, "loader"));
+        File.WriteAllText(loader, "");
+        File.WriteAllText(exe, $"#!{loader}\n");
+        File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var r = LlamaServerProbe.Run(exe, TimeSpan.FromSeconds(5));
+        Assert.Equal(ProbeShape.Failed, r.Shape);
+        Assert.Contains("could not run", r.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
