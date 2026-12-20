@@ -40,29 +40,29 @@ public class LocalGroupingTests
     public void THE_SERVED_FILE_BEATS_THE_ACTIVE_ONE()
     {
         var row = LocalShelf.RowFileOf(TwoQuants(), ShelfFixtures.Big,
-            served: f => f.Path.EndsWith("Q8_0.gguf"), activePath: @"C:\m\x-Q4_K_M.gguf", listed: _ => true);
+            served: f => f.Path.EndsWith("Q8_0.gguf"), activePath: OsPath.Of(@"C:\m\x-Q4_K_M.gguf"), listed: _ => true);
         Assert.EndsWith("Q8_0.gguf", row!.Path);
     }
 
     [Fact]
     public void TWO_QUANTS_OF_ONE_NAME_ARE_ONE_GROUP() =>
         Assert.Single(LocalShelf.Group(ShelfFixtures.LocalScan(
-            (@"C:\m\gemma-4-E4B-it-Q4_K_M.gguf", "gemma4", "8B", 5), (@"C:\m\gemma-4-E4B-it-Q8_0.gguf", "gemma4", "8B", 9))));
+            (OsPath.Of(@"C:\m\gemma-4-E4B-it-Q4_K_M.gguf"), "gemma4", "8B", 5), (OsPath.Of(@"C:\m\gemma-4-E4B-it-Q8_0.gguf"), "gemma4", "8B", 9))));
 
     [Fact]
     public void ONE_NAME_IN_TWO_FOLDERS_IS_ONE_GROUP() =>
         Assert.Single(LocalShelf.Group(ShelfFixtures.LocalScan(
-            (@"C:\a\x-Q4_K_M.gguf", "llama", "8B", 5), (@"D:\b\x-Q8_0.gguf", "llama", "8B", 9))));
+            (OsPath.Of(@"C:\a\x-Q4_K_M.gguf"), "llama", "8B", 5), (OsPath.Of(@"D:\b\x-Q8_0.gguf"), "llama", "8B", 9))));
 
     [Fact]
     public void A_NAME_IS_ONE_GROUP_WHATEVER_ITS_CASE() =>
         Assert.Single(LocalShelf.Group(ShelfFixtures.LocalScan(
-            (@"C:\a\Qwen3-8B-Q4_K_M.gguf", "qwen3", "8B", 5), (@"C:\b\qwen3-8b-Q8_0.gguf", "qwen3", "8B", 9))));
+            (OsPath.Of(@"C:\a\Qwen3-8B-Q4_K_M.gguf"), "qwen3", "8B", 5), (OsPath.Of(@"C:\b\qwen3-8b-Q8_0.gguf"), "qwen3", "8B", 9))));
 
     [Fact]
     public void A_GENERIC_NAME_WITH_TWO_ARCHITECTURES_IS_TWO_GROUPS() =>
         Assert.Equal(2, LocalShelf.Group(ShelfFixtures.LocalScan(
-            (@"C:\a\model.gguf", "llama", "8B", 5), (@"C:\b\model.gguf", "qwen3", "4B", 3))).Count);
+            (OsPath.Of(@"C:\a\model.gguf"), "llama", "8B", 5), (OsPath.Of(@"C:\b\model.gguf"), "qwen3", "4B", 3))).Count);
 
     //with no size label the architecture alone tells two generic names apart, and one model's quants stay one row
     [Theory]
@@ -72,13 +72,13 @@ public class LocalGroupingTests
     [InlineData(@"C:\a\gemma-4-E4B-it-Q4_K_M.gguf", "gemma3", null, @"C:\b\gemma-4-E4B-it-Q8_0.gguf", "gemma3", null, 1)]
     public void THE_ARCHITECTURE_SPLITS_A_NAME_THE_LABELS_CANNOT(string a, string archA, string? labelA,
         string b, string archB, string? labelB, int rows) =>
-        Assert.Equal(rows, LocalShelf.Group(ShelfFixtures.LocalScan((a, archA, labelA, 5), (b, archB, labelB, 4))).Count);
+        Assert.Equal(rows, LocalShelf.Group(ShelfFixtures.LocalScan((OsPath.Of(a), archA, labelA, 5), (OsPath.Of(b), archB, labelB, 4))).Count);
 
     [Fact]
     public void A_FILE_WITH_NO_HEADER_FIELDS_JOINS_THE_FIRST_GROUP()
     {
         var groups = LocalShelf.Group(ShelfFixtures.LocalScan(
-            (@"C:\a\model.gguf", "llama", "8B", 5), (@"C:\b\model.gguf", "qwen3", "4B", 3), (@"C:\c\model.gguf", null, null, 2)));
+            (OsPath.Of(@"C:\a\model.gguf"), "llama", "8B", 5), (OsPath.Of(@"C:\b\model.gguf"), "qwen3", "4B", 3), (OsPath.Of(@"C:\c\model.gguf"), null, null, 2)));
         Assert.Equal(2, groups.Count);
         Assert.Equal(2, groups[0].Files.Count);
     }
@@ -87,7 +87,7 @@ public class LocalGroupingTests
     public void A_FILE_WITH_ONE_FIELD_JOINS_THE_GROUP_THAT_MATCHES_IT()
     {
         var groups = LocalShelf.Group(ShelfFixtures.LocalScan(
-            (@"C:\a\model.gguf", "llama", "8B", 5), (@"C:\b\model.gguf", "qwen3", "4B", 3), (@"C:\c\model.gguf", "qwen3", null, 2)));
+            (OsPath.Of(@"C:\a\model.gguf"), "llama", "8B", 5), (OsPath.Of(@"C:\b\model.gguf"), "qwen3", "4B", 3), (OsPath.Of(@"C:\c\model.gguf"), "qwen3", null, 2)));
         Assert.Equal(2, groups[1].Files.Count);
     }
 
@@ -95,18 +95,18 @@ public class LocalGroupingTests
         Assert.Single(LocalShelf.Group(ShelfFixtures.LocalScan(files)));
 
     private static LocalShelf.LocalGroup TwoQuants() =>
-        Only((@"C:\m\x-Q4_K_M.gguf", "llama", "8B", 5), (@"C:\m\x-Q8_0.gguf", "llama", "8B", 9));
+        Only((OsPath.Of(@"C:\m\x-Q4_K_M.gguf"), "llama", "8B", 5), (OsPath.Of(@"C:\m\x-Q8_0.gguf"), "llama", "8B", 9));
 
     private static LocalShelf.LocalGroup SameNameTwoFolders() =>
-        Only((@"C:\a\x-Q4_K_M.gguf", "llama", "8B", 5), (@"D:\b\x-Q4_K_M.gguf", "llama", "8B", 5));
+        Only((OsPath.Of(@"C:\a\x-Q4_K_M.gguf"), "llama", "8B", 5), (OsPath.Of(@"D:\b\x-Q4_K_M.gguf"), "llama", "8B", 5));
 
     private static LocalShelf.LocalGroup PartialQ6AndCompleteQ4()
     {
-        var scan = ShelfFixtures.LocalScan((@"C:\m\x-Q6_K-00001-of-00003.gguf", "llama", "8B", 3), (@"C:\m\x-Q4_K_M.gguf", "llama", "8B", 5));
+        var scan = ShelfFixtures.LocalScan((OsPath.Of(@"C:\m\x-Q6_K-00001-of-00003.gguf"), "llama", "8B", 3), (OsPath.Of(@"C:\m\x-Q4_K_M.gguf"), "llama", "8B", 5));
         return Assert.Single(LocalShelf.Group([scan[0] with { ShardsPresent = 2 }, scan[1]]));
     }
 
-    private static LocalShelf.LocalGroup Q3OnlyNoLabel() => Only((@"C:\m\x-Q3_K_M.gguf", "llama", null, 4));
+    private static LocalShelf.LocalGroup Q3OnlyNoLabel() => Only((OsPath.Of(@"C:\m\x-Q3_K_M.gguf"), "llama", null, 4));
 
     [Fact]
     public void A_SERVED_FILE_WINS() =>
@@ -115,8 +115,8 @@ public class LocalGroupingTests
 
     [Fact]
     public void THE_ACTIVE_FILE_WINS_BY_PATH_ACROSS_FOLDERS() =>
-        Assert.Equal(@"D:\b\x-Q4_K_M.gguf", LocalShelf.RowFileOf(SameNameTwoFolders(), ShelfFixtures.Big,
-            served: _ => false, activePath: @"D:\b\x-Q4_K_M.gguf", listed: _ => true)!.Path);
+        Assert.Equal(OsPath.Of(@"D:\b\x-Q4_K_M.gguf"), LocalShelf.RowFileOf(SameNameTwoFolders(), ShelfFixtures.Big,
+            served: _ => false, activePath: OsPath.Of(@"D:\b\x-Q4_K_M.gguf"), listed: _ => true)!.Path);
 
     [Fact]
     public void A_LISTED_FILE_BEATS_A_BETTER_ONE() =>

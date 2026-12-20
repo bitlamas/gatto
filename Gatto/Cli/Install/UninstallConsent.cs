@@ -15,7 +15,7 @@ internal static class UninstallConsent
     //the follow-up has to be possible from Task Manager, so never name gatto serve stop here
     internal static string LeftRunning(Gatto.Roles.Serve.RunningInfo running) =>
         $"llama-server for {running.Model} is still running on port {running.Port} — "
-        + $"end process {running.Pid} from Task Manager when you want it stopped.";
+        + Gatto.Core.OsWords.Say($"end process {running.Pid} from Task Manager when you want it stopped.", $"run kill {running.Pid} when you want it stopped.");
 
     //null is Esc, anything else is the index of the chosen row
     internal delegate int? Asker(string question, IReadOnlyList<string> options);

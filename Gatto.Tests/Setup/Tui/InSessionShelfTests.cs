@@ -290,7 +290,7 @@ public class InSessionShelfTests
     ];
 
     //the view carries the flow's words, and the flow spells a folder under the user's own as ~
-    private const string LocalDir = @"~\.lmstudio\models\";
+    private static readonly string LocalDir = OsPath.Of(@"~\.lmstudio\models\");
 
     private static long Gib(double gb) => (long)Math.Round(gb * 1024 * 1024 * 1024);
 
@@ -304,7 +304,7 @@ public class InSessionShelfTests
 
         //the marks arrive through ModelFacts.Have, so this test only proves they reach the frame (the glyph and its column cost belong to HaveMarkRenderTests)
         var facts = LocalFive.Select((m, i) => new ModelFacts(
-            Structure: rows[i].Structure, LocalPath: LocalDir + m.Tail + @"\",
+            Structure: rows[i].Structure, LocalPath: OsPath.Of(LocalDir + m.Tail + @"\"),
             FilesHere: m.Files, Have: m.Have,
             Files: [new PaneFile(QuantToken.Of(m.Name + ".gguf") ?? "Q4_K_M",
                 Gib(m.Gb), FitRegime.FitsGpu)])).ToArray();

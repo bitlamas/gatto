@@ -132,7 +132,7 @@ public class CommandWalkTests : IDisposable
                     + (keep.Count > 0 ? " keep:" + string.Join(";", keep) : " keep:none"));
                 return TreeFailures;
             },
-            dir => Log.Add("arm-sweeper:" + dir),
+            (dir, _) => Log.Add("arm-sweeper:" + dir),
             home => Log.Add("end-inbox-hooks:" + home),
             (home, binary) => Manager(home, binary));
 

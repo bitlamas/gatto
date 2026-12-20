@@ -229,14 +229,18 @@ public class ModelScaffoldTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(_dir, id)));
     }
 
+    //each is a letter a Linux folder may hold
+    [WindowsTheory]
+    [InlineData("a:b")]
+    [InlineData("con*")]
+    public void Create_WithAnIdWindowsCannotName_ThrowsTheSame(string badId) => Create_WithPathHostileId_ThrowsAFriendlyConfigException(badId);
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("../evil")]
     [InlineData("a/b")]
     [InlineData("a\\b")]
-    [InlineData("a:b")]
-    [InlineData("con*")]
     [InlineData("..")]
     public void Create_WithPathHostileId_ThrowsAFriendlyConfigException(string badId)
     {

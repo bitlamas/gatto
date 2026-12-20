@@ -77,7 +77,7 @@ public class SplitFitShelfTests
         new HardwareSnapshot(0UL, 1UL, GpuKind.Discrete, 4UL << 30), 0, BudgetBound.None);
 
     private static FoundModel File(string quant, long bytes, long? blocks = 32) =>
-        new($@"C:\m\x-{quant}.gguf", bytes, Header(blocks));
+        new(OsPath.Of($@"C:\m\x-{quant}.gguf"), bytes, Header(blocks));
 
     private static string? Pick(params FoundModel[] files) =>
         LocalShelf.RowFileOf(new LocalShelf.LocalGroup("x", files), Card(), served: _ => false, activePath: null, listed: _ => false)

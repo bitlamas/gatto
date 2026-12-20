@@ -111,7 +111,7 @@ public sealed class RunPlaceTests : IDisposable
     [Fact]
     public void THE_ROOT_OF_A_DEAD_RUN_GOES_AND_A_LIVE_ONES_STAYS()
     {
-        using var other = Process.Start(new ProcessStartInfo("cmd.exe", "/c pause") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+        using var other = Process.Start(new ProcessStartInfo(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh", OperatingSystem.IsWindows() ? "/c pause" : "-c \"read x\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
         try
         {
             string Plant(string name) => Directory.CreateDirectory(Path.Combine(Parent, name, "W1")).Parent!.FullName;
@@ -187,7 +187,7 @@ public sealed class RunPlaceTests : IDisposable
     }
 
     //a folder the sandbox labelled gives its label to nothing that is copied out of it
-    [Fact]
+    [WindowsFact]
     public void A_COPY_OUT_OF_THE_SANDBOX_HAS_NO_LABEL()
     {
         var task = Directory.CreateDirectory(Path.Combine(_root, "task")).FullName;

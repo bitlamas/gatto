@@ -120,19 +120,22 @@ public sealed class TerminalTitleTests : IDisposable
 
     [Fact]
     public void THE_PROJECT_TITLE_IS_GLYPH_FIRST_AND_NAMES_THE_FOLDER()
-        => Assert.Equal(TerminalTitle.Glyph + " myproj", TerminalTitle.Project(@"C:\dev\myproj"));
+        => Assert.Equal(TerminalTitle.Glyph + " myproj", TerminalTitle.Project(OsPath.Of(@"C:\dev\myproj")));
 
     //a trailing separator names the same folder, so the cwd's spelling never changes the tab
     [Fact]
     public void A_TRAILING_SEPARATOR_STILL_NAMES_THE_FOLDER()
-        => Assert.Equal(TerminalTitle.Project(@"C:\dev\myproj"), TerminalTitle.Project(@"C:\dev\myproj\"));
+        => Assert.Equal(TerminalTitle.Project(OsPath.Of(@"C:\dev\myproj")), TerminalTitle.Project(OsPath.Of(@"C:\dev\myproj\")));
 
     //at a drive or UNC root the framework gives no file name, so the title falls back to the trimmed root
-    [Theory]
+    [WindowsTheory]
     [InlineData(@"C:\", "C:")]
     [InlineData(@"\\srv\share", @"\\srv\share")]
     public void A_ROOT_NAMES_ITSELF_RATHER_THAN_NOTHING(string cwd, string expected)
         => Assert.Equal(TerminalTitle.Glyph + " " + expected, TerminalTitle.Project(cwd));
+
+    [LinuxFact]
+    public void THE_ROOT_FOLDER_NAMES_ITSELF() => Assert.Equal(TerminalTitle.Glyph + " /", TerminalTitle.Project("/"));
 
     [Fact]
     public void THE_FINAL_TITLE_OUTLIVES_EVERY_LATER_RETITLE()
@@ -141,10 +144,10 @@ public sealed class TerminalTitleTests : IDisposable
         var alt = new AltScreen(new RecordingSurface(), deed);
 
         alt.Enter(TerminalTitle.For("generalist"));
-        alt.SetFinalTitle(TerminalTitle.Project(@"C:\dev\myproj"));
+        alt.SetFinalTitle(TerminalTitle.Project(OsPath.Of(@"C:\dev\myproj")));
         alt.Retitle(TerminalTitle.For("coder"));   //the folder title survives a later /role
 
-        Assert.Equal([TerminalTitle.For("generalist"), TerminalTitle.Project(@"C:\dev\myproj")], deed.Applied);
+        Assert.Equal([TerminalTitle.For("generalist"), TerminalTitle.Project(OsPath.Of(@"C:\dev\myproj"))], deed.Applied);
     }
 
     //a running turn puts the cat in a box that flips, and the end of the turn lets it out on the same title
@@ -153,7 +156,7 @@ public sealed class TerminalTitleTests : IDisposable
     {
         var deed = new Deed();
         var alt = new AltScreen(new RecordingSurface(), deed);
-        var folder = TerminalTitle.Project(@"C:\dev\myproj");
+        var folder = TerminalTitle.Project(OsPath.Of(@"C:\dev\myproj"));
 
         alt.Enter(folder);
         alt.Busy("⬕");
@@ -186,7 +189,7 @@ public sealed class TerminalTitleTests : IDisposable
         Assert.Equal("⬕ gatto coder", TerminalTitle.Boxed(TerminalTitle.For("coder"), "⬕"));
         Assert.Equal("⬕ gatto", TerminalTitle.Boxed(TerminalTitle.For(null), "⬕"));
         Assert.Equal("⬕ essay", TerminalTitle.Boxed(TerminalTitle.Named("essay"), "⬕"));
-        Assert.Equal("⬕ myproj", TerminalTitle.Boxed(TerminalTitle.Project(@"C:\work\myproj"), "⬕"));
+        Assert.Equal("⬕ myproj", TerminalTitle.Boxed(TerminalTitle.Project(OsPath.Of(@"C:\work\myproj")), "⬕"));
         Assert.Equal("plain", TerminalTitle.Boxed("plain", "⬕"));
     }
 
@@ -223,7 +226,7 @@ public sealed class TerminalTitleTests : IDisposable
     public void A_SESSION_THAT_NEVER_ENTERED_GETS_NO_FINAL_TITLE()
     {
         var deed = new Deed();
-        new AltScreen(new RecordingSurface(), deed).SetFinalTitle(TerminalTitle.Project(@"C:\dev\myproj"));
+        new AltScreen(new RecordingSurface(), deed).SetFinalTitle(TerminalTitle.Project(OsPath.Of(@"C:\dev\myproj")));
 
         Assert.Empty(deed.Applied);
     }

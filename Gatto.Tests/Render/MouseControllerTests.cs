@@ -215,6 +215,32 @@ public sealed class MouseControllerTests
         Assert.False(h.Scroll.Following);   //the transcript moves.
     }
 
+    //a terminal that ignores the link escape opens nothing, so the click has to do it here
+    [Fact]
+    public void Ctrl_and_a_click_on_a_link_opens_it_and_selects_nothing()
+    {
+        var h = HarnessWithRegionTaggedChromeAndSeededTranscript();
+        var opened = new List<string>();
+        h.Mc = new MouseController(h.Comp, h.Scroll, h.Focus, h.Model, wheelLines: 3, h.Selection, T, onLink: url => { opened.Add(url); return true; });
+        h.Model.Append(new AssistantBlockItem(["see [the page](https://example.com/a?b=1) here"], "generalist"));
+        h.Paint();
+        var at = (from y in Enumerable.Range(0, 12) from x in Enumerable.Range(0, h.W) where h.Comp.LinkAt(x, y) is not null select (X: x, Y: y)).ToList();
+        Assert.Equal("the page".Length, at.Count);
+
+        void Click(int x, ConsoleModifiers held)
+        {
+            h.Mc.Handle(new MouseEvent(x, at[0].Y, MouseKind.Press, MouseButton.Left, 0, held), h.W, h.VpRows);
+            h.Mc.Handle(new MouseEvent(x, at[0].Y, MouseKind.Release, MouseButton.Left, 0, held), h.W, h.VpRows);
+        }
+        Click(at[0].X, 0);                              //a bare click stays the selection's
+        Click(at[0].X - 1, ConsoleModifiers.Control);   //the cell before the link
+        Assert.Empty(opened);
+
+        Click(at[^1].X, ConsoleModifiers.Control);
+        Assert.Equal(["https://example.com/a?b=1"], opened);
+        Assert.False(h.Selection.HasSelection);
+    }
+
     //a panel's route sees its own rows first, with the row inside the panel and the frame size, and a consumed press starts no copy drag
     [Fact]
     public void A_press_on_a_panel_row_reaches_the_route_and_starts_no_chrome_drag()

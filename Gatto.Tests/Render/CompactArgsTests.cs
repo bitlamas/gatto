@@ -7,14 +7,29 @@ public class CompactArgsTests
 {
     private const string Cwd = @"C:\proj";
 
+    //the arguments as a model sends them on this system, where the JSON doubles each backslash of a Windows path
+    private static string Sent(string json) => OperatingSystem.IsWindows() ? json : json.Replace(@"C:\\", "/c/").Replace(@"\\", "/");
+
+    private static string Row(string json, string cwd) => ItemRender.CompactArgs(Sent(json), OsPath.Of(cwd));
+
+    [LinuxTheory]
+    [InlineData("cat /c/proj/src/a.cs", "cat src/a.cs")]
+    [InlineData("cat '/c/proj/my notes/a.txt' /c/other/b", "cat 'my notes/a.txt' /c/other/b")]
+    [InlineData("cat /c/proj-extra/x.txt", "cat /c/proj-extra/x.txt")]
+    [InlineData("cd /c/proj && ls", "cd /c/proj && ls")]
+    [InlineData("cat /c/PROJ/a.cs", "cat /c/PROJ/a.cs")]
+    [InlineData("cp /c/home/user/a.txt /c/home/user2/b.txt", "cp ~/a.txt /c/home/user2/b.txt")]
+    public void A_bash_command_is_shortened_as_a_PowerShell_one_is(string command, string expected) =>
+        Assert.Equal(expected, ItemRender.CompactArgs(System.Text.Json.JsonSerializer.Serialize(new { command }), "/c/proj", profile: "/c/home/user"));
+
     [Fact]
     public void EditFile_shows_the_path_and_never_a_fragment_of_the_edit()
     {
-        var row = ItemRender.CompactArgs(
+        var row = Row(
             """{"path":"C:\\proj\\temp\\game.html","old_string":"// Input handling\nconst keys = {};","new_string":"// Input handling v2"}""",
             Cwd);
 
-        Assert.Equal(@"temp\game.html", row);
+        Assert.Equal(OsPath.Of(@"temp\game.html"), row);
         Assert.DoesNotContain("Input handling", row);
     }
 
@@ -23,7 +38,7 @@ public class CompactArgsTests
     {
         //file content can hold secrets, so no fragment of it may reach the preview row
         var row = ItemRender.CompactArgs(
-            """{"path":"C:\\proj\\.env","content":"API_KEY=super-secret-value"}""", Cwd);
+            Sent("""{"path":"C:\\proj\\.env","content":"API_KEY=super-secret-value"}"""), OsPath.Of(Cwd));
 
         Assert.Equal(".env", row);
         Assert.DoesNotContain("super-secret-value", row);
@@ -32,8 +47,8 @@ public class CompactArgsTests
     [Fact]
     public void A_path_under_the_working_directory_renders_relative_to_it()
     {
-        var row = ItemRender.CompactArgs("""{"path":"C:\\proj\\src\\Repl.cs"}""", Cwd);
-        Assert.Equal(@"src\Repl.cs", row);
+        var row = ItemRender.CompactArgs(Sent("""{"path":"C:\\proj\\src\\Repl.cs"}"""), OsPath.Of(Cwd));
+        Assert.Equal(OsPath.Of(@"src\Repl.cs"), row);
     }
 
     [Fact]
@@ -70,7 +85,7 @@ public class CompactArgsTests
         Assert.Equal(@"Select-String -Path ""repo\Gatto.Tests\SlashCommandsTests.cs"" -Pattern ""x""", row);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Shell_relativizes_the_forward_slash_spelling_a_model_writes_just_as_often()
     {
         var row = ItemRender.CompactArgs("""{"command":"Get-Content C:/proj/repo/x.cs"}""", Cwd);
@@ -122,8 +137,10 @@ public class CompactArgsTests
         Assert.Equal(command, ItemRender.CompactArgs(json, cwd));
     }
 
+    [WindowsFact]
+    public void Shell_relativizes_the_root_in_any_case_and_with_either_slash() => Shell_relativizes_every_path_that_starts_with_the_root(@"Copy-Item C:\proj\a.txt -Destination=c:/PROJ/b.txt", "Copy-Item a.txt -Destination=b.txt");
+
     [Theory]
-    [InlineData(@"Copy-Item C:\proj\a.txt -Destination=c:/PROJ/b.txt", "Copy-Item a.txt -Destination=b.txt")]
     [InlineData(@"Get-ChildItem C:\proj\*.cs", "Get-ChildItem *.cs")]
     public void Shell_relativizes_every_path_that_starts_with_the_root(string command, string expected)
     {
@@ -161,12 +178,14 @@ public class CompactArgsTests
 
     [Fact]
     public void A_path_under_a_working_directory_inside_the_profile_stays_relative()
-        => Assert.Equal(@"src\a.cs",
-            ItemRender.CompactArgs("""{"path":"C:\\Users\\user\\proj\\src\\a.cs"}""", @"C:\Users\user\proj", profile: Profile));
+        => Assert.Equal(OsPath.Of(@"src\a.cs"),
+            ItemRender.CompactArgs(Sent("""{"path":"C:\\Users\\user\\proj\\src\\a.cs"}"""), OsPath.Of(@"C:\Users\user\proj"), profile: OsPath.Of(Profile)));
+
+    [WindowsFact]
+    public void Shell_reads_the_profile_in_any_case_and_with_either_slash() => Shell_writes_every_path_under_the_profile_from_tilde("Get-Content c:/users/USER/notes/a.txt", "Get-Content ~/notes/a.txt");
 
     [Theory]
     [InlineData(@"cd ""C:\Users\user\work 仕事\projects\gatto\docs\spike""; $x = 1", @"cd ""~\work 仕事\projects\gatto\docs\spike""; $x = 1")]
-    [InlineData("Get-Content c:/users/USER/notes/a.txt", "Get-Content ~/notes/a.txt")]
     [InlineData(@"Copy-Item C:\Users\user\a.txt C:\Users\user\b.txt", @"Copy-Item ~\a.txt ~\b.txt")]
     [InlineData(@"Get-ChildItem C:\Users\user -Force", "Get-ChildItem ~ -Force")]
     [InlineData(@"cd ""C:\Users\user""", @"cd ""~""")]
@@ -203,9 +222,9 @@ public class CompactArgsTests
     {
         //a read window is one-based and inclusive (Skip(offset - 1).Take(limit)), so 240 with 50 is lines 240 to 289
         var row = ItemRender.CompactArgs(
-            """{"path":"C:\\proj\\temp\\game.html","offset":240,"limit":50}""", Cwd);
+            Sent("""{"path":"C:\\proj\\temp\\game.html","offset":240,"limit":50}"""), OsPath.Of(Cwd));
 
-        Assert.Equal(@"temp\game.html (lines 240–289)", row);
+        Assert.Equal(OsPath.Of(@"temp\game.html") + " (lines 240–289)", row);
     }
 
     [Theory]
@@ -236,7 +255,7 @@ public class CompactArgsTests
     public void Grep_labels_its_root_and_glob()
     {
         var row = ItemRender.CompactArgs(
-            """{"pattern":"TODO","root":"C:\\proj\\src","glob":"*.cs"}""", Cwd);
+            Sent("""{"pattern":"TODO","root":"C:\\proj\\src","glob":"*.cs"}"""), OsPath.Of(Cwd));
 
         Assert.Equal(@"TODO (in src, glob *.cs)", row);
     }

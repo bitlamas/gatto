@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using System.Text.Json;
 using Gatto.Core;
 using Gatto.Core.Home;
@@ -159,13 +160,13 @@ public sealed class ExtensionSettingsTests : IDisposable
         Assert.Equal(300, s.Get<int>("effort"));
     }
 
-    [Fact]
+    [HeldFact]
     public void A_held_target_throws_could_not_write_and_keeps_the_old_file()
     {
         Plant("""{"k":1}""");
         var s = New();
 
-        using (new FileStream(s.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new Held(s.Path))
         {
             var ex = Assert.Throws<GattoConfigException>(() => s.Set("k", 2));
             Assert.StartsWith($"could not write {s.Path}: ", ex.Message);
@@ -187,13 +188,13 @@ public sealed class ExtensionSettingsTests : IDisposable
         }
     }
 
-    [Fact]
+    [HeldFact]
     public void No_temp_file_survives_a_failed_write()
     {
         Plant("""{"k":1}""");
         var s = New();
 
-        using (new FileStream(s.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new Held(s.Path))
             Assert.Throws<GattoConfigException>(() => s.Set("k", 2));
 
         Assert.Equal(["alpha.json"], Directory.GetFiles(Path.Combine(_home, "extensions")).Select(Path.GetFileName));

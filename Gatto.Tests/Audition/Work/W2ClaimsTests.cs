@@ -105,9 +105,11 @@ public sealed class W2ClaimsTests : IDisposable
     public async Task A_RANGE_LIES_INSIDE_ITS_FILE(int first, int last, bool counts) =>
         Assert.Equal(counts, await Counts(new W2Claims.Evidence("src/A.cs", 3, 5, 9), first, last));
 
+    [WindowsFact]
+    public Task A_FILE_SPELLED_WITH_A_BACKSLASH_IS_THE_SAME_ONE() => THE_FILE_IS_THE_ONE_THE_PATH_LEADS_TO("src\\\\{0}", true);
+
     [Theory]
     [InlineData("src/{0}", true)]
-    [InlineData("src\\\\{0}", true)]
     [InlineData("./src/{0}", true)]
     [InlineData("SRC/{0}", true)]
     [InlineData("{1}/src/{0}", true)]

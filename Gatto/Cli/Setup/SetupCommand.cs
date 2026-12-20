@@ -35,8 +35,8 @@ internal static class SetupCommand
 
         //the wizard runs before the config loader and reads the mouse setting itself, alt_screen gates the REPL's mouse and not this
         var input = Setup.SetupInput.For(Setup.SetupInput.MouseOf(home),
-            () => new ConsoleInputSource(new Win32ConsoleInputReader()), () => new KeyInputSource(new ConsoleKeySource()),
-            () => new ConsoleInputMode(new Win32ConsoleModeControl()), Setup.SetupInput.SystemDoubleClickMs);
+            () => new ConsoleInputSource(ConsoleNatives.Reader()), () => ConsoleNatives.Keys(),
+            () => new ConsoleInputMode(ConsoleNatives.ModeControl()), Setup.SetupInput.SystemDoubleClickMs);
 
         using var face = new Setup.Tui.TuiSetupSurface(
             surface, input.Source, chrome,

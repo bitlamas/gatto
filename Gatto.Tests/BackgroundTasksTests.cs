@@ -45,7 +45,7 @@ public sealed class BackgroundTasksTests : IDisposable
         return (n, r);
     }
 
-    private const string Sleeper = "Start-Sleep -Seconds 120";
+    private static readonly string Sleeper = OsShell.Sleep(120);
 
     //the start sink fires once per start with the number, after the registry holds the task, so a repaint it asks for counts it
     [Fact]
@@ -62,7 +62,8 @@ public sealed class BackgroundTasksTests : IDisposable
     [Fact]
     public async Task OUTPUT_SO_FAR_READS_WHAT_A_RUNNING_TASK_HAS_WRITTEN()
     {
-        var (n, _) = await Start("Write-Output 'first line'; [Console]::Error.WriteLine('a warning'); Start-Sleep -Seconds 120");
+        var (n, _) = await Start(OsShell.Of("Write-Output 'first line'; [Console]::Error.WriteLine('a warning'); Start-Sleep -Seconds 120",
+            "echo 'first line'; echo 'a warning' >&2; sleep 120"));
         Waits.Until(() => _tasks.OutputSoFar(n) is { } o && o.Out.Contains("first line") && o.Err.Contains("a warning"),
             () => $"the output never arrived: {_tasks.OutputSoFar(n)}");
         Assert.Null(_tasks.OutputSoFar(999));
@@ -109,7 +110,7 @@ public sealed class BackgroundTasksTests : IDisposable
     public async Task RUNNING_LISTS_RUNNING_TASKS_ONLY_AND_THE_SNAPSHOT_KEEPS_AN_ENDED_ONE_UNTIL_IT_IS_DELIVERED()
     {
         var (slow, _) = await Start(Sleeper);
-        var (quick, _) = await Start("Write-Output 'quick'");
+        var (quick, _) = await Start(OsShell.Say("quick"));
         await Ended(quick);
 
         Assert.Equal([slow], _tasks.Running.Select(t => t.Task.Number));
@@ -123,7 +124,7 @@ public sealed class BackgroundTasksTests : IDisposable
     [Fact]
     public async Task THE_END_AFTER_ITS_HEAD_LINE_IS_THE_FOREGROUND_RESULT_OF_THE_SAME_COMMAND()
     {
-        const string command = "Write-Output 'out'; [Console]::Error.WriteLine('err'); exit 3";
+        var command = OsShell.Of("Write-Output 'out'; [Console]::Error.WriteLine('err'); exit 3", "echo out; echo err >&2; exit 3");
         var foreground = await new ShellTool().ExecuteAsync(JsonSerializer.SerializeToElement(new { command }), new TestToolContext(_dir), default);
         var (n, _) = await Start(command);
         var end = await Ended(n);
@@ -194,8 +195,8 @@ public sealed class BackgroundTasksTests : IDisposable
     [Fact]
     public async Task A_GRANDCHILD_HOLDING_THE_PIPE_ENDS_THE_DRAIN_AT_THE_GRACE_AND_IS_SAID()
     {
-        var (n, _) = await Start("Start-Process -NoNewWindow -FilePath powershell -WorkingDirectory $env:TEMP -ArgumentList "
-            + "'-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 30'; Write-Output 'launched'");
+        var (n, _) = await Start(OsShell.Of("Start-Process -NoNewWindow -FilePath powershell -WorkingDirectory $env:TEMP -ArgumentList "
+            + "'-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 30'; Write-Output 'launched'", "sleep 30 & echo launched"));
         var end = await Ended(n);
 
         Assert.Contains("launched", end.Text, StringComparison.Ordinal);
@@ -206,7 +207,7 @@ public sealed class BackgroundTasksTests : IDisposable
     public async Task A_CANCEL_OF_THE_TURN_THAT_STARTED_A_TASK_LEAVES_ITS_DRAINS_RUNNING()
     {
         using var turn = new CancellationTokenSource();
-        var (n, _) = await Start("Start-Sleep -Milliseconds 800; Write-Output 'after the cancel'", ct: turn.Token);
+        var (n, _) = await Start(OsShell.Of("Start-Sleep -Milliseconds 800; Write-Output 'after the cancel'", "sleep 0.8; echo 'after the cancel'"), ct: turn.Token);
         turn.Cancel();
         var end = await Ended(n);
 
@@ -242,7 +243,7 @@ public sealed class BackgroundTasksTests : IDisposable
     public async Task THE_KILLED_TASK_S_OWN_CHILD_HAS_EXITED_WHEN_ITS_END_ARRIVES()
     {
         var pidFile = Path.Combine(_dir, "pid.txt");
-        var (n, _) = await Start($"Set-Content -Path '{pidFile}' -Value $PID; {Sleeper}");
+        var (n, _) = await Start(OsShell.Of($"Set-Content -Path '{pidFile}' -Value $PID", $"echo $$ > '{pidFile}'") + "; " + Sleeper);
         Waits.Until(() => File.Exists(pidFile) && int.TryParse(SafeRead(pidFile), out _), () => "the child's pid never arrived");
         var pid = int.Parse(SafeRead(pidFile));
         var killedAt = DateTime.Now;

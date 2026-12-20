@@ -51,6 +51,7 @@ internal static class HomePath
 
     private static bool SameRoot(ReadOnlySpan<char> candidate, string root)
     {
+        if (Gatto.Core.PathCase.Comparison == StringComparison.Ordinal) return candidate.SequenceEqual(root);   //another case is another folder there
         for (var k = 0; k < root.Length; k++)
         {
             bool same;

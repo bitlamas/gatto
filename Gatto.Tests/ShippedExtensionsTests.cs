@@ -18,6 +18,17 @@ public sealed class ShippedExtensionsTests : IDisposable
 
     //the .shipped manifest matrix
 
+    //a model on Linux copies the example it reads, so the example has to be a Linux path
+    [Fact]
+    public void A_ROLE_NAMES_PATHS_THE_WAY_ITS_SYSTEM_DOES()
+    {
+        Assert.Equal("""{ "append": "src/cart.py:42\nno \"x\"" }""", ShippedExtensions.Worded("roles/reviewer.json", """{ "append": "src\\cart.py:42\nno \"x\"" }""", windows: false));
+        Assert.Equal("""{ "append": "src\\cart.py:42" }""", ShippedExtensions.Worded("roles/reviewer.json", """{ "append": "src\\cart.py:42" }""", windows: true));
+        Assert.Equal(@"var s = ""\\"";", ShippedExtensions.Worded("extensions/x.csx", @"var s = ""\\"";", windows: false));
+        foreach (var (key, text) in ShippedExtensions.Files.Where(f => f.Key.StartsWith("roles/", StringComparison.Ordinal)))
+            Assert.True(OperatingSystem.IsWindows() || !text.Contains(@"\\", StringComparison.Ordinal), key);
+    }
+
     [Fact]
     public void Absent_and_unmanifested_is_written_and_recorded()
     {

@@ -284,7 +284,7 @@ public class UpdateCommandTests : IDisposable
         Assert.Equal("Yes - update", asked.Options[0].Label);
         var last = Output.TrimEnd().Split('\n')[^1].TrimEnd('\r');
         Assert.StartsWith("updated gatto v", last, StringComparison.Ordinal);
-        Assert.EndsWith(@" at C:\Programs\gatto\", last, StringComparison.Ordinal);
+        Assert.EndsWith(@" at C:\Programs\gatto" + Path.DirectorySeparatorChar, last, StringComparison.Ordinal);
     }
 
     //rows 7-9: the deeds

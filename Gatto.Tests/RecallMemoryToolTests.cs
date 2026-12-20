@@ -339,7 +339,24 @@ public class RecallMemoryToolTests : IDisposable
         Assert.DoesNotContain(hits, h => h.GetProperty("session").GetString() == lockedPath);
     }
 
-    [Fact]
+    [LinuxFact]
+    public async Task A_MEMORY_FILE_THAT_CANNOT_BE_READ_DOES_NOT_DISCARD_OTHER_HITS()
+    {
+        if (Environment.IsPrivilegedProcess) return;   //a superuser reads any file
+        var memDir = Directory.CreateDirectory(Path.Combine(Proj, ".gatto", "memory")).FullName;
+        var goodPath = Path.Combine(memDir, "good.md");
+        var deniedPath = Path.Combine(memDir, "denied.md");
+        File.WriteAllText(goodPath, "widget lives here\n");
+        File.WriteAllText(deniedPath, "widget lives here too\n");
+        File.SetUnixFileMode(deniedPath, UnixFileMode.None);
+
+        var hits = ParseHits((await new RecallMemoryTool().ExecuteAsync(Args("""{"query":"widget"}"""), Ctx, default)).Text);
+
+        Assert.Contains(hits, h => h.GetProperty("session").GetString() == goodPath);
+        Assert.DoesNotContain(hits, h => h.GetProperty("session").GetString() == deniedPath);
+    }
+
+    [WindowsFact]
     [SupportedOSPlatform("windows")]
     public async Task MemoryFileAclDenied_DoesNotDiscardOtherHits()
     {
@@ -486,13 +503,13 @@ public class RecallMemoryToolTests : IDisposable
         Assert.Equal([newer, older], ParseHits(result.Text).Select(SessionOf));
     }
 
-    //the store and the scan can spell one file differently, so the comparison is on the full path with case folded
+    //the store and the scan can spell one file differently, so the comparison is on the full path, with case folded where the OS folds it
     [Fact]
     public async Task SESSION_FILES_COMPARE_FULL_PATHS()
     {
         var older = WriteSessionFile("0001-older.jsonl", Proj, ("user", "the widget broke", null));
         WriteSessionFile("0002-own.jsonl", Proj, ("user", "the widget broke", null));
-        var spelled = Path.Combine(SessionsDir, "..", "SESSIONS", "0002-OWN.jsonl");
+        var spelled = Path.Combine(SessionsDir, "..", OperatingSystem.IsLinux() ? "sessions" : "SESSIONS", OperatingSystem.IsLinux() ? "0002-own.jsonl" : "0002-OWN.jsonl");
         var ctx = new RecallTestContext(Proj, Home) { SessionFiles = [spelled] };
 
         var result = await new RecallMemoryTool().ExecuteAsync(Args("""{"query":"widget"}"""), ctx, default);

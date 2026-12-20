@@ -25,14 +25,7 @@ internal static class SandboxGrants
 
     private static readonly Regex TempName = new(@"^(?<pid>\d+)-(?<start>\d{14})$", RegexOptions.CultureInvariant);
 
-    //the repository root when the folder is inside one, since git add and git commit write there
-    public static string Project(string cwd)
-    {
-        for (var dir = new DirectoryInfo(Path.GetFullPath(cwd)); dir is not null; dir = dir.Parent)
-            if (Directory.Exists(Path.Combine(dir.FullName, ".git")) || File.Exists(Path.Combine(dir.FullName, ".git")))
-                return dir.FullName;
-        return Path.GetFullPath(cwd);
-    }
+    public static string Project(string cwd) => SandboxProject.Of(cwd);
 
     public static string NuGet() => Directory.CreateDirectory(NuGetPath()).FullName;
 

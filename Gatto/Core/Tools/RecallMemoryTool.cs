@@ -12,7 +12,7 @@ public sealed class RecallMemoryTool : ITool
     public string Name => "recall_memory";
 
     public string Description =>
-        "Search this project's past sessions and memory files (.gatto\\memory\\); returns " +
+        "Search this project's past sessions and memory files (" + OsWords.Say(".gatto\\memory\\", ".gatto/memory/") + "); returns " +
         "pointers and short excerpts, never full turns. Results name absolute file paths " +
         "readable with read_file; limit defaults to 5.";
 
@@ -113,12 +113,12 @@ public sealed class RecallMemoryTool : ITool
         catch (ArgumentException) { return false; }   //an unparseable recorded cwd can't sit under any root
         r = NormalizeForCompare(root);
 
-        if (string.Equals(c, r, StringComparison.OrdinalIgnoreCase)) return true;
-        return c.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(c, r, PathCase.Comparison)) return true;
+        return c.StartsWith(r + Path.DirectorySeparatorChar, PathCase.Comparison);
     }
 
     private static bool PathEquals(string a, string b) =>
-        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), PathCase.Comparison);
 
     private static string NormalizeForCompare(string path) =>
         Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -175,7 +175,7 @@ public sealed class RecallMemoryTool : ITool
         var dir = Gatto.Core.Memory.MemoryDir.DirFor(root);
         if (!Directory.Exists(dir)) return hits;
 
-        foreach (var file in Directory.EnumerateFiles(dir, "*.md"))
+        foreach (var file in Listing.Sorted(Directory.GetFiles(dir, "*.md")))
         {
             string[] lines;
             //a fact file mid-write can fail the read, so skip this file and keep the other hits. an ACL denial or AV lock needs its own catch, it is not an IOException

@@ -20,9 +20,9 @@ internal sealed class Watch : IDisposable
     private readonly Func<bool>? _keepWatching;   //the caller's own reason to go on watching, false ends the watch
     private readonly Action<string> _row;
     private readonly object _lock = new();
-    private readonly HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);   //the delivery guard by path, a name leaves it when its letter is archived
-    private readonly HashSet<string> _handed = new(StringComparer.OrdinalIgnoreCase);   //every name handed over, for the panel, never removed
-    private readonly HashSet<string> _held = new(StringComparer.OrdinalIgnoreCase);   //the paths present at a held arm, skipped until the release
+    private readonly HashSet<string> _seen = new(Gatto.Core.PathCase.Comparer);   //the delivery guard by path, a name leaves it when its letter is archived
+    private readonly HashSet<string> _handed = new(Gatto.Core.PathCase.Comparer);   //every name handed over, for the panel, never removed
+    private readonly HashSet<string> _held = new(Gatto.Core.PathCase.Comparer);   //the paths present at a held arm, skipped until the release
     private readonly bool _pause;
     private readonly SemaphoreSlim _kick = new(0, 1);
     private readonly CancellationTokenSource _off = new();
@@ -82,9 +82,10 @@ internal sealed class Watch : IDisposable
         if (held is not null)
             foreach (var path in held) w._held.Add(path);
         else if (hold)
-            foreach (var path in Directory.GetFiles(full, "*.md", SearchOption.TopDirectoryOnly))
+            foreach (var path in Gatto.Core.Listing.Letters(full))
                 if (Path.GetExtension(path).Equals(".md", StringComparison.OrdinalIgnoreCase)) w._held.Add(path);
-        var events = new FileSystemWatcher(full, "*.md") { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName };
+        //the filter minds the case on Linux and the scan does not, so every file wakes it there
+        var events = new FileSystemWatcher(full, OperatingSystem.IsWindows() ? "*.md" : "*") { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName };
         //a buffer overflow loses events and raises Error, so every event only wakes the pump and the pump rescans the folder
         events.Created += (_, _) => w.Kick();
         events.Renamed += (_, _) => w.Kick();
@@ -164,7 +165,7 @@ internal sealed class Watch : IDisposable
     {
         accepted = 0;
         string[] paths;
-        try { paths = Directory.GetFiles(Folder, "*.md", SearchOption.TopDirectoryOnly); }
+        try { paths = Gatto.Core.Listing.Letters(Folder); }
         catch (Exception) { return true; }   //a folder gone or locked for a moment is tried again
         Array.Sort(paths, StringComparer.OrdinalIgnoreCase);
         var again = false;
@@ -201,6 +202,7 @@ internal sealed class Watch : IDisposable
         using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
         using (var reader = new StreamReader(file, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true))
         {
+            if (OpenWriter.Holds(file.SafeFileHandle, path)) return null;
             var body = reader.ReadToEnd();
             return body.Length == 0 ? null : body;
         }

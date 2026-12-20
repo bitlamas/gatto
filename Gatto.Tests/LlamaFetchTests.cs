@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using Gatto.Cli;
 using Gatto.Cli.Update;
@@ -10,6 +11,8 @@ public class LlamaFetchTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("gatto-fetch-").FullName;
 
     public void Dispose() { try { Directory.Delete(_root, true); } catch (Exception) { } }
+
+    private static string Server => Gatto.Core.Acquire.LlamaSiblings.ServerName;
 
     private string Into => Path.Combine(_root, "into");
 
@@ -32,14 +35,14 @@ public class LlamaFetchTests : IDisposable
     public void THE_ARCHIVES_INNER_FOLDER_IS_FLATTENED()
     {
         var zip = Zip("engine.zip",
-            ("llama-b10076-bin-win-vulkan-x64/llama-server.exe", "server"),
+            ("llama-b10076-bin-win-vulkan-x64/" + Server, "server"),
             ("llama-b10076-bin-win-vulkan-x64/ggml-vulkan.dll", "lib"),
             ("llama-b10076-bin-win-vulkan-x64/llama-cli.exe", "cli"));
 
         var got = LlamaFetch.Extract(zip, Into);
 
         Assert.Null(got.Error);
-        Assert.Equal(Path.Combine(Into, "llama-server.exe"), got.ServerPath);
+        Assert.Equal(Path.Combine(Into, Server), got.ServerPath);
         Assert.True(File.Exists(Path.Combine(Into, "ggml-vulkan.dll")), "the companions did not come with it");
         Assert.False(Directory.Exists(Path.Combine(Into, "llama-b10076-bin-win-vulkan-x64")),
             "the inner folder survived");
@@ -49,20 +52,23 @@ public class LlamaFetchTests : IDisposable
     [Fact]
     public void A_FLAT_ARCHIVE_NEEDS_NO_FLATTENING()
     {
-        var got = LlamaFetch.Extract(Zip("flat.zip", ("llama-server.exe", "server")), Into);
+        var got = LlamaFetch.Extract(Zip("flat.zip", (Server, "server")), Into);
 
         Assert.Null(got.Error);
-        Assert.True(File.Exists(Path.Combine(Into, "llama-server.exe")));
+        Assert.True(File.Exists(Path.Combine(Into, Server)));
     }
+
+    //elsewhere the backslash is a letter of one file's name
+    [WindowsFact]
+    public void AN_ENTRY_THAT_ESCAPES_BY_A_BACKSLASH_REFUSES_EVERYTHING() => AN_ENTRY_THAT_ESCAPES_THE_FOLDER_REFUSES_EVERYTHING("..\\escaped.txt");
 
     //every entry is checked before a single byte is written, so a malicious archive can't leave its harmless half on disk
     [Theory]
     [InlineData("../escaped.txt")]
     [InlineData("llama-b10076/../../escaped.txt")]
-    [InlineData("..\\escaped.txt")]
     public void AN_ENTRY_THAT_ESCAPES_THE_FOLDER_REFUSES_EVERYTHING(string escape)
     {
-        var zip = Zip("evil.zip", ("llama-server.exe", "server"), (escape, "pwned"));
+        var zip = Zip("evil.zip", (Server, "server"), (escape, "pwned"));
 
         var got = LlamaFetch.Extract(zip, Into);
 
@@ -77,7 +83,7 @@ public class LlamaFetchTests : IDisposable
     [Fact]
     public void A_SIBLING_FOLDER_WITH_A_LONGER_NAME_IS_STILL_OUTSIDE()
     {
-        var zip = Zip("evil2.zip", ("llama-server.exe", "server"), ("../intoevil/x.txt", "pwned"));
+        var zip = Zip("evil2.zip", (Server, "server"), ("../intoevil/x.txt", "pwned"));
 
         Assert.NotNull(LlamaFetch.Extract(zip, Into).Error);
         Assert.False(Directory.Exists(Path.Combine(_root, "intoevil")));
@@ -96,7 +102,7 @@ public class LlamaFetchTests : IDisposable
     [Fact]
     public void AN_ARCHIVE_WITH_TWO_SERVERS_IS_REFUSED_AND_SAYS_SO()
     {
-        var zip = Zip("two.zip", ("a/llama-server.exe", "one"), ("b/llama-server.exe", "two"));
+        var zip = Zip("two.zip", ("a/" + Server, "one"), ("b/" + Server, "two"));
 
         var got = LlamaFetch.Extract(zip, Into);
 
@@ -115,6 +121,84 @@ public class LlamaFetchTests : IDisposable
 
         Assert.NotNull(got.Error);
         Assert.Null(got.ServerPath);
+    }
+
+    //builds a .tar.gz the way the Linux releases ship. a target makes the entry a link
+    private string Tar(string name, params (string Entry, string Body, string? Target)[] entries)
+    {
+        var path = Path.Combine(_root, name);
+        using var gzip = new GZipStream(new FileStream(path, FileMode.Create), CompressionLevel.Fastest);
+        using var tar = new TarWriter(gzip, TarEntryFormat.Gnu);
+        foreach (var (entry, body, target) in entries)
+            tar.WriteEntry(target is null
+                ? new GnuTarEntry(TarEntryType.RegularFile, entry)
+                {
+                    DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body)),
+                    Mode = (UnixFileMode)(body == "text" ? 0b110_100_100 : 0b100_111_101_101),   //the runnable ones also claim setuid
+                }
+                : new GnuTarEntry(TarEntryType.SymbolicLink, entry) { LinkName = target });
+        return path;
+    }
+
+    [Fact]
+    public void A_TAR_IS_FLATTENED_AND_KEEPS_ITS_LIBRARY_LINKS_AND_WHAT_RUNS()
+    {
+        if (OperatingSystem.IsWindows()) return;   //a link needs a privilege there, and no Windows release is a tar
+        var tar = Tar("engine.tar.gz", ("llama-b1/libx.so", "", "libx.so.1"), ("llama-b1/libx.so.1", "", "libx.so.1.2"),
+            ("llama-b1/" + Server, "server", null), ("llama-b1/libx.so.1.2", "library", null), ("llama-b1/LICENSE", "text", null));
+
+        for (var fetch = 0; fetch < 2; fetch++)   //the second lands over the first
+        {
+            var got = LlamaFetch.Extract(tar, Into);
+
+            Assert.Null(got.Error);
+            Assert.Equal(Path.Combine(Into, Server), got.ServerPath);
+            Assert.Equal("library", File.ReadAllText(Path.Combine(Into, "libx.so")));
+            Assert.Equal("libx.so.1", new FileInfo(Path.Combine(Into, "libx.so")).LinkTarget);
+            Assert.Equal(5, Directory.GetFileSystemEntries(Into).Length);
+        }
+        Assert.True(File.GetUnixFileMode(Path.Combine(Into, Server)).HasFlag(UnixFileMode.UserExecute));
+        Assert.False(File.GetUnixFileMode(Path.Combine(Into, Server)).HasFlag(UnixFileMode.SetUser));
+        Assert.False(File.GetUnixFileMode(Path.Combine(Into, "LICENSE")).HasFlag(UnixFileMode.UserExecute));
+    }
+
+    //a link out of the folder would let a later entry, or a later fetch, write anywhere
+    [Theory]
+    [InlineData("a/out", "/etc")]
+    [InlineData("a/out", "../elsewhere")]
+    [InlineData("a/out", "..")]
+    [InlineData("../escaped.txt", null)]
+    [InlineData("a/../../escaped.txt", null)]
+    [InlineData("../intoevil/x", null)]
+    public void A_TAR_THAT_REACHES_OUTSIDE_REFUSES_EVERYTHING(string entry, string? target)
+    {
+        var got = LlamaFetch.Extract(Tar("evil.tar.gz", ("a/" + Server, "server", null), (entry, "pwned", target)), Into);
+
+        Assert.NotNull(got.Error);
+        Assert.Null(got.ServerPath);
+        Assert.False(Directory.Exists(Into), "a refused fetch left its folder behind");
+        Assert.False(File.Exists(Path.Combine(_root, "escaped.txt")));
+        Assert.False(Directory.Exists(Path.Combine(_root, "intoevil")));
+    }
+
+    [Fact]
+    public void A_TAR_LINK_MAY_NOT_REPLACE_THE_SERVER() =>
+        Assert.NotNull(LlamaFetch.Extract(Tar("twice.tar.gz", ("a/" + Server, "server", null), ("a/" + Server, "", "other")), Into).Error);
+
+    [Fact]
+    public void A_TAR_COUNTS_ITS_SERVERS()
+    {
+        Assert.Contains("0 copies", LlamaFetch.Extract(Tar("none.tar.gz", ("a/llama-cli", "cli", null)), Into).Error!, StringComparison.Ordinal);
+        Assert.Contains("2 copies", LlamaFetch.Extract(Tar("two.tar.gz", ("a/" + Server, "1", null), ("b/" + Server, "2", null)), Into).Error!, StringComparison.Ordinal);
+    }
+
+    //the CUDA runtime has its own folder name and lands beside the server
+    [Fact]
+    public void A_COMPANION_TAR_LANDS_BESIDE_THE_SERVER()
+    {
+        Assert.Null(LlamaFetch.Extract(Tar("s.tar.gz", ("a/" + Server, "server", null)), Into).Error);
+        Assert.Null(LlamaFetch.Extract(Tar("c.tar.gz", ("cudart/libcudart.so.12", "runtime", null)), Into, expectServer: false).Error);
+        Assert.Equal(2, Directory.GetFiles(Into).Length);
     }
 
     //the fetch folder path is composed in one place, so the fetch and the engine sweep can't disagree about its shape
@@ -218,7 +302,7 @@ public class LlamaFetchTests : IDisposable
     [Fact]
     public void A_COMPANION_CARRYING_A_SERVER_IS_REFUSED_AND_TAKES_THE_FOLDER_WITH_IT()
     {
-        var zip = Zip("bad-companion.zip", ("inner/llama-server.exe", "no"), ("inner/cudart64_12.dll", "runtime"));
+        var zip = Zip("bad-companion.zip", ("inner/" + Server, "no"), ("inner/cudart64_12.dll", "runtime"));
         var into = Path.Combine(_root, "engine");
         Directory.CreateDirectory(into);
         File.WriteAllText(Path.Combine(into, "already-here.txt"), "x");

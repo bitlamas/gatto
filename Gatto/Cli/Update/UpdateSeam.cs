@@ -70,7 +70,8 @@ internal sealed record UpdateActs(
     Func<string, string?, CancellationToken, Task<string?>> Verify,
     Func<string, string, string?> Extract,
     Func<string, string, string?> Apply,
-    Func<string, CancellationToken, Task<int>>? RunInstalled = null)   //runs gatto update from the install folder and returns its exit code, null runs nothing
+    Func<string, CancellationToken, Task<int>>? RunInstalled = null,   //runs gatto update from the install folder and returns its exit code, null runs nothing
+    Func<IReadOnlyList<ReleaseAsset>, ReleaseAsset?>? Pick = null)   //which download this system takes, null for the Windows one
 {
     public static UpdateActs Production { get; } = new(
         UpdateCheck.FetchAsync,
@@ -81,7 +82,8 @@ internal sealed record UpdateActs(
         (zip, sha, ct) => UpdateDownload.VerifyAsync(zip, sha, ct),
         UpdateDownload.ExtractExe,
         SelfInstall.Apply,
-        RunInstalledUpdate);
+        RunInstalledUpdate,
+        UpdateCheck.Download);
 
     //the new gatto on this console and home, so its questions reach the user who typed the command
     private static async Task<int> RunInstalledUpdate(string installDir, CancellationToken ct)

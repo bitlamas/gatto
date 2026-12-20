@@ -177,7 +177,7 @@ public sealed class ServeManager
         if (string.IsNullOrWhiteSpace(serverPath) || !File.Exists(serverPath))
             throw new GattoConfigException(overridden
                 ? $"model '{model.Id}' sets llama_server to '{serverPath}' which doesn't exist"
-                : "set llama_server in gatto.json to your llama-server.exe path");
+                : $"set llama_server in gatto.json to your {Gatto.Core.OsWords.Server} path");
 
         //refuse only when this model's own server is live, before the listing runs the engine. a stale or recycled record is overwritten
         if (LiveRecordOf(model.Id) is { } existing) return Refuse(existing, listener);
@@ -954,6 +954,8 @@ public sealed class ServeManager
             }
         }
 
+        SpawnHandles.InOwnSession(psi);
+
         //the engine outlives this gatto, so it must not hold the stdout a program reads this gatto through
         var proc = SpawnHandles.WithoutInheriting(SpawnHandles.StdOutputs(), () => Process.Start(psi))
             ?? throw new InvalidOperationException("failed to start llama-server");
@@ -988,6 +990,7 @@ public sealed class ServeManager
     //limited query access reads an elevated process too, and the file time is the number any other reader of the record computes
     internal static long? CreationTime(int pid)
     {
+        if (OperatingSystem.IsLinux()) return Gatto.Core.ProcessStart.LinuxTicks(pid);
         if (!OperatingSystem.IsWindows()) return null;
         var handle = OpenProcess(ProcessQueryLimitedInformation, false, pid);
         if (handle == IntPtr.Zero) return null;

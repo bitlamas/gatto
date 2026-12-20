@@ -297,9 +297,9 @@ public sealed partial class Repl
         }
     }
 
-    //a model id or a role name as a folder of the /inbox address, each character a path cannot hold, a cloud id's slash or colon, turned into a hyphen
+    //a model id or a role name as a folder of the /inbox address. each character a Windows path cannot hold, such as a cloud id's slash or colon, turns into a hyphen on every system
     internal static string MailboxName(string segment) =>
-        string.Concat(segment.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
+        string.Concat(segment.Select(c => c < ' ' || "\"<>|:*?\\/".Contains(c) ? '-' : c));
 
     //built-ins first, then the registered rows in commit order, then each skill no row takes. every site that reads the command table reads this, so none can disagree
     internal IReadOnlyList<SlashCommands.Cmd> KnownCommands() =>
@@ -539,7 +539,7 @@ public sealed partial class Repl
     //the mode is for the process: /sandbox says its state, on turns it on, and off names what keeps it on
     internal SystemLine HandleSandbox(string arg)
     {
-        if (sandbox is null || !OperatingSystem.IsWindows()) return "sandbox off";
+        if (sandbox is null || !(OperatingSystem.IsWindows() || OperatingSystem.IsLinux())) return "sandbox off";
         switch (arg)
         {
             case "":

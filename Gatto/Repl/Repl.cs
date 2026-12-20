@@ -97,6 +97,7 @@ public sealed partial class Repl(
     Gatto.Core.Commands.CommandRegistry? commands = null,
     //what the launch banner says in passing about a cut memory index, null when every fact is listed
     Gatto.Core.Aside? memoryAside = null,
+    Action<string, Action<string>>? openLink = null,   //opens a web address in the user's browser and says through the second argument when it could not
     string? cloudNotice = null,   //said once per home, the first time a session runs on a cloud endpoint
     string? sandboxNotice = null,   //the sandbox line of this launch, on or did not start, which a resume says for itself
     string? wildNotice = null,   //wild on or forbidden at this launch, which a resume says for itself
@@ -147,7 +148,7 @@ public sealed partial class Repl(
     //gatto.json turns wild on for every launch, so /wild never can end this session's wild and not the next launch's
     bool wildFromHome = false,
     Func<bool>? wildPersisted = null,   //whether the home holds a wild grant for this folder, read before /wild never clears it
-    Gatto.Core.Sandbox.SandboxState? sandbox = null,   //the process's sandbox, which /sandbox reads and turns on. null off Windows
+    Gatto.Core.Sandbox.SandboxState? sandbox = null,   //the process's sandbox, which /sandbox reads and turns on. null off Windows and Linux
     //the role a bare launch runs from this home, and the rule names a role only when it is not this one. null names every role
     string? defaultRole = null,
     //d on /model writes the cursor row's level beside its model, through the caller since Repl never sees Roles. null writes no level

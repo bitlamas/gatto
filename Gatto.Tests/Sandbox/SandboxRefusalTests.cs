@@ -32,7 +32,7 @@ public sealed class SandboxRefusalTests
     }
 
     //a refused path inside the labelled folders is not the sandbox's refusal, a file the user relabelled or another process holds
-    [Theory]
+    [WindowsTheory]
     [InlineData("Copy-Item : Access to the path \n'C:\\work\\app\\bin\\tool.exe' is denied.\n    + CategoryInfo : PermissionDenied: (C:\\x:FileInfo) [Copy-Item], Unauthorized \n   AccessException")]
     [InlineData("Set-Content : Access to the path 'C:\\nuget\\pkg\\x.dll' is denied. [Set-Content], UnauthorizedAccessException")]
     [InlineData("error MSB3021: Unable to copy file \"C:\\work\\app\\obj\\a.dll\" to \"C:\\work\\app\\bin\\a.dll\". Access to the path 'C:\\work\\app\\bin\\a.dll' is denied.")]

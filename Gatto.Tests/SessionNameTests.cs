@@ -106,14 +106,14 @@ public sealed class SessionNameTests : IDisposable
         public SessionIdentity? Session => session;
     }
 
-    //read through a real PowerShell child, the subject being what a child process sees
+    //read through a real shell child, the subject being what a child process sees
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task A_SHELL_CHILD_READS_THE_NAME_ONLY_WHEN_THERE_IS_ONE(bool named)
     {
         var identity = new SessionStore(_home, _cwd).Identity with { Name = named ? Name : null };
-        var args = JsonSerializer.SerializeToElement(new { command = "Write-Output \"[$env:GATTO_SESSION_NAME]\"" });
+        var args = JsonSerializer.SerializeToElement(new { command = OsShell.Of("Write-Output \"[$env:GATTO_SESSION_NAME]\"", "echo \"[$GATTO_SESSION_NAME]\"") });
 
         var r = await new ShellTool().ExecuteAsync(args, new SessionContext(_cwd, identity), default);
 

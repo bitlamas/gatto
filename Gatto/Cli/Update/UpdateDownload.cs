@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 
 namespace Gatto.Cli.Update;
@@ -23,12 +24,25 @@ internal static class UpdateDownload
             if (!Directory.Exists(dir)) return;
 
             foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
-                try { File.Delete(f); } catch (Exception) { } //still held, the next launch gets it
+                try { if (!Held(f)) File.Delete(f); } catch (Exception) { } //still held, the next launch gets it
 
             foreach (var d in Directory.GetDirectories(dir))
-                try { Directory.Delete(d, recursive: true); } catch (Exception) { } //likewise, a held folder is removed on the next launch
+                try { if (!Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Any()) Directory.Delete(d, recursive: true); } catch (Exception) { } //likewise, a held folder is removed on the next launch
         }
         catch (Exception) { } //an unreadable folder is not worth a word
+    }
+
+    //an open file can be deleted on Linux and not on Windows, so there another gatto's download is told by the lock its open took
+    private static bool Held(string file)
+    {
+        if (OperatingSystem.IsWindows()) return false;
+        try
+        {
+            using var probe = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            return false;
+        }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return false; }   //unreadable is not open, and the folder's owner can still delete it
     }
 
     //untimed on purpose, though the connect budget still applies since DNS and TCP failing is fast-failing
@@ -113,20 +127,36 @@ internal static class UpdateDownload
             : $"the download didn't match the release's digest (got {result.ActualSha256}). Nothing was changed.";
     }
 
-    //an exact-name lookup for gatto.exe, so a hostile traversal entry in the archive is never read
+    //an exact-name lookup for gatto's own file, so a hostile traversal entry in the archive is never read
     public static string? ExtractExe(string zipPath, string intoDir)
     {
         try
         {
+            if (LlamaFetch.IsGzip(zipPath)) return ExtractFromTar(zipPath, intoDir);
             using var archive = ZipFile.OpenRead(zipPath);
 
             if (archive.GetEntry("gatto.exe") is not { } entry)
                 return "the download doesn't contain gatto.exe. Nothing was changed.";
 
             Directory.CreateDirectory(intoDir);
-            entry.ExtractToFile(Path.Combine(intoDir, "gatto.exe"), overwrite: true);
+            entry.ExtractToFile(Install.SelfInstall.ExeIn(intoDir), overwrite: true);
             return null;
         }
         catch (Exception ex) { return $"couldn't read the download: {ex.Message}"; }
+    }
+
+    private static string? ExtractFromTar(string tarPath, string intoDir)
+    {
+        using var file = File.OpenRead(tarPath);
+        using var unzipped = new GZipStream(file, CompressionMode.Decompress);
+        using var tar = new TarReader(unzipped);
+        while (tar.GetNextEntry() is { } entry)
+        {
+            if (entry.Name is not ("gatto" or "./gatto") || entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)) continue;
+            Directory.CreateDirectory(intoDir);
+            entry.ExtractToFile(Install.SelfInstall.ExeIn(intoDir), overwrite: true);   //the archive's own mode makes it a program
+            return null;
+        }
+        return "the download doesn't contain gatto. Nothing was changed.";
     }
 }

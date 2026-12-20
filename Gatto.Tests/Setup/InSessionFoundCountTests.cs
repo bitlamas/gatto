@@ -8,8 +8,8 @@ namespace Gatto.Tests.Setup;
 //the in-session found line counts only models not yet on the list. the setup flow still counts them all, since its sentence says already on this machine
 public class InSessionFoundCountTests
 {
-    private const string Adopted = @"C:\weights\qwen3.5-4b\qwen3.5-4b-Q4_K_M.gguf";
-    private const string Loose = @"C:\weights\gemma-4-e2b\gemma-4-e2b-Q4_K_M.gguf";
+    private static readonly string Adopted = OsPath.Of(@"C:\weights\qwen3.5-4b\qwen3.5-4b-Q4_K_M.gguf");
+    private static readonly string Loose = OsPath.Of(@"C:\weights\gemma-4-e2b\gemma-4-e2b-Q4_K_M.gguf");
 
     //the fixture needs a Hub row, since the discovery sentence appears only on a search screen that has rows
     private static ModelRow HubRow() =>
@@ -21,7 +21,7 @@ public class InSessionFoundCountTests
     {
         var p = new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             Rows = [HubRow()],
             Found = [new FoundModel(Adopted, 4_000_000_000, null),
                      new FoundModel(Loose, 3_000_000_000, null)],

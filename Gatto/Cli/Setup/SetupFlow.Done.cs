@@ -409,13 +409,13 @@ internal sealed partial class SetupFlow
     //the closing sentence reads what the install really did, a null InstallTo means many things, _installState tells them apart
     internal SetupRow CompletionNextStep =>
         //the intent is consumed at the pause, check _installedTo too or an accepted install reads as declined
-        (Writes.InstallTo ?? _installedTo) is not null
+        (Writes.InstallTo ?? _installedTo) is not null && _installFinds.NewTerminal
             //the new-terminal caveat is only true when the install was accepted
             ? new SetupRow(
                 "A new terminal will find it; this one will not. When you're ready, open a new "
                 + "terminal in your project folder and type gatto. Have fun with your local model!",
                 Highlight: ["gatto"])
-        : _installState switch
+        : ((Writes.InstallTo ?? _installedTo) is not null ? InstallState.Installed : _installState) switch
         {
             //already findable from any terminal, so the new-terminal caveat warns about a problem this user doesn't have
             InstallState.Installed or InstallState.AlreadyInstalledElsewhere => new SetupRow(
@@ -428,8 +428,8 @@ internal sealed partial class SetupFlow
                 + "can install it later. Have fun with your local model!",
                 Highlight: ["gatto setup"]),
 
-            //a dev build was never installable, so nothing here was declined
-            InstallState.DevBuild => new SetupRow(
+            //a dev build was never installable and some systems have no installer, so nothing here was declined
+            InstallState.DevBuild or InstallState.NoInstaller => new SetupRow(
                 "Run gatto from where it is. Have fun with your local model!", Highlight: ["gatto"]),
 
             _ => new SetupRow("Have fun with your local model!"),

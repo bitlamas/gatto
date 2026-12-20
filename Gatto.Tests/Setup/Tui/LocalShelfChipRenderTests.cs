@@ -9,9 +9,9 @@ namespace Gatto.Tests.Setup.Tui;
 //this asserts what the terminal draws, since the numbered option list appears only when the shelf and its typed field are both null
 public class LocalShelfChipRenderTests
 {
-    private const string B = @"D:\models\b\b-Q4_K_M.gguf";
-    private const string C = @"D:\models\c\c-Q4_K_M.gguf";
-    private const string D = @"D:\models\d\d-Q4_K_M.gguf";
+    private static readonly string B = OsPath.Of(@"D:\models\b\b-Q4_K_M.gguf");
+    private static readonly string C = OsPath.Of(@"D:\models\c\c-Q4_K_M.gguf");
+    private static readonly string D = OsPath.Of(@"D:\models\d\d-Q4_K_M.gguf");
 
     private static ModelRow HubRow() =>
         ShelfRows.Of("qwen/qwen3.5-7b", "qwen", new HubQuant("qwen3.5-7b-Q4_K_M.gguf", 4_000_000_000, null),
@@ -22,9 +22,9 @@ public class LocalShelfChipRenderTests
     {
         var p = new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             Rows = [HubRow()],
-            Found = [new FoundModel(@"C:\weights\a\a-Q4_K_M.gguf", 4_000_000_000, null)],
+            Found = [new FoundModel(OsPath.Of(@"C:\weights\a\a-Q4_K_M.gguf"), 4_000_000_000, null)],
         };
         p.OnScan = n =>
         {
@@ -48,7 +48,7 @@ public class LocalShelfChipRenderTests
         flow.StartAtModelSegment();
         flow.Answer(SetupFlow.CtlFamily + AFamily);
         flow.Answer(SetupFlow.Elsewhere);
-        var screen = Assert.IsType<SetupScreen.Choice>(flow.Answer(@"D:\models"));
+        var screen = Assert.IsType<SetupScreen.Choice>(flow.Answer(OsPath.Of(@"D:\models")));
 
         var frame = string.Join("\n", WalkRender.SettledFrame(screen, 100, "local-after-hub-chip").Rows);
 
@@ -68,7 +68,7 @@ public class LocalShelfChipRenderTests
     {
         var flow = new SetupFlow(Probes()) { CanSwitchSource = false };
         flow.StartAtModelSegment();
-        flow.Answer(ShelfControls.TypedAnswer(@"D:\models"));
+        flow.Answer(ShelfControls.TypedAnswer(OsPath.Of(@"D:\models")));
         var screen = Assert.IsType<SetupScreen.Choice>(flow.Answer(SetupFlow.CtlFamily + AFamily));
 
         var frame = string.Join("\n", WalkRender.SettledFrame(screen, 100, "local-chip-empty").Rows);

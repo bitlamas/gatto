@@ -28,7 +28,10 @@ internal enum UninstallMark
 internal sealed record RemovalFailure(string Path, string Why);
 
 //what the caller read, passed in so the map and the deletion share one look at the disk. null bytes means unmeasurable rather than absent
-internal readonly record struct InstallFacts(bool ExePresent, long? ExeBytes, bool OnPath);
+internal readonly record struct InstallFacts(bool ExePresent, long? ExeBytes, bool OnPath,
+    IReadOnlyList<(string What, string Where)>? Entries = null,   //what makes the command findable where that is no PATH entry
+    string? Unpacked = null,   //the folder a single-file program runs its native libraries from
+    bool UnpackedHeld = false);   //another gatto runs from that folder too, so it stays
 
 //what gatto owns, what it does not, and what it is about to do. gatto never deletes software it did not install, and the deletion reads this same map
 internal static class Uninstall
@@ -47,9 +50,14 @@ internal static class Uninstall
                 UninstallMark.Stopped));
 
         if (install.ExePresent)
-            items.Add(new("gatto", installDir, UninstallMark.Removed, install.ExeBytes));
+            items.Add(new("gatto", SelfInstall.ExeIn(installDir), UninstallMark.Removed, install.ExeBytes));
+        if (install.ExePresent && install.Unpacked is { } unpacked)
+            items.Add(install.UnpackedHeld
+                ? new("what gatto unpacked to run, which another running gatto uses", unpacked, UninstallMark.Stays)
+                : new("what gatto unpacked to run", unpacked, UninstallMark.Removed));
         if (install.OnPath)
-            items.Add(new("PATH entry", installDir, UninstallMark.Removed));
+            foreach (var (what, where) in install.Entries ?? [("PATH entry", installDir)])
+                items.Add(new(what, where, UninstallMark.Removed));
 
         //the home row is always shown. keep the wording "model setups": the word "models" here means the 46 GB of GGUFs
         items.Add(new("your settings, model setups, sessions and memory", home,

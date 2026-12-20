@@ -16,7 +16,7 @@ public sealed class CheckShellTests : IDisposable
 
     public void Dispose() => _task.Dispose();
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRIPT_GIVES_ITS_OUTPUT_ITS_EXIT_AND_THE_POWERSHELL_THAT_RAN()
     {
         _task.Write("say.ps1", "param([string]$Path)\nWrite-Output (Get-Content $Path)\nWrite-Output $env:TEMP");
@@ -29,7 +29,7 @@ public sealed class CheckShellTests : IDisposable
         Assert.False(run.Failed);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRIPT_THAT_FAILS_SAYS_THE_SHELLS_OWN_LINE()
     {
         _task.Write("bad.ps1", "Write-Output 'before'\nthrow 'nothing to read'");
@@ -43,7 +43,7 @@ public sealed class CheckShellTests : IDisposable
         Assert.True(run.FailedLine.Length > run.Shell.Length + 2);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRIPT_THE_SHELL_CANNOT_PARSE_SAYS_WHY_AND_NOT_WHERE()
     {
         _task.Write("bad.ps1", "Write-Output 'before'\nif ($a {\n  1\n}\n");
@@ -55,7 +55,7 @@ public sealed class CheckShellTests : IDisposable
     }
 
     //the sentence whole, on one line, with no colour and no path of this machine, whichever PowerShell said it
-    [Fact]
+    [WindowsFact]
     public async Task AN_ERROR_IS_ONE_PLAIN_LINE_THAT_NAMES_NO_FOLDER_OF_THE_USER()
     {
         const string words = "a message of more letters than the hundred and twenty a window is wide, which Windows PowerShell would break in the middle of";
@@ -72,7 +72,7 @@ public sealed class CheckShellTests : IDisposable
         }
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("At .\\a.ps1:1 char:8\r\n+ if ($a {\r\n+        ~\r\nUnexpected token.\r\nAt .\\a.ps1:1 char:9\r\n+ x\r\nAnother.", "Unexpected token.")]
     [InlineData("At .\\a.ps1:1 char:8\r\n+ if ($a {\r\n+        ~\r\nUnexpected token \r\n'{' here.\r\n    + CategoryInfo : ParserError", "Unexpected token '{' here.")]
     [InlineData("In .\\a.ps1:1 Zeichen:8\r\n+ if ($a {\r\nUnerwartetes Token.", "Unerwartetes Token.")]
@@ -85,7 +85,7 @@ public sealed class CheckShellTests : IDisposable
     public void THE_FAILED_LINE_IS_THE_SHELLS_REASON(string stderr, string line) =>
         Assert.Equal("powershell.exe: " + line, new ShellRun(1, "", stderr, "powershell.exe", false).FailedLine);
 
-    [Fact]
+    [WindowsFact]
     public void A_RUN_FAILED_BY_ITS_EXIT_ITS_ERRORS_OR_ITS_TIME()
     {
         var clean = new ShellRun(0, "out", " \r\n", "powershell.exe", false);
@@ -96,7 +96,7 @@ public sealed class CheckShellTests : IDisposable
         Assert.Equal("powershell.exe: the line", (clean with { Stderr = "\r\n  the line \r\nmore" }).FailedLine);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRIPT_PAST_THE_BOUND_IS_KILLED_AND_THE_NEXT_ONE_RUNS()
     {
         _task.Write("slow.ps1", "Write-Output 'before'\nSet-Content started.txt $PID\nStart-Sleep 300\nWrite-Output 'after'");
@@ -129,7 +129,7 @@ public sealed class CheckShellTests : IDisposable
         }
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_STOPPED_CHECK_KILLS_ITS_SCRIPT_AND_THROWS()
     {
         using var stop = new CancellationTokenSource();
@@ -152,7 +152,7 @@ public sealed class CheckShellTests : IDisposable
         return active;
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_PROCESS_LEFT_HOLDING_THE_PIPE_DOES_NOT_HOLD_THE_CHECK()
     {
         var run = await _task.Shell().RunAsync(
@@ -161,7 +161,7 @@ public sealed class CheckShellTests : IDisposable
         Assert.Equal((0, "kept", false), (run.ExitCode, run.Stdout.Trim(), run.TimedOut));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SANDBOX_THAT_IS_NOT_ON_RUNS_NOTHING()
     {
         using var off = new ScratchTask(on: false);
@@ -170,7 +170,7 @@ public sealed class CheckShellTests : IDisposable
     }
 
     //the NuGet cache and the grants are no part of a scratch folder, so naming them would tell the model a write could go there
-    [Fact]
+    [WindowsFact]
     public async Task A_REFUSED_WRITE_IN_A_SCRATCH_FOLDER_NAMES_THAT_FOLDER_ALONE()
     {
         var args = JsonSerializer.SerializeToElement(new { command = $"Set-Content -Path '{Path.Combine(_task.Outer, "out.txt")}' -Value x" });
@@ -180,7 +180,7 @@ public sealed class CheckShellTests : IDisposable
         Assert.DoesNotContain("sandbox_grants", result.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_BACKGROUND_COMMAND_GETS_THE_SAME_LINE()
     {
         using var tasks = new BackgroundTasks();
@@ -193,7 +193,7 @@ public sealed class CheckShellTests : IDisposable
         Assert.Contains($"sandbox: writes outside {_task.Root} are refused.", end.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_SESSIONS_REFUSAL_LINE_IS_WHAT_IT_WAS()
     {
         const string refused = "Set-Content : denied UnauthorizedAccessException";

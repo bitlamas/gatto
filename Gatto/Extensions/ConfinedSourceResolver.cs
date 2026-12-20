@@ -23,6 +23,6 @@ internal sealed class ConfinedSourceResolver : SourceFileResolver
         if (resolved is null) return null;
 
         var full = Path.GetFullPath(resolved);
-        return full.StartsWith(_rootWithSep, StringComparison.OrdinalIgnoreCase) ? resolved : null;
+        return full.StartsWith(_rootWithSep, Gatto.Core.PathCase.Comparison) ? resolved : null;
     }
 }

@@ -95,7 +95,7 @@ public sealed class SandboxDoorsTests : IDisposable
         Assert.Null(GattoApp.SandboxSource(false, false, Project));
     }
 
-    [Fact]
+    [WindowsFact]
     public void TURNED_ON_THE_STATE_NAMES_THE_PROJECT_KEEPS_A_TEMP_FOLDER_AND_REFUSES_OFF()
     {
         using var state = State();
@@ -113,7 +113,7 @@ public sealed class SandboxDoorsTests : IDisposable
         Assert.False(Directory.Exists(temp));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task SANDBOX_IN_THE_RICH_REPL_SAYS_THE_STATE_AND_REFUSES_OFF()
     {
         using var state = State();
@@ -125,7 +125,7 @@ public sealed class SandboxDoorsTests : IDisposable
         Assert.True(h.Saw(Gatto.Repl.Repl.SandboxUsage), h.Written());
     }
 
-    [Fact]
+    [WindowsFact]
     public void SANDBOX_ON_THE_PLAIN_LOOP_TURNS_IT_ON_AND_PRINTS_THE_LINE()
     {
         using var state = State();

@@ -26,7 +26,7 @@ public class WorkspaceBoundaryTests
     [InlineData("conf\\..\\config.txt")]
     public void A_path_under_the_working_folder_is_INSIDE(string path) => Assert.True(Boundary.Inside(Full(path)));
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("..")]
     [InlineData("..\\other\\settings.txt")]
     [InlineData("conf\\..\\..\\other")]
@@ -39,10 +39,10 @@ public class WorkspaceBoundaryTests
     {
         Assert.True(Boundary.Inside(Path.Combine(Granted, "notes.md")));
         Assert.False(Boundary.Inside(Root + "x"));
-        Assert.True(Boundary.Inside(Root.ToUpperInvariant()));
+        Assert.Equal(!OperatingSystem.IsLinux(), Boundary.Inside(Root.ToUpperInvariant()));   //another folder there
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("echo hi")]
     [InlineData("Get-ChildItem -Recurse -Filter config.txt")]
     [InlineData("Get-Content .\\conf\\config.txt")]
@@ -54,7 +54,7 @@ public class WorkspaceBoundaryTests
     [InlineData("echo \"looking...\"")]
     public void A_command_that_works_in_the_folder_STAYS(string command) => Assert.False(Boundary.Leaves(command));
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("Get-ChildItem -Path C:\\ -Recurse")]
     [InlineData("Get-ChildItem C:/Users -Recurse")]
     [InlineData("dir D:\\")]
@@ -70,7 +70,7 @@ public class WorkspaceBoundaryTests
     public void A_command_whose_text_reaches_outside_LEAVES(string command) => Assert.True(Boundary.Leaves(command));
 
     //a slash that divides or that a string operator splits on names no folder
-    [Theory]
+    [WindowsTheory]
     [InlineData("10 / 2")]
     [InlineData("$total / $count")]
     [InlineData("$avg = $sum / 250")]
@@ -88,7 +88,7 @@ public class WorkspaceBoundaryTests
     public void ARITHMETIC_AND_A_SPLIT_PATTERN_STAY(string command) => Assert.False(Boundary.Leaves(command));
 
     //the drive's root by a lone slash in every place a command takes a path, arithmetic beside it or not
-    [Theory]
+    [WindowsTheory]
     [InlineData("ls /")]
     [InlineData("Get-ChildItem / -Recurse")]
     [InlineData("Get-ChildItem '/'")]
@@ -113,7 +113,7 @@ public class WorkspaceBoundaryTests
     public void THE_ROOT_BY_A_LONE_SLASH_LEAVES(string command) => Assert.True(Boundary.Leaves(command));
 
     //the environment by every spelling PowerShell reads it with, the provider drive and the braced variable as much as $env:
-    [Theory]
+    [WindowsTheory]
     [InlineData("$env:USERPROFILE")]
     [InlineData("$Env:USERPROFILE")]
     [InlineData("$ENV:Path")]
@@ -139,7 +139,7 @@ public class WorkspaceBoundaryTests
     public void A_command_that_only_names_env_STAYS(string command) => Assert.False(Boundary.Leaves(command));
 
     //gatto's own variables are readable in every spelling the environment is screened in, each by its whole name
-    [Theory]
+    [WindowsTheory]
     [InlineData("Write-Output $env:GATTO_SESSION_ID")]
     [InlineData("Write-Output $Env:gatto_session_id")]
     [InlineData("Write-Output ${env:GATTO_SESSION_ID}")]
@@ -153,7 +153,7 @@ public class WorkspaceBoundaryTests
     public void A_command_reading_only_gattos_own_variables_STAYS(string command) => Assert.False(Boundary.Leaves(command));
 
     //a GATTO_ read beside any other, the whole drive, every variable at once, or a name that only contains GATTO_ still leaves
-    [Theory]
+    [WindowsTheory]
     [InlineData("Write-Output $env:GATTO_SESSION_ID $env:USERPROFILE")]
     [InlineData("Write-Output $env:GATTO_SESSION_ID$env:PATH")]
     [InlineData("Get-Item Env:GATTO_SESSION_ID, Env:PATH")]
@@ -170,7 +170,7 @@ public class WorkspaceBoundaryTests
     public void A_command_reading_more_than_gattos_own_variables_LEAVES(string command) => Assert.True(Boundary.Leaves(command));
 
     //GATTO_HOME holds a path, so it leaves in every spelling, a wildcard that could list it included
-    [Theory]
+    [WindowsTheory]
     [InlineData("Write-Output $env:GATTO_HOME")]
     [InlineData("Write-Output $Env:gatto_home")]
     [InlineData("Write-Output ${env:GATTO_HOME}")]
@@ -205,7 +205,7 @@ public class WorkspaceBoundaryTests
     public void A_command_naming_a_URL_STAYS(string command) => Assert.False(Boundary.Leaves(command));
 
     //a share in forward slashes, a file URL and a path written after a URL still reach outside
-    [Theory]
+    [WindowsTheory]
     [InlineData("Get-ChildItem //server/share")]
     [InlineData("curl file:///C:/Windows/win.ini")]
     [InlineData("curl file://server/share/x")]
@@ -218,7 +218,7 @@ public class WorkspaceBoundaryTests
     public void A_command_with_a_URL_that_also_reaches_outside_LEAVES(string command) => Assert.True(Boundary.Leaves(command));
 
     //a variable read inside a URL sends the variable's value, so the environment screen still reads the URL
-    [Theory]
+    [WindowsTheory]
     [InlineData("curl https://example.com/$env:USERPROFILE")]
     [InlineData("curl \"https://example.com/?p=${env:PATH}\"")]
     [InlineData("curl https://example.com/$HOME")]
@@ -245,7 +245,7 @@ public class WorkspaceBoundaryTests
         Assert.False(Boundary.InHome(Path.Combine(Root, ".gatto", "memory", "x.md")));
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("Get-Content ~\\.gatto\\gatto.json")]
     [InlineData("cat ~/.gatto/gatto.json")]
     [InlineData("Remove-Item $HOME\\.gatto -Recurse")]
@@ -268,7 +268,7 @@ public class WorkspaceBoundaryTests
     }
 
     //a second home under the user's folder is named by its own folder name, and the default one beside it belongs to another gatto
-    [Fact]
+    [WindowsFact]
     public void A_SECOND_HOME_IS_NAMED_BY_ITS_OWN_FOLDER_FROM_THE_USERS_FOLDER()
     {
         var dev = BoundaryWith(Path.Combine(Profile, ".gatto-b"));
@@ -282,7 +282,7 @@ public class WorkspaceBoundaryTests
     }
 
     //a home outside the user's folder has no tilde spelling, so only its full path and the variable name it
-    [Fact]
+    [WindowsFact]
     public void A_HOME_OUTSIDE_THE_USERS_FOLDER_IS_NAMED_IN_FULL_OR_BY_THE_VARIABLE()
     {
         var elsewhere = Path.Combine(Path.GetTempPath(), "gatto-ws-0f3a", "elsewhere", "gh");
@@ -361,7 +361,7 @@ public class WorkspaceBoundaryTests
     //the three spellings a command names the home by: its full path, the tilde form and the variable
     public static TheoryData<string> Spellings => new() { Home, "~\\.gatto", "$env:GATTO_HOME" };
 
-    [Theory]
+    [WindowsTheory]
     [MemberData(nameof(Spellings))]
     public void A_COMMAND_NAMING_ONLY_A_HELD_HOME_SKILLS_FOLDER_IS_NOT_OUTSIDE(string home)
     {
@@ -370,7 +370,7 @@ public class WorkspaceBoundaryTests
         Assert.False(Boundary.NamesHomeOutside($"Get-ChildItem {home}\\skills\\foo", HeldFolders));
     }
 
-    [Theory]
+    [WindowsTheory]
     [MemberData(nameof(Spellings))]
     public void A_SECOND_PATH_IN_THE_HOME_OR_A_SIBLING_FOLDER_IS_OUTSIDE(string home)
     {
@@ -380,7 +380,7 @@ public class WorkspaceBoundaryTests
         Assert.True(Boundary.NamesHomeOutside($"Get-ChildItem {home}", HeldFolders));
     }
 
-    [Theory]
+    [WindowsTheory]
     [MemberData(nameof(Spellings))]
     public void A_TWO_DOT_SEGMENT_IS_OUTSIDE_WITH_EITHER_SLASH(string home)
     {

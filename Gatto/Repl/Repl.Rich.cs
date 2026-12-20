@@ -51,7 +51,7 @@ public sealed partial class Repl
         var altScreen = painter.AltScreen;
         //the mouse-capture console mode, entered with the alt screen and restored on every path it goes away, null means no capture
         var inputMode = mouseEnabled
-            ? new Gatto.Terminal.ConsoleInputMode(modeControl ?? new Gatto.Terminal.Win32ConsoleModeControl())
+            ? new Gatto.Terminal.ConsoleInputMode(modeControl ?? Gatto.Terminal.ConsoleNatives.ModeControl())
             : null;
         var ticker = new ChromeTicker(painter, gate, slotsReader);
         _loginWait = open => { if (open) ticker.BeginUserWait(); else ticker.EndUserWait(); };
@@ -118,7 +118,7 @@ public sealed partial class Repl
             ctx.RecordUsedTokens(ContextBudget.UsedTokens(messages, _usageState));
             ctx.RecordEstimate(ContextBudget.Estimate(messages), contextBudget);
             //the Alt+V hint is listed while the clipboard holds an image, ahead of the focus hint, and the check is safe on every refresh
-            var pasteImage = _clipboardImages?.Available() is not null and not Gatto.Terminal.ClipboardImageKind.None;
+            var pasteImage = _clipboardImages?.Hint() is not null and not Gatto.Terminal.ClipboardImageKind.None;
             IReadOnlyList<HintKind> lastKinds;
             bool cellOn;
             lock (gate) { lastKinds = painter.LastHintKinds; cellOn = BackgroundFactsNow(editor).CellOn; }
@@ -211,8 +211,18 @@ public sealed partial class Repl
             }
         });
 
+        if (openLink is not null)
+            painter.LinkSink = url => openLink(url, row =>
+            {
+                lock (gate)
+                {
+                    s.Renderer.CommitSystem(row);
+                    painter.Repaint();
+                }
+            });
+
         //a failed copy leaves the selection alone, Win32Clipboard.TrySet never throws. the selection needs no wiring, the compositor reads the painter's SelectionController each paint and clears itself on reflow
-        var clip = clipboard ?? new Gatto.Terminal.Win32Clipboard();
+        var clip = clipboard ?? Gatto.Terminal.ConsoleNatives.Clipboard();
         void Copy()
         {
             lock (gate)

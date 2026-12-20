@@ -109,6 +109,36 @@ public static class TermText
         return sb.ToString();
     }
 
+    //the address under a visible cell of a painted row, read from the link escapes around it, or null where no link is open
+    public static string? LinkAt(string s, int cell)
+    {
+        if (cell < 0) return null;
+        string? open = null;
+        var w = 0;
+        var i = 0;
+        while (i < s.Length)
+        {
+            if (s[i] == Esc)
+            {
+                var j = SkipEscape(s, i);
+                if (string.CompareOrdinal(s, i + 1, "]8;", 0, 3) == 0)
+                {
+                    //the parameters before the second semicolon name no address
+                    var from = s.IndexOf(';', i + 4) + 1;
+                    var to = j - (s[j - 1] == (char)7 ? 1 : 2);
+                    open = from > 0 && to > from ? s[from..to] : null;
+                }
+                i = j;
+                continue;
+            }
+            if (!System.Text.Rune.TryGetRuneAt(s, i, out var rune)) { i++; continue; }
+            w += UnicodeWidth.OfRune(rune);
+            if (w > cell) return open;
+            i += rune.Utf16SequenceLength;
+        }
+        return null;
+    }
+
     private static bool IsSgr(string esc) => esc.Length >= 3 && esc[1] == '[' && esc[^1] == 'm';
 
     //derives the background from one SGR escape, keeping a compound escape's background alone so its bold or colour is not replayed

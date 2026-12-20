@@ -132,6 +132,15 @@ internal static class UpdateCheck
         assets.Where(a => a.Name.EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase)).ToList()
             is [var one] ? one : null;
 
+    //the one download this system runs, named as the Windows one is
+    public static ReleaseAsset? Download(IReadOnlyList<ReleaseAsset> assets)
+    {
+        if (!OperatingSystem.IsLinux()) return WindowsZip(assets);
+        var arm = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+        return assets.Where(a => a.Name.EndsWith(arm ? "-linux-arm64.tar.gz" : "-linux-x64.tar.gz", StringComparison.OrdinalIgnoreCase)).ToList()
+            is [var one] ? one : null;
+    }
+
     public static UpdateState? ReadCache(string home)
     {
         try

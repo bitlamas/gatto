@@ -114,15 +114,15 @@ public static class GattoApp
     internal static string HelpText(IReadOnlyList<string> roles)
     {
         var line = string.Join(" | ", roles.Prepend(RoleFile.DefaultName));
-        if (roles.Count == 0) line += " | <any ~\\.gatto\\roles\\*.json>";
+        if (roles.Count == 0) line += " | <any " + Gatto.Core.OsWords.Say("~\\.gatto\\roles\\*.json", "~/.gatto/roles/*.json") + ">";
         return Help.Replace("{roles}", line, StringComparison.Ordinal);
     }
 
     //the null ctx is the production path, and only the outermost return holds a fatal exit open, the inbox wake exit exempt by design
     public static async Task<int> RunAsync(string[] argv) =>
         argv.Length >= 1 && argv[0] == "inbox"
-            ? await RunAsync(argv, null)
-            : FatalPause.Hold(await RunAsync(argv, null));
+            ? LinuxNeeds.Refusal(argv) ?? await RunAsync(argv, null)
+            : FatalPause.Hold(LinuxNeeds.Refusal(argv) ?? await RunAsync(argv, null));
 
     //a test's hand on the launch login's cancel, carried in its own async flow, and null in production where Esc and Ctrl+C hold it
     internal static readonly AsyncLocal<CancellationTokenSource?> LoginCancelOverride = new();
@@ -180,6 +180,10 @@ public static class GattoApp
 
     //the folders a launch takes when no scope names its own, null in production. a test run sets them so the suite never touches the machine's
     internal static (string NuGet, string HttpCache, string TempParent)? SandboxFoldersDefault { get; set; }
+
+    //a test's own seal, so a login under test never asks the machine's keyring. the default covers the whole run and the override one test
+    internal static ISecretSeal? LoginSealDefault { get; set; }
+    internal static readonly AsyncLocal<ISecretSeal?> LoginSealOverride = new();
 
     private sealed class SandboxFoldersReset : IDisposable
     {
@@ -247,11 +251,10 @@ public static class GattoApp
             //the child must encode utf-8 here too, since this returns before RunInnerAsync pins Console.OutputEncoding and the parent decodes utf-8
             try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch (Exception) { }
 
-            //write through ctx?.Out so the harness owns the writer, and keep the Windows test on this line, answering with the protocol's error line elsewhere
+            //write through ctx?.Out so the harness owns the writer, and an OS with no reader answers with the protocol's error line
             (ctx?.Out ?? Console.Out).Write(
                 ctx?.ProbeMachine is { } fake ? fake()
-                : OperatingSystem.IsWindows() ? Gatto.Cli.Hardware.MachineProbeCommand.Report()
-                : "error_probe=the hardware child reads Windows interfaces only\n");
+                : Gatto.Cli.Hardware.MachineProbeCommand.Report());
             return 0;
         }
 
@@ -533,7 +536,7 @@ public static class GattoApp
         //the sandbox lives as long as the launch, so its labels come off when the session ends
         public void Dispose()
         {
-            if (OperatingSystem.IsWindows()) sandbox?.Dispose();
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) sandbox?.Dispose();
         }
 
         private int? LoadHome()
@@ -698,15 +701,15 @@ public static class GattoApp
         private async Task<int?> LoginAsync()
         {
             if (launchEndpointName is not { } name || !endpoints.TryGetValue(name, out var ep) || ep.Login is not { } login) return null;
-            if (LoggedInNow(ep)) return null;
             if (args.Prompt is not null)
             {
+                try { if (LoggedInOrLocked(ep)) return null; }
+                catch (KeyringException ex) { err.WriteLine($"endpoint {name}: {TermText.Sanitize(ex.Message)}"); return 2; }
                 err.WriteLine($"endpoint {name}: not logged in; run gatto -e {name} and log in once");
                 return 2;
             }
-            launchLoggedIn = true;
-            var surface = new CliSurface(Console.Out, EarlyLaunchTheme(), glyphs);
-            void Say(string row) => surface.Say($"{name}: {row}");
+            CliSurface? surface = null;   //made by the first row, since a launch already logged in says nothing and asks the terminal nothing
+            void Say(string row) => (surface ??= new CliSurface(Console.Out, EarlyLaunchTheme(), glyphs)).Say($"{name}: {row}");
             var screen = new LoginScreen(Say, url => BrowserOpen.Open(url, Say));
             var owned = LoginCancelOverride.Value is null ? new CancellationTokenSource() : null;
             var cancel = LoginCancelOverride.Value ?? owned!;
@@ -714,8 +717,12 @@ public static class GattoApp
             Console.CancelKeyPress += onCtrlC;
             try
             {
+                if (await KeyringWait(name, () => LoggedInOrLocked(ep), cancel)) return null;
+                launchLoggedIn = true;
+                //a code is shown only once the keyring proved it can keep what the code brings
+                await KeyringWait(name, () => { LoginSeal.Ready(); return true; }, cancel);
                 var label = await WithEsc(RunLogin(login, screen, cancel.Token), cancel);
-                if (label is null) { surface.Say(NoLabel(name)); return 2; }
+                if (label is null) { Say(NoLabel(name)); return 2; }
                 Say("logged in as " + label);
                 return null;
             }
@@ -728,6 +735,43 @@ public static class GattoApp
             }
         }
 
+        //a keyring that did not open says nothing about the login, so it leaves here and no new code is asked for
+        private static bool LoggedInOrLocked(EndpointConfig ep)
+        {
+            try { return ep.LoggedIn?.Invoke() == true; }
+            catch (KeyringException) { throw; }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { return false; }
+        }
+
+        //the keyring may open a window for its password, so a wait a person would notice is drawn with its clock, and Esc leaves it
+        private async Task<T> KeyringWait<T>(string name, Func<T> ask, CancellationTokenSource cancel)
+        {
+            if (!LoginSeal.AsksAPerson) return ask();
+            KeyringSeal.Until.Value = cancel.Token;
+            var work = Task.Run(ask);
+            if (await Task.WhenAny(work, Task.Delay(KeyringQuiet)) == work) return await work;
+            var theme = EarlyLaunchTheme();
+            using var line = new TickLine(Console.Out, theme is not null, theme is null ? null : text => theme.Paint(text, Theme.Dim));
+            var from = Stopwatch.GetTimestamp();
+            var shown = "";
+            string Row(string clock) => $"{name}: {KeyringWaitWords}{clock} {glyphs.Dot} Esc to cancel";
+            if (!line.Rich) line.Note(Row(""));
+            return await WithEsc(work, cancel, () =>
+            {
+                var row = Row($" {glyphs.Dot} {Gatto.Core.ElapsedText.Of(KeyringQuiet + Stopwatch.GetElapsedTime(from))}");
+                if (row == shown) return;
+                line.Live(shown = row);
+            });
+        }
+
+        private const string KeyringWaitWords = "waiting for your keyring to be unlocked";
+
+        //long enough that an open keyring never flashes the row
+        private static readonly TimeSpan KeyringQuiet = TimeSpan.FromMilliseconds(800);
+
+        private static ISecretSeal LoginSeal => LoginSealOverride.Value ?? LoginSealDefault ?? SecretSeal.ForThisOs();
+
         //the launch's reading of the login, extension code where a check that fails is a secret that is not usable
         private static bool LoggedInNow(EndpointConfig ep)
         {
@@ -739,6 +783,10 @@ public static class GattoApp
         private async Task<string> SessionLoginAsync(Func<LoginScreen, CancellationToken, Task<string>> login, string name, CancellationToken ct)
         {
             void Say(string row) => warn.Warn($"{name}: {row}");
+            KeyringSeal.Until.Value = ct;
+            var ready = Task.Run(LoginSeal.Ready, ct);
+            if (await Task.WhenAny(ready, Task.Delay(KeyringQuiet, ct)) != ready) Say($"{KeyringWaitWords} {glyphs.Dot} Esc to cancel");
+            await ready;
             return await RunLogin(login, new LoginScreen(Say, url => BrowserOpen.Open(url, Say)), ct)
                 ?? throw new InvalidOperationException(NoLabel(name));
         }
@@ -792,10 +840,11 @@ public static class GattoApp
         }
 
         //the wait ends on Esc whatever the script does, read by a poll since the cancel key event never sees it, and only while a person holds the console
-        private static async Task<string?> WithEsc(Task<string?> running, CancellationTokenSource cancel)
+        private static async Task<T> WithEsc<T>(Task<T> running, CancellationTokenSource cancel, Action? tick = null)
         {
             while (!running.IsCompleted)
             {
+                tick?.Invoke();
                 await Task.WhenAny(running, Task.Delay(EscPoll));
                 try
                 {
@@ -936,10 +985,10 @@ public static class GattoApp
                     //with mouse capture on the pump reads the native console source, with it off the plain key source
                     var mouseEnabled = config.Mouse && config.AltScreen;
                     IInputSource source = mouseEnabled
-                        ? new ConsoleInputSource(new Win32ConsoleInputReader())
-                        : new KeyInputSource(new ConsoleKeySource());
+                        ? new ConsoleInputSource(ConsoleNatives.Reader())
+                        : ConsoleNatives.Keys();
                     pump = new InputPump(source);
-                    deafWatch = InputDeafnessWatchdog.For(source, Console.IsInputRedirected, () => new Win32ConsoleInputWriter());
+                    deafWatch = InputDeafnessWatchdog.For(source, Console.IsInputRedirected, () => ConsoleNatives.Writer());
                     chrome = new ChromeHandle();
                     turnAbort = new TurnAbortHandle();
                     var promptSurface = new ConsoleSurface();
@@ -1059,7 +1108,13 @@ public static class GattoApp
         //the sandbox is one per process: the command line, then the home, then a .gatto.json up the path, and none of them turns it off
         private async Task StartSandboxAsync()
         {
-            if (!OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+            {
+                //asked for and not there must be said, or the user trusts a wall that does not exist
+                if (SandboxSource(args.Sandbox, config.Sandbox, cwd) is { } asked)
+                    sandboxLine = TermText.Sanitize($"sandbox did not start: it works on Windows and Linux only for now, so commands run without it (asked for by {asked})");
+                return;
+            }
             var sandboxFolders = SandboxFoldersOverride.Value ?? SandboxFoldersDefault;
             sandbox = new Gatto.Core.Sandbox.SandboxState(cwd, home, config.SandboxGrants ?? [], sandboxFolders?.NuGet, sandboxFolders?.HttpCache, sandboxFolders?.TempParent);
             //every launch that opens a session looks for labels a killed gatto left, so nothing is built on a labelled tree whether the mode is on or not
@@ -1581,7 +1636,7 @@ public static class GattoApp
                 serverGone: () => state.Model is { } served
                     ? ServeLines.GoneLine(ServeCommand.SessionDead(ManagerFor(home, ServeCommand.ServerBinaryFor(served, config)), state.LaunchBaseUrl, served.Id), glyphs)
                     : null,
-                        autoCompact: config.AutoCompact, permissions: permissions, listTools: listTools, listPolicy: listPolicy, listSkills: () => state.Skills, listedSkills: () => state.LastListedSkills, skillsList: config.SkillsList, commands: commands, memoryAside: MemoryIndex.Aside(launchRes.MemoryShownLines, launchRes.MemoryTruncatedLines), cloudNotice: cloudNotice, sandboxNotice: sandboxLine, wildNotice: wildLaunchNotice, inbox: config.Inbox, inboxPause: config.InboxPause, servedNotice: servedInSession && servedLine is not null ? TermText.Sanitize(ServeNotice.Text(servedLine)) : null, launchWarnings: launchWarnings, cloud: state.Cloud, readUsage: usageMeter.Read, onUsageChanged: repaint => usageMeter.Changed = repaint,piggyback: piggyback, turnAbort: turnAbort,
+                        autoCompact: config.AutoCompact, permissions: permissions, listTools: listTools, listPolicy: listPolicy, listSkills: () => state.Skills, listedSkills: () => state.LastListedSkills, skillsList: config.SkillsList, commands: commands, memoryAside: MemoryIndex.Aside(launchRes.MemoryShownLines, launchRes.MemoryTruncatedLines), openLink: OperatingSystem.IsLinux() ? BrowserOpen.Open : null, cloudNotice: cloudNotice, sandboxNotice: sandboxLine, wildNotice: wildLaunchNotice, inbox: config.Inbox, inboxPause: config.InboxPause, servedNotice: servedInSession && servedLine is not null ? TermText.Sanitize(ServeNotice.Text(servedLine)) : null, launchWarnings: launchWarnings, cloud: state.Cloud, readUsage: usageMeter.Read, onUsageChanged: repaint => usageMeter.Changed = repaint,piggyback: piggyback, turnAbort: turnAbort,
                 //a session with no model talks to a server gatto does not manage, so the notice says that instead of offering a model fix
                 unmanagedNotice: !state.ServedHere() && state.Listed is not { Count: > 0 } && !state.Cloud ? UnmanagedSession.ModelUnavailable(state.LaunchBaseUrl) : null,
                 cloudSwitchHint: unlistedRemote && state.Cloud ? CloudSwitchHint(state.EndpointName) : null,
@@ -1696,6 +1751,7 @@ public static class GattoApp
 
     //the residue sweep and the plant each walk a packages folder's every entry, so an interactive launch draws them on the serve start's live line, one line for both. -p passes no line
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
     internal static async Task<string?> PrepareSandboxAsync(Gatto.Core.Sandbox.SandboxState sandbox, string? source, TickLine? line, GlyphSet glyphs, Theme? theme)
     {
         var residue = sandbox.HasResidue();

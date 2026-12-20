@@ -13,7 +13,7 @@ public class ToolArgsTests
     [InlineData("~\\a\\b.txt", "a\\b.txt")]
     [InlineData("~/a/b.txt", "a\\b.txt")]
     public void A_LEADING_TILDE_IS_THE_USERS_FOLDER(string path, string rest) =>
-        Assert.Equal(Path.GetFullPath(Path.Combine(Profile, rest)), ToolArgs.Resolve(Cwd, path));
+        Assert.Equal(Path.GetFullPath(Path.Combine(Profile, OsPath.Of(rest))), ToolArgs.Resolve(Cwd, OsPath.Of(path)));
 
     [Theory]
     [InlineData("~a\\b.txt")]

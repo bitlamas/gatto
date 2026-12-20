@@ -104,10 +104,10 @@ public class UpdateDownloadTests : IDisposable
     {
         var dir = Directory.CreateDirectory(UpdateDownload.Dir(_home)).FullName;
         var final = Path.Combine(dir, "gatto-0.4.2-win-x64.zip");
-        await File.WriteAllTextAsync(final, "a stale artifact from an earlier run");
-
-        //no sharing, so the delete-then-move at the end of FetchAsync cannot succeed
-        using var hold = new FileStream(final, FileMode.Open, FileAccess.Read, FileShare.None);
+        //the delete-then-move at the end of FetchAsync cannot succeed over a file held with no sharing, nor over a folder where an open file can be replaced
+        if (OperatingSystem.IsWindows()) await File.WriteAllTextAsync(final, "a stale artifact from an earlier run");
+        else Directory.CreateDirectory(final);
+        using var hold = OperatingSystem.IsWindows() ? new FileStream(final, FileMode.Open, FileAccess.Read, FileShare.None) : null;
         using var http = new HttpClient(new PausingHandler(64 * 1024, 32 * 1024, TimeSpan.Zero));
 
         await Assert.ThrowsAnyAsync<Exception>(() => UpdateDownload.FetchAsync(
@@ -194,7 +194,7 @@ public class UpdateDownloadTests : IDisposable
 
         Assert.Null(UpdateDownload.ExtractExe(zip, into));
 
-        Assert.Equal(["gatto.exe"], Directory.GetFiles(into).Select(f => Path.GetFileName(f)!).ToArray());
+        Assert.Equal([Path.GetFileName(Gatto.Cli.Install.SelfInstall.ExeIn("x"))], Directory.GetFiles(into).Select(f => Path.GetFileName(f)!).ToArray());
     }
 
     //a traversal that worked would write outside the target, so the oracle is the parent folder's list
@@ -207,8 +207,8 @@ public class UpdateDownloadTests : IDisposable
 
         Assert.Null(UpdateDownload.ExtractExe(zip, into));
 
-        Assert.Equal(["gatto.exe"], Directory.GetFiles(into).Select(f => Path.GetFileName(f)!).ToArray());
-        Assert.Equal("content of gatto.exe", File.ReadAllText(Path.Combine(into, "gatto.exe")));
+        Assert.Equal([Path.GetFileName(Gatto.Cli.Install.SelfInstall.ExeIn("x"))], Directory.GetFiles(into).Select(f => Path.GetFileName(f)!).ToArray());
+        Assert.Equal("content of gatto.exe", File.ReadAllText(Gatto.Cli.Install.SelfInstall.ExeIn(into)));
         Assert.Equal(before, Directory.GetFiles(_home).OrderBy(x => x).ToArray());
         Assert.False(File.Exists(Path.Combine(_home, "evil.exe")));
     }
@@ -244,5 +244,28 @@ public class UpdateDownloadTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(dir));
 
         UpdateDownload.Sweep(Path.Combine(_home, "no-such-home"));   //a folder that isn't there must not throw
+    }
+
+    //another gatto's launch sweeps while this one still writes its download, and Linux would delete an open file where Windows refuses
+    [Fact]
+    public void SWEEP_LEAVES_WHAT_ANOTHER_GATTO_STILL_HAS_OPEN()
+    {
+        var dir = Directory.CreateDirectory(UpdateDownload.Dir(_home)).FullName;
+        var part = Path.Combine(dir, "gatto-0.4.2-linux-x64.tar.gz.part");
+        var left = Path.Combine(dir, "gatto-0.4.1-linux-x64.tar.gz");
+        var exe = Path.Combine(Directory.CreateDirectory(Path.Combine(dir, "staged")).FullName, "gatto");
+        File.WriteAllText(left, "a whole one a killed run left");
+
+        using (new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
+        using (new FileStream(exe, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            UpdateDownload.Sweep(_home);
+            Assert.True(File.Exists(part));
+            Assert.True(File.Exists(exe));
+            Assert.False(File.Exists(left));
+        }
+
+        UpdateDownload.Sweep(_home);
+        Assert.Empty(Directory.GetFileSystemEntries(dir));
     }
 }

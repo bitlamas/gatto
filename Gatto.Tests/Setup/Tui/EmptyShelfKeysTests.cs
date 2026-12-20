@@ -21,17 +21,17 @@ public class EmptyShelfKeysTests
         Params: 25_200_000_000);
 
     private static FoundModel OnDisk(string name) =>
-        new(Path.Combine(@"C:\home\weights", name, name + "-Q4_K_M.gguf"), 4_000_000_000,
+        new(Path.Combine(OsPath.Of(@"C:\home\weights"), name, name + "-Q4_K_M.gguf"), 4_000_000_000,
             new GgufHeader(GgufOutcome.Complete, null, "gemma3", name, 262144, null,
                 BlockCount: 32, HeadCount: 32, HeadCountKv: 8, EmbeddingLength: 4096,
                 KeyLength: 128, ValueLength: 128, ChatTemplate: null));
 
     private static SetupFlow Flow(bool hubUp, params FoundModel[] found) => new(new FakeSetupProbes
     {
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         Rows = hubUp ? [HubRow()] : [],
         Answer = hubUp ? null : _ => FakeSetupProbes.Outcome([], HubSearchCause.HubFailed),
-        Roots = [@"C:\home\weights"],
+        Roots = [OsPath.Of(@"C:\home\weights")],
         Found = [.. found],
     }) { CanSwitchSource = true };
 
@@ -194,7 +194,7 @@ public class EmptyShelfKeysTests
         var flow = new SetupFlow(new FakeSetupProbes
         {
             Rows = [HubRow()],
-            Roots = [@"C:\Users\you\.gatto\weights\", @"C:\Users\you\Downloads\"],
+            Roots = [OsPath.Of(@"C:\Users\you\.gatto\weights\"), OsPath.Of(@"C:\Users\you\Downloads\")],
         }) { CanSwitchSource = true };
         Assert.Equal(SetupFlow.SearchKey, Assert.IsType<SetupScreen.Choice>(flow.StartPastEngine()).Key);
         var empty = Assert.IsType<SetupScreen.Choice>(flow.Answer(ShelfControls.SourceAnswer()));
@@ -210,7 +210,7 @@ public class EmptyShelfKeysTests
         {
             Rows = [],
             Answer = _ => FakeSetupProbes.Outcome([], HubSearchCause.HubFailed),
-            Roots = [@"C:\Users\you\.gatto\weights\"],
+            Roots = [OsPath.Of(@"C:\Users\you\.gatto\weights\")],
             Found = [OnDisk("one")],
         }) { CanSwitchSource = true };
         Assert.Equal(ShelfSource.Local, Assert.IsType<SetupScreen.Choice>(flow.StartPastEngine()).Shelf!.Source);

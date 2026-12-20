@@ -14,7 +14,7 @@ public sealed class LocalClockTests
     private static string? RegistryShortTime() =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\International", "sShortTime", null) as string;
 
-    [Fact]
+    [WindowsFact]
     public void Windows_formats_a_twelve_hour_and_a_twenty_four_hour_pattern()
     {
         Assert.Equal("1:32 AM", LocalClock.Format(Early, "h:mm tt", "en-US"));
@@ -23,7 +23,7 @@ public sealed class LocalClockTests
         Assert.Equal("14:21", LocalClock.Format(Late, "HH:mm", "en-US"));
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_control_character_in_the_pattern_gives_no_time()
     {
         Assert.Equal("14:21", LocalClock.Format(Late, "HH:mm", "en-US"));

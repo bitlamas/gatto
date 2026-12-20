@@ -16,12 +16,12 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
     private long _traceSpan;
 
     //the summarizer prompt is compiled in, so a role or user text can't steer the summarizer off task
-    private const string TemplatePrompt = TemplateHead + MemorySection + TemplateTail;
+    private static string TemplatePrompt => TemplateHead + MemorySection + TemplateTail;
 
     //a seat that cannot write memory is not asked for facts the bank would drop, and the blank line before the tail stays
-    private const string TemplateWithoutMemory = TemplateHead + TemplateTail;
+    private static string TemplateWithoutMemory => TemplateHead + TemplateTail;
 
-    private const string TemplateHead =
+    private static string TemplateHead =>
         "Summarize this session so it can be continued in a fresh context with nothing important " +
         "lost. Write plain prose under these headings, in this order:\n\n" +
         "Task / goal: what the user is trying to accomplish.\n" +
@@ -35,7 +35,7 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
         "What worked / what failed: outcomes, errors, dead ends.\n" +
         //keep this section in the template, nothing else tells the fresh context about quirks found mid-session
         "Environment gotchas learned: shell/tool quirks discovered this session, stated exactly " +
-        "(e.g. 'PowerShell 5.1 has no &&').\n" +
+        "(e.g. " + OsWords.Say("'PowerShell 5.1 has no &&'", "'jq is not installed here'") + ").\n" +
         "Current state: where things stand right now.\n" +
         NextStepHeading + ": the single most useful thing to do next.\n";
 

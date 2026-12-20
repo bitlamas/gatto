@@ -47,7 +47,7 @@ public class SetupRunnerWalkTests
     {
         var surface = new ScriptedSurface(
             SetupFlow.WelcomeGo, SetupFlow.MachineNext,
-            ShelfControls.TypedAnswer(@"C:\llama\llama-cli.exe"),   //the typed path runs with a file that is not llama-server, so the run reaches the steering screen
+            ShelfControls.TypedAnswer(OsPath.Of(@"C:\llama\llama-cli.exe")),   //the typed path runs with a file that is not llama-server, so the run reaches the steering screen
             null);                       //null means Esc on that screen.
         var flow = new SetupFlow(new Probes
         {
@@ -69,7 +69,7 @@ public class SetupRunnerWalkTests
     {
         var surface = new ScriptedSurface(
             SetupFlow.WelcomeGo, SetupFlow.MachineNext,
-            ShelfControls.TypedAnswer(@"C:\llama\llama-cli.exe"),
+            ShelfControls.TypedAnswer(OsPath.Of(@"C:\llama\llama-cli.exe")),
             SetupFlow.LeaveKey);
         var flow = new SetupFlow(new Probes
         {
@@ -191,13 +191,13 @@ public class SetupRunnerWalkTests
         var flow = new SetupFlow(probes);
         flow.StartPastEngine();
         flow.AnswerSettled("0");
-        probes.Found = [new FoundModel(@"C:\Users\me\Downloads\model-Q4_K_M.gguf", 4_000_000_000, null)];
+        probes.Found = [new FoundModel(OsPath.Of(@"C:\Users\me\Downloads\model-Q4_K_M.gguf"), 4_000_000_000, null)];
         Assert.True(flow.PollForDownload());
         flow.AnswerSettled(SetupFlow.Landed);
 
         Assert.Equal(new Gatto.Roles.Models.ModelSource("org/a", "model-Q4_K_M.gguf"), flow.Writes.CreateModel!.Source);
 
-        var found = new SetupFlow(new Probes { Found = [new FoundModel(@"D:\m\qwen.gguf", 4_000_000_000, null)] });
+        var found = new SetupFlow(new Probes { Found = [new FoundModel(OsPath.Of(@"D:\m\qwen.gguf"), 4_000_000_000, null)] });
         found.StartPastEngine();
         found.AnswerSettled("0");
         Assert.Null(found.Writes.CreateModel?.Source);
@@ -218,11 +218,11 @@ public class SetupRunnerWalkTests
         Assert.Null(flow.Writes.CreateModel);
 
         //the browser finishes, and the poll wakes once, which is what produces the answer.
-        probes.Found = [new FoundModel(@"C:\Users\me\Downloads\model-Q4_K_M.gguf", 4_000_000_000, null)];
+        probes.Found = [new FoundModel(OsPath.Of(@"C:\Users\me\Downloads\model-Q4_K_M.gguf"), 4_000_000_000, null)];
         Assert.True(flow.PollForDownload(), "the file arriving must wake the watch");
         flow.AnswerSettled(SetupFlow.Landed);
 
-        Assert.Equal(@"C:\Users\me\Downloads\model-Q4_K_M.gguf", flow.Writes.CreateModel!.GgufPath);
+        Assert.Equal(OsPath.Of(@"C:\Users\me\Downloads\model-Q4_K_M.gguf"), flow.Writes.CreateModel!.GgufPath);
         Assert.True(flow.NeedsWritesApplied);              //a found model reaches this same completion point.
     }
 
@@ -275,7 +275,7 @@ public class SetupRunnerWalkTests
     public void A_NEW_PICK_EXPLAINS_ITSELF_AGAIN()
     {
         //the once-only explanation belongs to one watch, since a user who picks a different model has not been told where gatto looks
-        var probes = new Probes { Rows = [Row("org/a"), Row("org/b")], Found = [], Roots = [@"D:\dl"] };
+        var probes = new Probes { Rows = [Row("org/a"), Row("org/b")], Found = [], Roots = [OsPath.Of(@"D:\dl")] };
         var flow = new SetupFlow(probes);
         flow.StartPastEngine();
         flow.AnswerSettled("0");
@@ -291,7 +291,7 @@ public class SetupRunnerWalkTests
 
     //builds a shard set as discovery reports it, the first shard's path, the summed bytes and the count present
     private static FoundModel FoundSet(int present, int of, string dir = @"C:\Users\me\Downloads") =>
-        new(System.IO.Path.Combine(dir, $"m-Q4_K_M-00001-of-{of:D5}.gguf"),
+        new(System.IO.Path.Combine(OsPath.Of(dir), $"m-Q4_K_M-00001-of-{of:D5}.gguf"),
             4_000_000_000L * present, null, present);
 
     //the watch must wake only when the shard count changes, since an always-true predicate resolves the partial screen on sight and bounces the run
@@ -338,7 +338,7 @@ public class SetupRunnerWalkTests
         var screen = Assert.IsType<SetupScreen.Choice>(
             face.Seen.Last(s => s is SetupScreen.Choice c && c.Key == SetupFlow.PartialSetKey));
         Assert.Contains("6 of 13", screen.Question!, StringComparison.Ordinal);
-        Assert.Contains(@"C:\Users\me\Downloads",
+        Assert.Contains(OsPath.Of(@"C:\Users\me\Downloads"),
             string.Join("\n", screen.BodyRows!.Select(r => r.Text)), StringComparison.Ordinal);
         //check Writes.CreateModel alone, since the engine step records its own write on purpose
         Assert.Null(flow.Writes.CreateModel);
@@ -410,7 +410,7 @@ public class SetupRunnerWalkTests
         flow.StartPastEngine();
         flow.AnswerSettled("0");
 
-        probes.Found = [new FoundModel(@"C:\Users\me\Downloads\m-Q4_K_M-00003-of-00005.gguf",
+        probes.Found = [new FoundModel(OsPath.Of(@"C:\Users\me\Downloads\m-Q4_K_M-00003-of-00005.gguf"),
             8_000_000_000, null, 2)];
         Assert.True(flow.PollForDownload());
         var screen = Assert.IsType<SetupScreen.Choice>(flow.AnswerSettled(SetupFlow.Landed));
@@ -444,10 +444,10 @@ public class SetupRunnerWalkTests
         flow.AnswerSettled(SetupFlow.Elsewhere);                   //the Elsewhere answer opens the folder prompt
 
         //put the file in the folder the answer names, so the file-name match can hit
-        probes.Found = [new FoundModel(@"D:\my downloads\model-Q4_K_M.gguf", 4_000_000_000, null)];
-        flow.AnswerSettled(ShelfControls.TypedAnswer(@"D:\my downloads"));
+        probes.Found = [new FoundModel(OsPath.Of(@"D:\my downloads\model-Q4_K_M.gguf"), 4_000_000_000, null)];
+        flow.AnswerSettled(ShelfControls.TypedAnswer(OsPath.Of(@"D:\my downloads")));
 
-        Assert.Equal(@"D:\my downloads\model-Q4_K_M.gguf", flow.Selected?.Path);
+        Assert.Equal(OsPath.Of(@"D:\my downloads\model-Q4_K_M.gguf"), flow.Selected?.Path);
     }
 
     //the scan must look in the folder it is given, and a scan that ignores its argument fails here
@@ -459,9 +459,9 @@ public class SetupRunnerWalkTests
         flow.StartPastEngine();
         flow.AnswerSettled("0");
         flow.AnswerSettled(SetupFlow.Elsewhere);
-        flow.AnswerSettled(ShelfControls.TypedAnswer(@"D:\my downloads"));
+        flow.AnswerSettled(ShelfControls.TypedAnswer(OsPath.Of(@"D:\my downloads")));
 
-        Assert.Contains(@"D:\my downloads", probes.ScanRoots);
+        Assert.Contains(OsPath.Of(@"D:\my downloads"), probes.ScanRoots);
     }
 
     //a folder without the steered file must not claim a model on this machine, and the generic rows stay offered
@@ -475,8 +475,8 @@ public class SetupRunnerWalkTests
         flow.AnswerSettled(SetupFlow.Elsewhere);
 
         //put another file in that folder, so the list has rows without the one asked for
-        probes.Found = [new FoundModel(@"D:\my downloads\something-else.gguf", 4_000_000_000, null)];
-        var screen = Assert.IsType<SetupScreen.Choice>(flow.AnswerSettled(ShelfControls.TypedAnswer(@"D:\my downloads")));
+        probes.Found = [new FoundModel(OsPath.Of(@"D:\my downloads\something-else.gguf"), 4_000_000_000, null)];
+        var screen = Assert.IsType<SetupScreen.Choice>(flow.AnswerSettled(ShelfControls.TypedAnswer(OsPath.Of(@"D:\my downloads"))));
 
         Assert.Equal(SetupFlow.DiscoveredKey, screen.Key);
         Assert.Null(flow.Selected);
@@ -490,7 +490,7 @@ public class SetupRunnerWalkTests
     {
         var probes = new Probes
         {
-            Found = [new FoundModel(@"C:\models\already-here.gguf", 4_000_000_000, null)],
+            Found = [new FoundModel(OsPath.Of(@"C:\models\already-here.gguf"), 4_000_000_000, null)],
         };
         var flow = new SetupFlow(probes);
         var screen = Assert.IsType<SetupScreen.Choice>(flow.StartPastEngine());
@@ -507,7 +507,7 @@ public class SetupRunnerWalkTests
         {
             Rows = [Row("org/a")],
             Found = [],
-            Roots = [@"C:\home\models", @"D:\relocated downloads"],
+            Roots = [OsPath.Of(@"C:\home\models"), OsPath.Of(@"D:\relocated downloads")],
         };
         var flow = new SetupFlow(probes);
         flow.StartPastEngine();
@@ -519,15 +519,15 @@ public class SetupRunnerWalkTests
         var body = string.Join("\n", miss.BodyRows!.Select(r => r.Text));
         //the miss screen names every folder it swept, so the user can spot a wrong one. the heading is the watch's own, in present tense
         Assert.Contains("It is watching:", body, StringComparison.Ordinal);
-        Assert.Contains(@"D:\relocated downloads", body, StringComparison.Ordinal);
-        Assert.Contains(@"C:\home\models", body, StringComparison.Ordinal);
+        Assert.Contains(OsPath.Of(@"D:\relocated downloads"), body, StringComparison.Ordinal);
+        Assert.Contains(OsPath.Of(@"C:\home\models"), body, StringComparison.Ordinal);
     }
 
     //the first download screen names every folder it watches, which is what makes "i saved it elsewhere" a real choice
     [Fact]
     public void THE_FIRST_DOWNLOAD_SCREEN_SAYS_WHERE_IT_IS_WATCHING()
     {
-        var probes = new Probes { Rows = [Row("org/a")], Found = [], Roots = [@"D:\relocated downloads"] };
+        var probes = new Probes { Rows = [Row("org/a")], Found = [], Roots = [OsPath.Of(@"D:\relocated downloads")] };
         var flow = new SetupFlow(probes);
         flow.StartPastEngine();
 
@@ -541,7 +541,7 @@ public class SetupRunnerWalkTests
         //the shelf's past-tense phrase must not reappear on this screen
         Assert.DoesNotContain("gatto looked in:", body, StringComparison.Ordinal);
         //the test needs the root itself, since a heading with nothing under it passes a laxer needle
-        Assert.Contains(@"D:\relocated downloads", body, StringComparison.Ordinal);
+        Assert.Contains(OsPath.Of(@"D:\relocated downloads"), body, StringComparison.Ordinal);
         //the body says the watch is running, so the user knows nothing needs doing
         Assert.Contains("watching", body, StringComparison.OrdinalIgnoreCase);
     }
@@ -550,7 +550,7 @@ public class SetupRunnerWalkTests
     [Fact]
     public void A_DISCOVERY_MISS_CARRIES_THE_SAME_LIST()
     {
-        var probes = new Probes { Rows = [Row("org/a")], Found = [], Roots = [@"D:\relocated downloads"] };
+        var probes = new Probes { Rows = [Row("org/a")], Found = [], Roots = [OsPath.Of(@"D:\relocated downloads")] };
         var flow = new SetupFlow(probes);
         flow.StartPastEngine();
 
@@ -558,7 +558,7 @@ public class SetupRunnerWalkTests
         var none = Assert.Single(flow.TakeNarration(), i => i.Key == "model.none");
         var text = string.Join("\n", none.Rows.Select(r => r.Text));
         Assert.Contains("gatto looked in:", text, StringComparison.Ordinal);
-        Assert.Contains(@"D:\relocated downloads", text, StringComparison.Ordinal);
+        Assert.Contains(OsPath.Of(@"D:\relocated downloads"), text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -579,10 +579,10 @@ public class SetupRunnerWalkTests
         //answering the update question here keeps it out of the run
         public bool? UpdateConsent() => false;
         //these fakes model a fresh home, where no model id is taken by another file. a fixed RunningFrom path lets a screen render a chosen state
-        public string RunningFrom() => @"C:\Users\you\Downloads\gatto\gatto.exe";
+        public string RunningFrom() => OsPath.Of(@"C:\Users\you\Downloads\gatto\gatto.exe");
 
         public (Gatto.Cli.Install.InstallState State, string Dir) InstallStatus() =>
-            (Gatto.Cli.Install.InstallState.Installed, @"C:\Programs\gatto");
+            (Gatto.Cli.Install.InstallState.Installed, OsPath.Of(@"C:\Programs\gatto"));
 
         public string? InstalledVersion() => null;
 
@@ -595,7 +595,7 @@ public class SetupRunnerWalkTests
 
         //the name is display only, so null is the honest default (an invented one would show hardware no probe reported)
         public HardwareNames HardwareNames() => default;
-        public string? LlamaServerPath() => @"C:\llama\llama-server.exe";
+        public string? LlamaServerPath() => OsPath.Of(@"C:\llama\llama-server.exe");
         public bool HasResolvableModel() => false;
         public ConnectProbe? ProbeServer(IReadOnlyList<int>? skip = null) => null;
         public string? GattoServingOn(int port) => null;
@@ -624,8 +624,8 @@ public class SetupRunnerWalkTests
         public string? ExistingEndpoint { get; init; }
         public string? ExistingModelFor(string ggufPath) => ExistingModel;
         public string? ExistingEndpointFor(string baseUrl) => ExistingEndpoint;
-        public string ConfigPath() => @"C:\home\gatto.json";
-        public string UserProfile() => @"C:\Users\you";
+        public string ConfigPath() => OsPath.Of(@"C:\home\gatto.json");
+        public string UserProfile() => OsPath.Of(@"C:\Users\you");
         public ProveOutcome ProveIt(string? modelId,
             IProgress<Gatto.Roles.Audition.AuditionProgress>? progress = null) => new(true, "hi", TimeSpan.FromSeconds(2));
     }
@@ -663,7 +663,7 @@ public class SetupRunnerWalkTests
         var probes = new Probes
         {
             Install = Gatto.Cli.Install.InstallState.DevBuild,
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             Found = [new FoundModel(gguf, 4_000_000_000, null)],
             Audition = new AuditionCheck(
                 AuditionOutcome.Passed,

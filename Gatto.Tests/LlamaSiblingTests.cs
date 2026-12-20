@@ -26,6 +26,7 @@ public class LlamaSiblingTests : IDisposable
     [InlineData("llama.exe")]
     public void A_KNOWN_SIBLING_IS_REFUSED_WITHOUT_EVER_BEING_RUN(string name)
     {
+        if (!OperatingSystem.IsWindows()) name = Path.GetFileNameWithoutExtension(name);   //the release names them without it elsewhere
         var result = LlamaServerProbe.Run(Plant(name), TimeSpan.FromSeconds(5));
 
         Assert.Equal(ProbeShape.KnownSibling, result.Shape);

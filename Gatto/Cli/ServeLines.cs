@@ -73,7 +73,9 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
     {
         Row(Happened("couldn't stop "), Machinery($"pid {pid}"),
             Happened(": " + message.TrimEnd('.') + "."));
-        Row(Happened("stop it in Task Manager, or run "), CliSurface.Command("gatto"),
+        if (Gatto.Core.OsWords.Say("", $"kill {pid}") is { Length: > 0 } kill)
+            Row(Happened("stop it with "), CliSurface.Command(kill), Happened(", or as root if it belongs to another user."));
+        else Row(Happened("stop it in Task Manager, or run "), CliSurface.Command("gatto"),
             Happened(" as administrator."));
     }
 
@@ -278,7 +280,7 @@ internal sealed class ServeLines(CliSurface cli, GlyphSet glyphs, StartWatch? wa
         {
             var reason = TermText.Sanitize(error ?? "no reason given").TrimEnd('.');
             return $"could not stop llama-server, pid {pid}: {reason}. Stop it with gatto serve stop, "
-                + "or end it in Task Manager.";
+                + Gatto.Core.OsWords.Say("or end it in Task Manager.", $"or with kill {pid}.");
         }
 
         //each of the three outcomes needs its own sentence, one wording would fit the absent record and miss the other two

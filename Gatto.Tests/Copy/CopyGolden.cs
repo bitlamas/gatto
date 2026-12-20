@@ -39,7 +39,7 @@ internal static class CopyGolden
             + "then export with GATTO_CORPUS_EXPORT=1 and read what it wrote.");
         //the verdict comes from Mismatches and nowhere else, so a test can ask this judge whether it would fail
         if (!Mismatches(name, text)) return;
-        Assert.Equal(File.ReadAllText(path).Replace("\r\n", "\n"), text);
+        Assert.Equal(OsPath.Folded(File.ReadAllText(path).Replace("\r\n", "\n")), OsPath.Folded(text));
     }
 
     //the way a test asks whether the matcher would fail, without failing the run itself
@@ -47,7 +47,7 @@ internal static class CopyGolden
     {
         var path = Path_(name);
         if (!File.Exists(path)) return true;
-        return File.ReadAllText(path).Replace("\r\n", "\n") != Normalise(actual);
+        return OsPath.Folded(File.ReadAllText(path).Replace("\r\n", "\n")) != OsPath.Folded(Normalise(actual));
     }
 
     //normalise line endings, since an edit or a checkout can turn a file CRLF and the corpus would then report a copy defect

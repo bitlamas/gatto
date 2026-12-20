@@ -17,7 +17,9 @@ public sealed class ExtensionSecrets(string home, string name, ISecretSeal seal)
     //several keys in one write, so an access token and its refresh token land together
     public void Set(IReadOnlyDictionary<string, string> values)
     {
-        var root = Read();
+        JsonObject root;
+        try { root = Read(); }
+        catch (SecretLostException) { root = new JsonObject(); }   //nothing opens the old ones again, and refusing here would fail a login the user has just approved
         foreach (var (k, v) in values) root[k] = v;
         Write(root);
     }

@@ -19,6 +19,12 @@ internal sealed class SubstRoot : IDisposable
     private SubstRoot()
     {
         Backing = Directory.CreateTempSubdirectory("gatto-subst-").FullName;
+        if (!OperatingSystem.IsWindows())
+        {
+            //a Linux temp folder sits under /tmp and not in the user's folder, so a search from it finds nothing of the user's on its way up
+            Root = Backing;
+            return;
+        }
         try
         {
             //every free letter is tried, since another process can take one between the drive list read and the subst call
@@ -68,7 +74,7 @@ internal sealed class SubstRoot : IDisposable
         _disposed = true;
         try
         {
-            Subst(_drive, Backing, mount: false);
+            if (OperatingSystem.IsWindows()) Subst(_drive, Backing, mount: false);
         }
         finally
         {

@@ -37,7 +37,7 @@ internal sealed record EngineSite(
         var dir = Path.GetDirectoryName(Path.GetFullPath(exe));
         var parent = dir is null ? null : Path.GetDirectoryName(dir);
         return parent is not null
-            && string.Equals(parent, Path.GetFullPath(Path.Combine(home, "llama")), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(parent, Path.GetFullPath(Path.Combine(home, "llama")), Gatto.Core.PathCase.Comparison)
             ? Path.GetFileName(dir)
             : null;
     }
@@ -225,7 +225,7 @@ internal static class EngineUpdate
 
         foreach (var p in own) Info(cli, $"{p.Id} not touched, it uses its own llama.cpp");
         foreach (var p in unread) Info(cli, $"{p.Id} not touched, gatto couldn't read its settings");
-        if (fetch && !string.Equals(Path.GetDirectoryName(server), Path.GetDirectoryName(exe), StringComparison.OrdinalIgnoreCase)
+        if (fetch && !string.Equals(Path.GetDirectoryName(server), Path.GetDirectoryName(exe), Gatto.Core.PathCase.Comparison)
             && Path.GetDirectoryName(server) is { } old && Directory.Exists(old))
             Info(cli, $"the old llama.cpp b{build} is still at {Doctor.Tilde(old)} ({Mb(SizeOf(old))})");
         return 0;

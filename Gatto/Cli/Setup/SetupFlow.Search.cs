@@ -422,7 +422,7 @@ internal sealed partial class SetupFlow
     {
         var folder = System.IO.Path.GetDirectoryName(ggufPath);
         return _discovered
-            .Where(f => string.Equals(System.IO.Path.GetDirectoryName(f.Path), folder, StringComparison.OrdinalIgnoreCase))
+            .Where(f => string.Equals(System.IO.Path.GetDirectoryName(f.Path), folder, Gatto.Core.PathCase.Comparison))
             .All(f => string.Equals(LocalShelf.ModelNameOf(System.IO.Path.GetFileName(f.Path)), groupName, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -474,7 +474,7 @@ internal sealed partial class SetupFlow
         var active = g.Files.Select(f => existing(f.Path)).OfType<string>()
             .Select(id => probes.ActiveModelFile(id)?.Path).FirstOrDefault(p => p is not null);
         var ruled = LocalShelf.RowFileOf(g, hw,
-            served: f => loadedPath is not null && string.Equals(f.Path, loadedPath, StringComparison.OrdinalIgnoreCase),
+            served: f => loadedPath is not null && string.Equals(f.Path, loadedPath, Gatto.Core.PathCase.Comparison),
             activePath: active, listed: f => existing(f.Path) is not null,
             //the pick rule's floor reads the total from the size label, so a Q3 file never wins by rule without one
             totalParams: (long?)g.Files.Select(f => f.Header?.SizeLabel).Select(ModelStructure.SizeMagnitude).FirstOrDefault(m => m is not null));
@@ -827,7 +827,7 @@ internal sealed partial class SetupFlow
                 ScanPathKey,
                 "Which folder should gatto look in?",
                 Validate: t => Gatto.Roles.Serve.LlamaAssetSteering.NormalizePath(t).Length == 0 ? "Type a folder path" : null,
-                Placeholder: @"Type or paste the folder, e.g. C:\models"),
+                Placeholder: "Type or paste the folder, e.g. " + Gatto.Core.OsWords.Say(@"C:\models", "~/models")),
                 ScanPathKey);
 
         //read the typed text before the Numbered tail, Numbered throws on anything that is not a row index

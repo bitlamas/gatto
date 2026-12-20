@@ -39,6 +39,7 @@ public class LoginSeamLaunchTests : IDisposable
         Environment.SetEnvironmentVariable("GATTO_HOME", null);
         BrowserOpen.OpenOverride.Value = null;
         GattoApp.LoginCancelOverride.Value = null;
+        GattoApp.LoginSealOverride.Value = null;
         CloudEndpoint.IsForTest = null;
         try { Directory.Delete(_home, true); } catch { }
         try { Directory.Delete(_cwd, true); } catch { }
@@ -335,5 +336,78 @@ public class LoginSeamLaunchTests : IDisposable
         var o = _out.ToString();
         Assert.Equal(2, o.Split("endpoint hosted has no login").Length - 1);
         Assert.Equal(0, server.RequestCount);
+    }
+
+    //a seal whose keyring stays shut, or opens after a while
+    private sealed class ShutSeal(TimeSpan opensAfter, string? refusal, bool asks = true) : Gatto.Core.Home.ISecretSeal
+    {
+        public bool AsksAPerson => asks;
+        public byte[] Seal(byte[] plain) => plain;
+        public byte[] Unseal(byte[] @sealed, string what) => @sealed;
+        public void Ready()
+        {
+            Thread.Sleep(opensAfter);
+            if (refusal is not null) throw new Gatto.Core.Home.KeyringException(refusal);
+        }
+    }
+
+    //the code was shown and approved before the keyring said it could keep nothing
+    [Fact]
+    public async Task NO_CODE_IS_SHOWN_WHERE_THE_KEYRING_CANNOT_KEEP_THE_LOGIN()
+    {
+        await using var server = new FakeOpenAiServer();
+        Hosted(server);
+        GattoApp.LoginSealOverride.Value = new ShutSeal(TimeSpan.Zero, "this machine has no keyring");
+
+        Assert.Equal(2, await GattoApp.RunAsync([]));
+        Assert.Contains("hosted: this machine has no keyring", _out.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("ABCD-1234", _out.ToString(), StringComparison.Ordinal);
+        Assert.Equal("", MarksRead);
+    }
+
+    [Fact]
+    public async Task A_WAIT_FOR_THE_KEYRING_IS_SAID_AND_THE_LOGIN_FOLLOWS_IT()
+    {
+        await using var server = new FakeOpenAiServer();
+        Hosted(server);
+        GattoApp.LoginSealOverride.Value = new ShutSeal(TimeSpan.FromSeconds(1.5), null);
+
+        Assert.Equal(0, await GattoApp.RunAsync([]));
+        var shown = _out.ToString();
+        Assert.Contains("hosted: waiting for your keyring to be unlocked", shown, StringComparison.Ordinal);
+        Assert.True(shown.IndexOf("waiting for your keyring", StringComparison.Ordinal) < shown.IndexOf("ABCD-1234", StringComparison.Ordinal));
+    }
+
+    //a slow check was read as a locked keyring on a system that has none
+    [Fact]
+    public async Task A_SEAL_NOBODY_HAS_TO_OPEN_IS_NEVER_CALLED_A_KEYRING()
+    {
+        await using var server = new FakeOpenAiServer();
+        Hosted(server);
+        GattoApp.LoginSealOverride.Value = new ShutSeal(TimeSpan.FromSeconds(1.5), null, asks: false);
+
+        Assert.Equal(0, await GattoApp.RunAsync([]));
+        Assert.DoesNotContain("keyring", _out.ToString(), StringComparison.Ordinal);
+        Assert.Contains("ABCD-1234", _out.ToString(), StringComparison.Ordinal);
+    }
+
+    //a locked keyring read as "not logged in", and a good login was replaced by a new code
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_LOCKED_KEYRING_IS_NOT_A_MISSING_LOGIN(bool oneShot)
+    {
+        await using var server = new FakeOpenAiServer();
+        Hosted(server);
+        var script = Path.Combine(_home, "extensions", "hosted.csx");
+        File.WriteAllText(script, File.ReadAllText(script).Replace("loggedIn: () => ", "loggedIn: () => true ? throw new Gatto.Core.Home.KeyringException(\"your keyring is locked\") : ", StringComparison.Ordinal));
+        Support.AcceptedHome.AcceptAll(_home);
+
+        Assert.Equal(2, await GattoApp.RunAsync(oneShot ? ["-p", "hello"] : []));
+        var said = _out.ToString() + _err;
+        Assert.Contains("hosted: your keyring is locked", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("not logged in", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("ABCD-1234", said, StringComparison.Ordinal);
+        Assert.Equal("", MarksRead);
     }
 }

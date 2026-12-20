@@ -73,13 +73,6 @@ internal static class UpdateCommand
             return 1;
         }
 
-        if (UpdateCheck.WindowsZip(release.Assets) is not { } zip)
-        {
-            cli.Say("the latest release has no Windows download gatto recognises. "
-                + $"See {release.NotesUrl}.");
-            return 1;
-        }
-
         //forward only, an unparseable version refuses, and an installed release candidate is replaced by the release of its number
         var running = where.InstalledVersion;
         if (!ReleaseVersion.TryParse(release.State.Latest, out var latest)
@@ -102,6 +95,14 @@ internal static class UpdateCommand
             }
             cli.Say($"you're on the latest release ({ReleaseVersion.WithV(running)}).");
             return 0;
+        }
+
+        //looked for only when there is something newer, so a release without this system's download still lets the engine phase run
+        if ((deeds.Pick ?? UpdateCheck.WindowsZip)(release.Assets) is not { } zip)
+        {
+            cli.Say($"the latest release has no {Gatto.Core.OsWords.Os} download gatto recognises. "
+                + $"See {release.NotesUrl}.");
+            return 1;
         }
 
         //the ask takes no pre-selected default, and declining it exits 0 since nothing changed by the user's choice
@@ -165,7 +166,7 @@ internal static class UpdateCommand
         }
 
         //the report names live sessions only when there are any, and the count comes from the list the probe read
-        cli.Say($"updated gatto {ReleaseVersion.WithV(running)} {g.Right} {ReleaseVersion.WithV(release.State.Latest)} at {where.InstallDir.TrimEnd('\\')}\\");
+        cli.Say($"updated gatto {ReleaseVersion.WithV(running)} {g.Right} {ReleaseVersion.WithV(release.State.Latest)} at {Path.TrimEndingDirectorySeparator(where.InstallDir)}{Path.DirectorySeparatorChar}");
         if (where.SiblingGattos.Count is > 0 and var n)
             cli.Say($"{n} session{(n == 1 ? " is" : "s are")} still on {ReleaseVersion.WithV(running)}. "
                 + "They'll pick it up when you restart them.");

@@ -17,7 +17,7 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     private readonly Regex? _homeFromProfile = FromProfile(home, profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
     //under the working folder or a folder the project granted where the path lands on disk, whole segments so a sibling with a longer name is outside. no answer is outside
-    public bool Inside(string fullPath) => _finalOf(fullPath) is { } final && (Under(final, _rootFinal) || granted(final));
+    public bool Inside(string fullPath) => _finalOf(fullPath) is { } final && (Under(final, _rootFinal, PathCase.Comparison) || granted(final));
 
     //under gatto's own folder by its text or where it lands on disk, which no tool writes
     public bool InHome(string fullPath) =>
@@ -25,7 +25,7 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
 
     //under one of the named places of gatto's own folder where the path lands on disk, so a link inside one reaches no further than it
     public bool InHomePlace(string fullPath, IReadOnlyList<string> places) =>
-        _homeFinal is not null && _finalOf(fullPath) is { } final && places.Any(p => Under(final, Terminate(Path.Combine(_homeFinal, p))));
+        _homeFinal is not null && _finalOf(fullPath) is { } final && places.Any(p => Under(final, Terminate(Path.Combine(_homeFinal, p)), PathCase.Comparison));
 
     //the other harness's skills in the user's folder, which gatto reads under compat and a tool writes only on a yes
     private readonly string _claudeSkills = Terminate(Path.Combine(profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills"));
@@ -49,18 +49,24 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
         if (cached is null || !ReferenceEquals(cached.Held, held))
             _skillFolders = cached = new HeldFolders(held,
                 held.Where(s => !s.FolderIsLink).Select(s => _finalOf(s.Folder)).OfType<string>().Select(f => Terminate(Path.GetFullPath(f))).ToList());
-        return cached.Finals.Any(folder => Under(final, folder));
+        return cached.Finals.Any(folder => Under(final, folder, PathCase.Comparison));
     }
 
     private static string FinalOr(Func<string, string?> finalOf, string folder) =>
         Terminate(finalOf(Path.GetFullPath(folder)) is { } final ? Path.GetFullPath(final) : Path.GetFullPath(folder));
 
-    private static bool Under(string fullPath, string root) =>
-        Terminate(Path.GetFullPath(fullPath)).StartsWith(root, StringComparison.OrdinalIgnoreCase);
+    //case is ignored where a yes only asks the user, and a check that lets a path through hands in the disk's own rule
+    private static bool Under(string fullPath, string root, StringComparison rule = StringComparison.OrdinalIgnoreCase) =>
+        Terminate(Path.GetFullPath(fullPath)).StartsWith(root, rule);
+
+    //what a bash command says after each mention of the home, by its text or by where it lands on disk
+    private List<string> HomeMentions(string command) => PosixCommandText.HomeMentions(command, [_home!, _homeFinal!], _profile);
+    private readonly string _profile = profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     //true when the command's text reaches for something outside the working folder or a grant. a path built at run time from parts is not seen here
     public bool Leaves(string command)
     {
+        if (!OperatingSystem.IsWindows()) return PosixCommandText.Leaves(command, _root, StartsWithRoot);
         //a URL is a network address and no folder, so the path patterns skip it whole and the variable screen reads it without its percent escapes
         var text = Url().Replace(Blanked(command), " ").Replace('/', '\\');
         var reads = Url().Replace(command, m => PercentEscape().Replace(m.Value, ""));
@@ -116,6 +122,7 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     public bool NamesHome(string command)
     {
         if (_home is null) return false;
+        if (!OperatingSystem.IsWindows()) return HomeMentions(command).Count > 0;
         var text = command.Replace('/', '\\');
         var full = Regex.Escape(_home[..^1]) + @"(\\|$|[\s""';)|])";
         return Regex.IsMatch(text, full, RegexOptions.IgnoreCase) || _homeFromProfile?.IsMatch(text) == true || HomeVariable().IsMatch(text);
@@ -125,10 +132,13 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     public bool NamesHomeOutside(string command, IReadOnlyList<string> skillFolders, IReadOnlyList<string>? openPlaces = null)
     {
         if (_home is null || !NamesHome(command)) return false;
+        var posix = !OperatingSystem.IsWindows();
         var text = command.Replace('/', '\\');
-        if (DotDot().IsMatch(text)) return true;
+        if (posix ? PosixCommandText.Climbs(command) : DotDot().IsMatch(text)) return true;
         var held = skillFolders.Select(f => Path.GetRelativePath(_home, Path.GetFullPath(f))).Where(r => !r.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(r))
             .Concat(openPlaces ?? []).ToList();
+        if (posix)
+            return HomeMentions(command).Any(rest => !held.Any(folder => Terminate(rest).StartsWith(Terminate(folder), StringComparison.Ordinal)));
         //the full path and the profile spelling take the separator after the home inside their match, the variable leaves it
         var mentions = Regex.Matches(text, Regex.Escape(_home[..^1]) + @"(\\|$|[\s""';)|])", RegexOptions.IgnoreCase)
             .Concat(_homeFromProfile?.Matches(text) ?? Enumerable.Empty<Match>())

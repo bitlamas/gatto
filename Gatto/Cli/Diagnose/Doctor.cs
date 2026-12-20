@@ -250,7 +250,7 @@ public sealed class Doctor(
         foreach (var (id, (model, _)) in loadedModels)
             if (model is not null && Gatto.Core.Acquire.ModelLocation.IsInside(dl, model.Profile.ActivePath))
                 return new CheckResult(true,
-                    $"model '{id}': model file is inside Downloads, which Windows can be set to clean automatically {g.Dot} " +
+                    $"model '{id}': model file is inside Downloads, {Gatto.Core.OsWords.Say("which Windows can be set to clean automatically", "which is easy to clean out by accident")} {g.Dot} " +
                     "consider moving it and updating the model's files", Info: true);
         return null;
     }
@@ -530,7 +530,7 @@ public sealed class Doctor(
                 "llama_server: cannot check " + g.Dot + " gatto.json failed to load " + g.Dot + " fix gatto.json (see the check below), then run: gatto doctor");
 
         if (string.IsNullOrWhiteSpace(config.LlamaServer))
-            return new CheckResult(false, "llama_server: not set " + g.Dot + " run: set \"llama_server\" in gatto.json to your llama-server.exe path");
+            return new CheckResult(false, "llama_server: not set " + g.Dot + " run: set \"llama_server\" in gatto.json to your " + Gatto.Core.OsWords.Server + " path");
 
         return null;
     }
@@ -545,7 +545,7 @@ public sealed class Doctor(
 
         if (!File.Exists(path))
             return new CheckResult(false,
-                $"{label}: {path} does not exist {g.Dot} run: fix \"llama_server\" in {source} to point at your llama-server.exe");
+                $"{label}: {path} does not exist {g.Dot} run: fix \"llama_server\" in {source} to point at your {Gatto.Core.OsWords.Server}");
 
         //probe --version under a 5 second deadline, existence is not shape, and probeBinary is the test seam while production runs the real probe
         var probe = (probeBinary ?? (p => LlamaServerProbe.Run(p, TimeSpan.FromSeconds(5))))(path);
@@ -553,7 +553,7 @@ public sealed class Doctor(
         {
             ProbeShape.ClassicServer => new CheckResult(true, $"llama_server: {path} ({probe.Detail})" + UsedBy(use, g)),
             ProbeShape.TimedOut => new CheckResult(false,
-                $"{label}: {path} {g.Dot} {probe.Detail} {g.Dot} run: check this is llama-server.exe and not a hung binary, then: gatto doctor"),
+                $"{label}: {path} {g.Dot} {probe.Detail} {g.Dot} run: check this is {Gatto.Core.OsWords.Server} and not a hung binary, then: gatto doctor"),
             ProbeShape.NotClassic => new CheckResult(false,
                 $"{label}: {path} {g.Dot} {probe.Detail}"),
             //the config names one of the release's other programs, so name the server file that belongs there
@@ -572,7 +572,7 @@ public sealed class Doctor(
                 + "the download was extracted into the same folder (a CUDA build also needs its "
                 + "cudart zip extracted beside it), then: gatto doctor"),
             _ => new CheckResult(false,
-                $"{label}: {path} {g.Dot} {probe.Detail} {g.Dot} run: check the binary is the classic llama-server.exe, then: gatto doctor"),
+                $"{label}: {path} {g.Dot} {probe.Detail} {g.Dot} run: check the binary is the classic {Gatto.Core.OsWords.Server}, then: gatto doctor"),
         };
     }
 
@@ -735,7 +735,7 @@ public sealed class Doctor(
     }
 
     private static bool PathsEqual(string a, string b) =>
-        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), Gatto.Core.PathCase.Comparison);
 
     //per-directory context_files.compat overrides from .gatto.json
     private static CheckResult CheckProjectFiles(string cwd, Gatto.Terminal.GlyphSet g)

@@ -18,7 +18,33 @@ public static class LocalClock
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern int GetTimeFormatEx(string? localeName, uint flags, ref SystemTime time, string? format, char[] output, int chars);
 
     //null when Windows cannot answer, so the turn line leaves the time out and never guesses a format
-    public static string? Now() => Format(DateTime.Now, ShortTimePattern(null), null);
+    public static string? Now() =>
+        OperatingSystem.IsLinux() ? LinuxFormat(DateTime.Now, LinuxTimePattern()) : Format(DateTime.Now, ShortTimePattern(null), null);
+
+    private const int LcTimeMask = 1 << 2;   //the category is 2 in glibc and in musl
+    private const int TimeFormatItem = 0x2002A;   //the T_FMT item, the same number in both
+
+    [DllImport("libc")] private static extern nint newlocale(int mask, [MarshalAs(UnmanagedType.LPStr)] string name, nint from);
+    [DllImport("libc")] private static extern nint nl_langinfo_l(int item, nint locale);
+    [DllImport("libc")] private static extern void freelocale(nint locale);
+
+    //the user's own LC_TIME, read through a locale of its own so the process keeps the one it has
+    private static string? LinuxTimePattern()
+    {
+        try
+        {
+            var locale = newlocale(LcTimeMask, "", 0);
+            if (locale == 0) return null;
+            try { return Marshal.PtrToStringUTF8(nl_langinfo_l(TimeFormatItem, locale)); }
+            finally { freelocale(locale); }
+        }
+        catch (Exception) { return null; }
+    }
+
+    //only the clock is taken from the pattern, 12 hours when it names one. a locale that is not installed reads as 24 hours
+    internal static string LinuxFormat(DateTime local, string? pattern) =>
+        local.ToString(pattern is not null && (pattern.Contains("%r") || pattern.Contains("%I") || pattern.Contains("%l") || pattern.Contains("%p")) ? "h:mm tt" : "HH:mm",
+            System.Globalization.CultureInfo.InvariantCulture);
 
     //a null locale name means the user's own setting, and an empty one is the invariant locale that always reads HH:mm
     public static string? ShortTimePattern(string? localeName)

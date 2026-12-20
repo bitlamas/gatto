@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using System.Security.Cryptography;
 using System.Text;
 using Gatto.Core.Repos;
@@ -528,7 +529,7 @@ public sealed class ExtensionInstallTests : IDisposable
         Plant("Quill.csx");
         var (plan, _) = PlanRemove("quill");
         Assert.Equal("remove Quill?", plan!.Question);
-        Assert.Equal(["extensions\\Quill.csx"], plan.Listed.Select(l => l.Raw));
+        Assert.Equal([Path.Combine("extensions", "Quill.csx")], plan.Listed.Select(l => l.Raw));
 
         Plant("Quill.json", "{}");
         Directory.CreateDirectory(Path.Combine(_home, "secrets"));
@@ -537,7 +538,7 @@ public sealed class ExtensionInstallTests : IDisposable
         Directory.CreateDirectory(Path.Combine(Dir, "quill"));
         File.WriteAllText(Path.Combine(Dir, "quill", "main.csx"), "var m = 1;\n");
         (plan, _) = PlanRemove("QUILL");
-        Assert.Equal(["extensions\\Quill.csx", "extensions\\quill", "extensions\\Quill.json", "secrets\\Quill.bin", "its entry in .installed.json"],
+        Assert.Equal([Path.Combine("extensions", "Quill.csx"), Path.Combine("extensions", "quill"), Path.Combine("extensions", "Quill.json"), Path.Combine("secrets", "Quill.bin"), "its entry in .installed.json"],
             plan!.Listed.Select(l => l.Raw));
     }
 
@@ -577,7 +578,7 @@ public sealed class ExtensionInstallTests : IDisposable
         Assert.True(armed.IsRemoved("quill"));
     }
 
-    [Fact]
+    [HeldFact]
     public void A_SCRIPT_THAT_DOES_NOT_DELETE_STOPS_THE_REMOVE_AND_TOUCHES_NOTHING_ELSE()
     {
         WriteEndpoints();
@@ -588,15 +589,15 @@ public sealed class ExtensionInstallTests : IDisposable
         var armed = new Gatto.Core.Tools.ArmedSources();
         var before = Snapshot();
         RepoResult r;
-        using (new FileStream(script, FileMode.Open, FileAccess.Read, FileShare.None)) r = ExtensionRepos.Remove(_home, plan, armed);
+        using (new Held(script, FileShare.None)) r = ExtensionRepos.Remove(_home, plan, armed);
         Assert.Equal(RepoOutcome.Failed, r.Outcome);
-        Assert.Equal(["extensions\\cloudy.csx could not be deleted"], Words(r));
+        Assert.Equal([Path.Combine("extensions", "cloudy.csx") + " could not be deleted"], Words(r));
         Assert.Equal(before, Snapshot());
         Assert.False(armed.IsRemoved("cloudy"));
         Assert.Equal("far", DefaultEndpoint(Config));
     }
 
-    [Fact]
+    [HeldFact]
     public void A_FOLDER_THAT_DOES_NOT_DELETE_AFTER_ITS_FILE_DID_SAYS_BOTH_AND_TOUCHES_NOTHING_ELSE()
     {
         WriteConfig();
@@ -607,9 +608,9 @@ public sealed class ExtensionInstallTests : IDisposable
         File.WriteAllText(entry, "var m = 1;\n");
         var plan = PlanRemove("quill").Plan!;
         RepoResult r;
-        using (new FileStream(entry, FileMode.Open, FileAccess.Read, FileShare.None)) r = ExtensionRepos.Remove(_home, plan, null);
+        using (new Held(entry, FileShare.None)) r = ExtensionRepos.Remove(_home, plan, null);
         Assert.Equal(RepoOutcome.Failed, r.Outcome);
-        Assert.Equal(["extensions\\quill.csx was deleted", "extensions\\quill could not be deleted"], Words(r));
+        Assert.Equal([Path.Combine("extensions", "quill.csx") + " was deleted", Path.Combine("extensions", "quill") + " could not be deleted"], Words(r));
         Assert.True(File.Exists(Path.Combine(Dir, "quill.json")));
     }
 
@@ -632,7 +633,7 @@ public sealed class ExtensionInstallTests : IDisposable
         WriteEndpoints(localModel: localModel);
         Plant("cloudy.csx");
         var plan = PlanRemove("cloudy", Session(roles: ["reader.md"])).Plan!;
-        Assert.Equal(["extensions\\cloudy.csx", "default_endpoint moves to local", follow, "roles\\reader.md names far, left as it is"],
+        Assert.Equal([Path.Combine("extensions", "cloudy.csx"), "default_endpoint moves to local", follow, Path.Combine("roles", "reader.md") + " names far, left as it is"],
             plan.Listed.Select(l => l.Raw));
         ExtensionRepos.Remove(_home, plan, null);
         Assert.Equal("local", DefaultEndpoint(Config));
@@ -645,7 +646,7 @@ public sealed class ExtensionInstallTests : IDisposable
         WriteEndpoints(local: false);
         Plant("cloudy.csx");
         var plan = PlanRemove("cloudy", Session()).Plan!;
-        Assert.Equal(["extensions\\cloudy.csx"], plan.Listed.Select(l => l.Raw));
+        Assert.Equal([Path.Combine("extensions", "cloudy.csx")], plan.Listed.Select(l => l.Raw));
         ExtensionRepos.Remove(_home, plan, null);
         Assert.Equal("far", DefaultEndpoint(Config));
     }
@@ -656,7 +657,7 @@ public sealed class ExtensionInstallTests : IDisposable
         WriteEndpoints();
         Plant("cloudy.csx");
         var plan = PlanRemove("cloudy", Session(loaded: false)).Plan!;
-        Assert.Equal(["extensions\\cloudy.csx"], plan.Listed.Select(l => l.Raw));
+        Assert.Equal([Path.Combine("extensions", "cloudy.csx")], plan.Listed.Select(l => l.Raw));
         ExtensionRepos.Remove(_home, plan, null);
         Assert.Equal("far", DefaultEndpoint(Config));
     }

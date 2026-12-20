@@ -72,7 +72,7 @@ public class SelfInstallTests : IDisposable
         Assert.Equal("old build", File.ReadAllText(SelfInstall.ExeIn(into) + ".old-1"));
     }
 
-    [Fact]
+    [WindowsFact]
     public void THE_SWEEP_REMOVES_EVERY_FREE_ASIDE_and_leaves_a_held_one_and_a_bare_old()
     {
         var into = Path.Combine(_dir, "install");
@@ -196,13 +196,82 @@ public class SelfInstallTests : IDisposable
 
             Assert.Null(SelfInstall.Apply(exe, dst));
 
-            Assert.Equal(["gatto.exe"], Directory.GetFiles(dst).Select(f => Path.GetFileName(f)!).ToArray());
-            Assert.Equal("the binary", File.ReadAllText(Path.Combine(dst, "gatto.exe")));
+            Assert.Equal([Path.GetFileName(SelfInstall.ExeIn(dst))], Directory.GetFiles(dst).Select(f => Path.GetFileName(f)!).ToArray());
+            Assert.Equal("the binary", File.ReadAllText(SelfInstall.ExeIn(dst)));
         }
         finally
         {
             try { Directory.Delete(src, true); } catch { }
             try { Directory.Delete(dst, true); } catch { }
         }
+    }
+
+    //a home with no .local/share yet once turned the folder into a relative path
+    [Fact]
+    public void THE_INSTALL_FOLDER_IS_A_FULL_PATH() => Assert.True(Path.IsPathRooted(SelfInstall.DefaultDir()));
+
+    //an open file can be deleted here, so the sweep leaves only the names that are not an aside
+    [LinuxFact]
+    public void THE_SWEEP_REMOVES_EVERY_ASIDE_AND_LEAVES_A_BARE_OLD()
+    {
+        var into = Path.Combine(_dir, "install");
+        foreach (var v in new[] { "v1", "v2", "v3" }) Assert.Null(SelfInstall.Apply(MakeExe(v), into));
+        var exe = SelfInstall.ExeIn(into);
+        File.WriteAllText(exe + ".old", "from the old scheme");
+        File.WriteAllText(exe + ".old-x", "not a numbered aside");
+        File.WriteAllText(exe + ".old-7", "a numbered aside");
+
+        SelfInstall.SweepOld(into);
+
+        Assert.Equal([exe, exe + ".old", exe + ".old-x"], Directory.GetFiles(into).Where(f => f.StartsWith(exe, StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+    }
+
+    //no helper waits for the exit on Linux, and the folder is gone when the deed returns
+    [LinuxFact]
+    public void AN_UNINSTALL_REMOVES_THE_INSTALL_FOLDER()
+    {
+        var dir = Directory.CreateTempSubdirectory("gatto-gone-").FullName;
+        var unpacked = Directory.CreateDirectory(Path.Combine(_dir, "unpacked", "abc")).Parent!.FullName;
+        File.WriteAllText(SelfInstall.ExeIn(dir), "x");
+        UninstallCommand.ArmSweeper(dir, unpacked);
+        Assert.False(Directory.Exists(dir));
+        Assert.False(Directory.Exists(unpacked));
+        UninstallCommand.ArmSweeper(dir, null);   //a home that held it went first
+    }
+
+    //the folder can be gatto's home too, and a user who kept their settings lost them with it
+    [LinuxFact]
+    public void AN_UNINSTALL_LEAVES_WHAT_GATTO_DID_NOT_INSTALL()
+    {
+        var dir = Held();
+        UninstallCommand.ArmSweeper(dir, null);
+        Assert.Equal(["gatto.json", "secrets"], Directory.GetFileSystemEntries(dir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    //the same through the shell that does it on Windows, which here has no process to wait for
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void THE_WINDOWS_REMOVAL_TAKES_THE_SAME_FILES(bool held)
+    {
+        var dir = held ? Held() : Directory.CreateDirectory(Path.Combine(_dir, "it's alone")).FullName;
+        File.WriteAllText(SelfInstall.ExeIn(dir), "x");
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe")
+        {
+            Arguments = $"-NoProfile -Command \"{UninstallCommand.RemovalScript(int.MaxValue, dir)}\"", UseShellExecute = false, CreateNoWindow = true,
+        })!;
+        Assert.True(p.WaitForExit(60_000));
+        if (held) Assert.Equal(["gatto.json", "secrets"], Directory.GetFileSystemEntries(dir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        else Assert.False(Directory.Exists(dir));
+    }
+
+    private string Held()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_dir, "it's held")).FullName;
+        File.WriteAllText(SelfInstall.ExeIn(dir), "x");
+        File.WriteAllText(SelfInstall.ExeIn(dir) + ".old-1", "x");
+        File.WriteAllText(Path.Combine(dir, "gatto.json"), "{}");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(dir, "secrets")).FullName, "a.bin"), "x");
+        return dir;
     }
 }

@@ -78,11 +78,11 @@ public class LlamaAssetSteeringTests
     {
         //a carve-out clamped to zero budget makes the machine a cpu target for steering, whatever the topology reads.
         var a = LlamaAssetSteering.Choose(Machine(0, "1002", MemoryTopology.Unified));
-        Assert.Contains("cpu", a.ZipName);
+        Assert.Equal("CPU", a.BuildName);
         Assert.Null(a.CudartZipName);
     }
 
-    //the windows assets the pinned release publishes, so a pin bump fails this list until someone reads the new release page
+    //the windows and the linux assets the pinned release publishes, so a pin bump fails this list until someone reads the new release page
     private static readonly string[] Published =
     [
         "cudart-llama-bin-win-cuda-12.4-x64.zip",
@@ -99,6 +99,17 @@ public class LlamaAssetSteeringTests
         "llama-b13418-bin-win-sycl-x64.zip",
         "llama-b13418-bin-win-vulkan-arm64.zip",
         "llama-b13418-bin-win-vulkan-x64.zip",
+        "cudart-llama-b13418-bin-ubuntu-cuda-12.8-x64.tar.gz",
+        "cudart-llama-b13418-bin-ubuntu-cuda-13.5-x64.tar.gz",
+        "llama-b13418-bin-ubuntu-cuda-12.8-x64.tar.gz",
+        "llama-b13418-bin-ubuntu-cuda-13.5-x64.tar.gz",
+        "llama-b13418-bin-ubuntu-rocm-10.0-x64.tar.gz",
+        "llama-b13418-bin-ubuntu-vulkan-x64.tar.gz",
+        "llama-b13418-bin-ubuntu-x64.tar.gz",
+        "cudart-llama-b13418-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+        "llama-b13418-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+        "llama-b13418-bin-ubuntu-vulkan-arm64.tar.gz",
+        "llama-b13418-bin-ubuntu-arm64.tar.gz",
     ];
 
     //a steered name the release does not publish is a download that fails on the user's machine, far from the choice that made it.
@@ -112,9 +123,14 @@ public class LlamaAssetSteeringTests
         foreach (var budget in new ulong[] { 8_000_000_000, 0 })
             foreach (var topology in new[] { MemoryTopology.Discrete, MemoryTopology.Unified })
             {
-                var a = LlamaAssetSteering.Choose(Machine(budget, vendor, topology));
-                Assert.Contains(a.ZipName, Published);
-                if (a.CudartZipName is { } c) Assert.Contains(c, Published);
+                foreach (var (linux, arm) in new[] { (false, false), (true, false), (true, true) })
+                {
+                    var a = LlamaAssetSteering.Choose(Machine(budget, vendor, topology), linux, arm);
+                    Assert.Contains(a.ZipName, Published);
+                    if (a.CudartZipName is { } c) Assert.Contains(c, Published);
+                    foreach (var name in new[] { a.ZipName, a.CudartZipName })
+                        if (name is not null) { Assert.Contains(linux ? "-ubuntu-" : "-win-", name, StringComparison.Ordinal); Assert.Contains(arm ? "arm64." : "x64.", name, StringComparison.Ordinal); }
+                }
             }
     }
 
@@ -123,7 +139,7 @@ public class LlamaAssetSteeringTests
     {
         //a gpu whose budget is spent is not a gpu for steering. the classifier already subtracted the reserve, and a cpu-only machine reports zero.
         var a = LlamaAssetSteering.Choose(Machine(0, "10DE"));
-        Assert.Contains("cpu", a.ZipName);
+        Assert.Equal("CPU", a.BuildName);
         Assert.Null(a.CudartZipName);
     }
 
@@ -150,7 +166,15 @@ public class LlamaAssetSteeringTests
         Assert.StartsWith("b", LlamaAssetSteering.PinnedRelease);
     }
 
-    [Theory]
+    [LinuxTheory]
+    [InlineData("  \"/my tools/llama-server\"  ", "/my tools/llama-server")]
+    [InlineData("'/tools/llama-server'", "/tools/llama-server")]
+    [InlineData("/it's/a/folder", "/it's/a/folder")]
+    [InlineData("/odd\\name/llama-server", "/odd\\name/llama-server")]
+    public void NormalizePath_strips_quotes_and_keeps_a_backslash_that_is_part_of_a_name(string input, string expected)
+        => Assert.Equal(expected, LlamaAssetSteering.NormalizePath(input));
+
+    [WindowsTheory]
     [InlineData("\"C:\\tools\\llama\\llama-server.exe\"", "C:\\tools\\llama\\llama-server.exe")]  //windows copy-as-path wraps the path in double quotes.
     [InlineData("C:\\tools\\llama\\llama-server.exe", "C:\\tools\\llama\\llama-server.exe")]
     [InlineData("C:/tools/llama/llama-server.exe", "C:\\tools\\llama\\llama-server.exe")]
@@ -158,7 +182,7 @@ public class LlamaAssetSteeringTests
     public void NormalizePath_strips_quotes_and_accepts_either_slash(string input, string expected)
         => Assert.Equal(expected, LlamaAssetSteering.NormalizePath(input));
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("'D:/llama'", @"D:\llama")]           //powershell quotes a pasted path with a single quote.
     [InlineData("it's/a/folder", @"it's\a\folder")]   //a lone quote inside a name stays part of the name
     public void NormalizePath_takes_SINGLE_quotes_too_and_leaves_a_lone_one_alone(string typed, string expected)

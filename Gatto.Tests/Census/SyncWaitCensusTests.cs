@@ -37,8 +37,12 @@ public class SyncWaitCensusTests
         ["Gatto/Core/Acquire/RangeStream.cs"] = 1,
         ["Gatto/Core/Acquire/TokenizerMemory.cs"] = 2,
         ["Gatto/Core/Hardware/HardwareProbe.cs"] = 3,
+        ["Gatto/Cli/Install/SelfInstall.cs"] = 2,   //one bounded wait for a version line, then the line it waited for
+        ["Gatto/Core/Home/KeyringSeal.cs"] = 3,   //one bounded wait, then the two results it waited for
+        ["Gatto/Core/Sandbox/LinuxSandbox.cs"] = 2,   //the thread's own start and then each command's, done at once by a thread that does nothing else
         ["Gatto/Extensions/ExtensionHost.cs"] = 1,
         //the panel slot: a try that never blocks, and a prompt's wait bounded per round while it signals the open panel to close
+        ["Gatto/Repl/Input/LinuxClipboardImages.cs"] = 3,   //one bounded wait, then the result it waited for
         ["Gatto/Repl/Repl.Background.cs"] = 2,
         ["Gatto/Repl/DispatchQueue.cs"] = 1,
     };

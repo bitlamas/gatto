@@ -652,9 +652,13 @@ internal sealed partial class SetupFlow(ISetupProbes probes)
     private (string Id, string Quant)? _joining;
     //hold the install target from the segment to its answer
     private string? _installDir;
+    private (bool NewTerminal, string? StartupFile) _installFinds = (true, null);
 
     //findability repair only, no copy needed (the installed copy is newer than this image or unreadable)
     private bool _repairOnly;
+
+    //the installed copy's version once it was read, since on Linux reading it starts that copy
+    private (string? Version, bool Read) _installed;
 
     //hold the confirmed URL, context and endpoint name across the screens before the write pause (the flow keeps no resume state)
     private string? _connectBaseUrl;

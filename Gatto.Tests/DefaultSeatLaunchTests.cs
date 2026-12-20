@@ -145,7 +145,7 @@ public sealed class DefaultSeatLaunchTests : IDisposable
         Console.SetError(stderr);
         Assert.Equal(0, await GattoApp.RunAsync(new[] { "-p", "hi" }));
 
-        var row = $"role 'default' is gatto with no role, so roles\\{file} is not loaded";
+        var row = $"role 'default' is gatto with no role, so {Path.Combine("roles", file)} is not loaded";
         Assert.Single(stderr.ToString().Split('\n'), l => l.Contains(row, StringComparison.Ordinal));
         Assert.DoesNotContain("the shadow marker", SystemOf(server.LastRequestBody!.Value), StringComparison.Ordinal);
         Assert.DoesNotContain("default | default", GattoApp.HelpFor(_home), StringComparison.OrdinalIgnoreCase);

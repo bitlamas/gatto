@@ -107,7 +107,7 @@ public sealed class BackgroundTasks : IDisposable
         //the tree kill matches children against this start time, which cannot be read once the exit is seen, so it is read now
         if (started.Job is null)
             try { _ = started.Process.StartTime; }
-            catch (InvalidOperationException) { }   //it has already exited, so there is no tree left to kill
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }   //it has already exited, so there is no tree left to kill
         Entry entry;
         lock (_lock)
         {
@@ -185,6 +185,8 @@ public sealed class BackgroundTasks : IDisposable
         }
         try { started.Process.Kill(entireProcessTree: true); }
         catch (Exception) { }   //it has already exited, or a child went first, and the exit the task observes ends it either way
+        try { OwnSession.End(started.Process.Id); }
+        catch (InvalidOperationException) { }   //released, so its end was already told
     }
 
     private async Task RunAsync(Entry e)

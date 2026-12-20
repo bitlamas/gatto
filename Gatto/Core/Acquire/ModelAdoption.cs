@@ -19,7 +19,7 @@ internal static class ModelLocation
     //check Windows at runtime, since a [SupportedOSPlatform] attribute cascades the platform warning into every caller
     private static string? KnownDownloadsPath()
     {
-        if (!OperatingSystem.IsWindows()) return null;
+        if (!OperatingSystem.IsWindows()) return XdgDownloads();
 
         var ptr = IntPtr.Zero;
         try
@@ -33,6 +33,26 @@ internal static class ModelLocation
         {
             if (ptr != IntPtr.Zero) System.Runtime.InteropServices.Marshal.FreeCoTaskMem(ptr);
         }
+    }
+
+    //the desktop's own record of the folder, which has another name in another language. no file means no desktop wrote one
+    private static string? XdgDownloads()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } set && Path.IsPathRooted(set) ? set : Path.Combine(home, ".config");
+        try { return XdgDownloads(File.ReadAllText(Path.Combine(config, "user-dirs.dirs")), home); }
+        catch (Exception) { return null; }
+    }
+
+    //the format allows "$HOME/name" or an absolute path, and the home itself stands for a folder that was turned off
+    internal static string? XdgDownloads(string text, string home)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(text, "^\\s*XDG_DOWNLOAD_DIR=\"(.*)\"\\s*$", System.Text.RegularExpressions.RegexOptions.Multiline);
+        if (!match.Success) return null;
+        var value = match.Groups[1].Value.Replace("\\", "");
+        var path = value.StartsWith("$HOME/", StringComparison.Ordinal) ? Path.Combine(home, value["$HOME/".Length..]) : value;
+        path = Path.TrimEndingDirectorySeparator(path);
+        return Path.IsPathRooted(path) && path != Path.TrimEndingDirectorySeparator(home) ? path : null;
     }
 
     //the declaration stays DllImport because LibraryImport needs AllowUnsafeBlocks turned on for the whole project. the other P/Invoke in the tree does the same
@@ -73,10 +93,7 @@ internal static class ModelLocation
     {
         try
         {
-            return !string.Equals(
-                Path.GetPathRoot(Path.GetFullPath(path)),
-                Path.GetPathRoot(Path.GetFullPath(destDir)),
-                StringComparison.OrdinalIgnoreCase);
+            return !Volume.Same(path, destDir);
         }
         //an unreadable path answers true, since warning about a copy that turns out to be free costs a sentence
         catch (Exception) { return true; }
@@ -189,9 +206,7 @@ internal static class ModelAdoption
         await src.CopyToAsync(dst, 1 << 20, ct).ConfigureAwait(false);
     }
 
-    private static bool SameVolume(string a, string b) =>
-        string.Equals(Path.GetPathRoot(Path.GetFullPath(a)), Path.GetPathRoot(Path.GetFullPath(b)),
-            StringComparison.OrdinalIgnoreCase);
+    private static bool SameVolume(string a, string b) => Volume.Same(a, b);
 }
 
 //a Downloads file can be deleted after N days with Storage Sense on, so a model left there is at risk. this read informs a sentence and decides nothing

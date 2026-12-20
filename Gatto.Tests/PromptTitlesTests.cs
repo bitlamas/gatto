@@ -10,7 +10,7 @@ namespace Gatto.Tests;
 //these check the prompt words through pure oracles, and a probe uses StringComparison.Ordinal, since collation treats a control byte as weightless
 public class PromptTitlesTests
 {
-    private const string Cwd = @"C:\proj";
+    private static readonly string Cwd = OsPath.Of(@"C:\proj");
 
     //flattens the structured spans back to plain words, so every oracle below reads what the panel says
     private static (string Title, string Question, IReadOnlyList<string> Detail) For(
@@ -26,15 +26,15 @@ public class PromptTitlesTests
     {
         //pin the path as a code span, the preview numbers as a dim gutter and the elision row as dim throughout
         var (title, _, detail) = PromptTitles.For(new PermissionRequest(
-            "write_file", @"C:\proj\sub\a.txt (+42 lines)", @"C:\proj",
+            "write_file", OsPath.Of(@"C:\proj\sub\a.txt (+42 lines)"), OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "a", "b" }, PreviewTotalLines: 42), null, Cwd);
 
         Assert.Equal("Write new file ", title.Text);
-        Assert.Equal(@"sub\a.txt", title.Code);
+        Assert.Equal(OsPath.Of(@"sub\a.txt"), title.Code);
         Assert.Equal("1  ", detail[0].Gutter);
         //the question shows the file name as a code span too.
         var (_, question, _) = PromptTitles.For(new PermissionRequest(
-            "write_file", @"C:\proj\sub\a.txt (+42 lines)", @"C:\proj",
+            "write_file", OsPath.Of(@"C:\proj\sub\a.txt (+42 lines)"), OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "a" }, PreviewTotalLines: 42), null, Cwd);
         Assert.Equal("Do you want to write new file ", question.Text);
         Assert.Equal("a.txt", question.Code);
@@ -48,11 +48,11 @@ public class PromptTitlesTests
     [Fact]
     public void A_write_over_a_file_says_overwrite_and_what_it_replaces()
     {
-        var request = new PermissionRequest("write_file", @"C:\proj\sub\a.txt (+2 lines)", @"C:\proj",
+        var request = new PermissionRequest("write_file", OsPath.Of(@"C:\proj\sub\a.txt (+2 lines)"), OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "x", "y" }, PreviewTotalLines: 2, Existing: new ExistingFile(40, 900));
         var (title, question, detail) = PromptTitles.For(request, null, Cwd);
 
-        Assert.Equal(("Overwrite file ", @"sub\a.txt"), (title.Text, title.Code));
+        Assert.Equal(("Overwrite file ", OsPath.Of(@"sub\a.txt")), (title.Text, title.Code));
         Assert.Equal(("Do you want to overwrite ", "a.txt", "?"), (question.Text, question.Code, question.After));
         Assert.Equal("replaces 40 lines", detail[0].Text);
         Assert.True(detail[0].Warn);
@@ -69,7 +69,7 @@ public class PromptTitlesTests
     [Fact]
     public void A_one_row_cap_keeps_the_overwrite_warning()
     {
-        var request = new PermissionRequest("write_file", @"C:\proj\a.txt (+8 lines)", @"C:\proj",
+        var request = new PermissionRequest("write_file", OsPath.Of(@"C:\proj\a.txt (+8 lines)"), OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "a", "b", "c", "d", "e" }, PreviewTotalLines: 8, Existing: new ExistingFile(40, 900));
         var detail = PromptTitles.For(request, null, Cwd).Detail;
         var one = PromptTitles.DetailAt(request, detail)(1);
@@ -84,10 +84,10 @@ public class PromptTitlesTests
     public void WriteFile_TitleAndQuestion()
     {
         var (title, question, detail) = For(new PermissionRequest(
-            "write_file", @"C:\proj\sub\a.txt (+2 lines)", @"C:\proj",
+            "write_file", OsPath.Of(@"C:\proj\sub\a.txt (+2 lines)"), OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "using System;", "" }, PreviewTotalLines: 2));
 
-        Assert.Equal(@"Write new file sub\a.txt", title);
+        Assert.Equal(OsPath.Of(@"Write new file sub\a.txt"), title);
         Assert.Equal("Do you want to write new file a.txt?", question);
         Assert.Equal(new[] { "1  using System;", "2  " }, detail);
     }
@@ -96,10 +96,10 @@ public class PromptTitlesTests
     public void EditFile_TitleAndQuestion()
     {
         var (title, question, _) = For(new PermissionRequest(
-            "edit_file", @"C:\proj\sub\a.txt (340 bytes)", @"C:\proj",
+            "edit_file", OsPath.Of(@"C:\proj\sub\a.txt (340 bytes)"), OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "x" }, PreviewTotalLines: 1));
 
-        Assert.Equal(@"Edit file sub\a.txt", title);
+        Assert.Equal(OsPath.Of(@"Edit file sub\a.txt"), title);
         Assert.Equal("Do you want to edit a.txt?", question);
     }
 
@@ -109,9 +109,9 @@ public class PromptTitlesTests
     [InlineData("edit_file", @"C:\proj\sub\a.txt (1 byte)", @"Edit file sub\a.txt", "Do you want to edit a.txt?")]
     public void A_singular_sizing_suffix_stays_out_of_the_title(string tool, string summary, string wantTitle, string wantQuestion)
     {
-        var (title, question, _) = For(new PermissionRequest(tool, summary, @"C:\proj"));
+        var (title, question, _) = For(new PermissionRequest(tool, OsPath.Of(summary), OsPath.Of(@"C:\proj")));
 
-        Assert.Equal(wantTitle, title);
+        Assert.Equal(OsPath.Of(wantTitle), title);
         Assert.Equal(wantQuestion, question);
     }
 
@@ -120,7 +120,7 @@ public class PromptTitlesTests
     public void WriteFile_NoSizingSuffix_TitleIsStillJustThePath()
     {
         var (title, question, _) = For(new PermissionRequest(
-            "write_file", @"C:\proj\a.txt", @"C:\proj"));
+            "write_file", OsPath.Of(@"C:\proj\a.txt"), OsPath.Of(@"C:\proj")));
 
         Assert.Equal("Write new file a.txt", title);
         Assert.Equal("Do you want to write new file a.txt?", question);
@@ -131,7 +131,7 @@ public class PromptTitlesTests
     public void WriteFile_PreviewIsNumbered_WithAnElisionTail()
     {
         var (_, _, detail) = For(new PermissionRequest(
-            "write_file", @"C:\proj\a.txt (+42 lines)", @"C:\proj",
+            "write_file", OsPath.Of(@"C:\proj\a.txt (+42 lines)"), OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "a", "b", "c", "d", "e" }, PreviewTotalLines: 42));
 
         Assert.Equal(new[] { "1  a", "2  b", "3  c", "4  d", "5  e", "… +37 lines" }, detail);
@@ -141,7 +141,7 @@ public class PromptTitlesTests
     public void WriteFile_PreviewCoversTheWholeFile_NoElisionTail()
     {
         var (_, _, detail) = For(new PermissionRequest(
-            "write_file", @"C:\proj\a.txt (+3 lines)", @"C:\proj",
+            "write_file", OsPath.Of(@"C:\proj\a.txt (+3 lines)"), OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "a", "b", "c" }, PreviewTotalLines: 3));
 
         Assert.Equal(new[] { "1  a", "2  b", "3  c" }, detail);
@@ -152,9 +152,9 @@ public class PromptTitlesTests
     public void WriteFile_NoPreview_FallsBackToTheSummaryDetail()
     {
         var (_, _, detail) = For(new PermissionRequest(
-            "write_file", @"C:\proj\a.txt", @"C:\proj"));
+            "write_file", OsPath.Of(@"C:\proj\a.txt"), OsPath.Of(@"C:\proj")));
 
-        Assert.Equal(new[] { @"C:\proj\a.txt" }, detail);
+        Assert.Equal(new[] { OsPath.Of(@"C:\proj\a.txt") }, detail);
     }
 
     //preview lines arrive as raw bytes, so a trailing CR or an ESC must be gone before the rows leave here
@@ -162,7 +162,7 @@ public class PromptTitlesTests
     public void WriteFile_PreviewCarryingRawCrAndEsc_IsSanitized()
     {
         var (_, _, detail) = For(new PermissionRequest(
-            "write_file", @"C:\proj\a.txt (+2 lines)", @"C:\proj",
+            "write_file", OsPath.Of(@"C:\proj\a.txt (+2 lines)"), OsPath.Of(@"C:\proj"),
             PreviewLines: new[] { "first line\r", Esc + "[31mred" }, PreviewTotalLines: 2));
 
         Assert.Equal(new[] { "1  first line", "2  [31mred" }, detail);
@@ -214,7 +214,7 @@ public class PromptTitlesTests
     [Fact]
     public void A_GUARDED_WRITE_OPENS_ITS_QUESTION_WITH_THE_WRITE_SENTENCE()
     {
-        var request = new PermissionRequest("write_file", @"C:\home\.gatto\notes.txt (+2 lines)", null,
+        var request = new PermissionRequest("write_file", OsPath.Of(@"C:\home\.gatto\notes.txt (+2 lines)"), null,
             PreviewLines: new[] { "one", "two" }, PreviewTotalLines: 2, Guard: HomeGuard.Write);
         var (_, question, detail) = For(request);
 
@@ -227,7 +227,7 @@ public class PromptTitlesTests
     [Fact]
     public void A_GUARDED_WRITE_INTO_ANOTHER_PROGRAMS_SKILLS_OPENS_WITH_ITS_OWN_SENTENCE()
     {
-        var request = new PermissionRequest("write_file", @"C:\home\.claude\skills\x\SKILL.md (+1 line)", null,
+        var request = new PermissionRequest("write_file", OsPath.Of(@"C:\home\.claude\skills\x\SKILL.md (+1 line)"), null,
             PreviewLines: new[] { "one" }, PreviewTotalLines: 1, Guard: HomeGuard.SkillWrite);
         var (_, question, _) = For(request);
 

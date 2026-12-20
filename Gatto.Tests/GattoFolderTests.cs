@@ -208,7 +208,7 @@ public sealed class GattoFolderTests : IDisposable
             return output;
         }
         Git("init", "-q");
-        foreach (var file in new[] { @".gatto\memory\x.md", @".gatto\mailbox\a\b.md", @".gatto\skills\deploy\SKILL.md", @".gatto\skills\deploy\run.ps1" })
+        foreach (var file in new[] { @".gatto\memory\x.md", @".gatto\mailbox\a\b.md", @".gatto\skills\deploy\SKILL.md", @".gatto\skills\deploy\run.ps1" }.Select(OsPath.Of))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, file))!);
             File.WriteAllText(Path.Combine(repo, file), "x");

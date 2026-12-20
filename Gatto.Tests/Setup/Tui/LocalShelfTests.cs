@@ -186,7 +186,7 @@ public class LocalShelfTests
     [InlineData(@"C:\Users\you\.lmstudio\models\minimaxai\minimax-m2.7-REAP\", 32,
         @"…\minimaxai\minimax-m2.7-REAP\")]
     public void A_LONG_PATH_SHOWS_ITS_TAIL_CUT_AT_A_SEPARATOR(string path, int width, string want) =>
-        Assert.Equal(want, Pane.PathTail(path, width, Gatto.Terminal.GlyphSet.Unicode));
+        Assert.Equal(OsPath.Of(want), Pane.PathTail(OsPath.Of(path), width, Gatto.Terminal.GlyphSet.Unicode));
 
     //a single segment longer than the column has no separator to cut at, so characters go
     [Fact]

@@ -39,7 +39,7 @@ public sealed class ResumeLineTests
     public void A_carried_delta_names_what_it_carried_in_order()
     {
         Assert.Equal("told the model what changed: the date, 2 memory notes, GATTO.md",
-            Line(null, Delta(date: "2026-09-29", added: 1, removed: 1, files: new[] { @"C:\proj\GATTO.md" })));
+            Line(null, Delta(date: "2026-09-29", added: 1, removed: 1, files: new[] { OsPath.Of(@"C:\proj\GATTO.md") })));
         Assert.Equal("told the model what changed: 1 memory note, the extension policy, the role instructions, the model instructions",
             Line(null, Delta(added: 1, policy: true, role: true, model: true)));
     }

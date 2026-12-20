@@ -97,7 +97,7 @@ public sealed class ShelfDownloadTests : IDisposable
         var flow = new SetupFlow(probes);
         flow.StartPastEngine();
         flow.AnswerSettled(ShelfControls.PickAnswer("0", I1Q4));
-        probes.Found = [new FoundModel(@"C:\Users\me\Downloads\m.i1-Q4_K_M.gguf", 5_200_000_000, null)];
+        probes.Found = [new FoundModel(OsPath.Of(@"C:\Users\me\Downloads\m.i1-Q4_K_M.gguf"), 5_200_000_000, null)];
         Assert.True(flow.PollForDownload());
         flow.AnswerSettled(SetupFlow.Landed);
 

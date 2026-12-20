@@ -6,7 +6,7 @@ namespace Gatto.Tests;
 public class ProjectKeyTests
 {
     //the literal keys the session files were stored under before the helper existed, so moving the hash to one home orphans no session
-    [Theory]
+    [WindowsTheory]
     [InlineData(@"C:\proj\a", "8d64dc32f086")]
     [InlineData(@"C:\PROJ\A", "8d64dc32f086")]
     [InlineData(@"C:\Users\x\Some Project", "63184ec53bff")]
@@ -14,7 +14,7 @@ public class ProjectKeyTests
         Assert.Equal(key, ProjectKey.Of(folder));
 
     //the session store names its files with the same key, the one spelling of it
-    [Fact]
+    [WindowsFact]
     public void Session_files_take_the_project_key()
     {
         var home = Directory.CreateTempSubdirectory("gatto-key-").FullName;
@@ -26,5 +26,13 @@ public class ProjectKeyTests
             Assert.StartsWith("8d64dc32f086-", Path.GetFileName(file), StringComparison.Ordinal);
         }
         finally { Directory.Delete(home, recursive: true); }
+    }
+
+    //proj and PROJ are two folders on Linux, and one's grants and sessions must not open in the other
+    [LinuxFact]
+    public void TWO_FOLDERS_THAT_DIFFER_IN_CASE_HAVE_TWO_KEYS()
+    {
+        Assert.Equal("/home/x/Proj", ProjectKey.PathOf("/home/x/Proj"));
+        Assert.NotEqual(ProjectKey.Of("/home/x/proj"), ProjectKey.Of("/home/x/PROJ"));
     }
 }

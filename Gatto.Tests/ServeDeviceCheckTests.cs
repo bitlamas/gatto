@@ -209,10 +209,12 @@ public class ServeDeviceCheckTests : IDisposable
     [Fact]
     public async Task THE_REAL_LISTING_MOVES_THE_NAMED_CARD()
     {
-        var engine = Path.Combine(_home, "llama-server.cmd");
-        File.WriteAllText(engine, "@echo off\r\necho Available devices:\r\n"
-            + "echo   Vulkan0: Invented Card B (8000 MiB, 7000 MiB free)\r\n"
-            + "echo   Vulkan1: Invented Card A (16000 MiB, 15000 MiB free)\r\n");
+        string[] listing = ["Available devices:", "  Vulkan0: Invented Card B (8000 MiB, 7000 MiB free)", "  Vulkan1: Invented Card A (16000 MiB, 15000 MiB free)"];
+        var engine = Path.Combine(_home, OperatingSystem.IsWindows() ? "llama-server.cmd" : "llama-server");
+        File.WriteAllText(engine, OperatingSystem.IsWindows()
+            ? "@echo off\r\n" + string.Concat(listing.Select(l => "echo " + l + "\r\n"))
+            : "#!/bin/sh\n" + string.Concat(listing.Select(l => "echo '" + l + "'\n")));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(engine, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         ServeRecords.PlantLog(_home, "test-model", "");
         var argv = new List<string>();
         var proc = new FakeProc();

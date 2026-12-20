@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using Gatto.Cli;
 using Gatto.Cli.Install;
 
@@ -6,16 +7,16 @@ namespace Gatto.Tests;
 //what stays is half the answer, which is what a user deciding whether to uninstall is asking
 public class UninstallTests
 {
-    private const string Install = @"C:\Users\me\AppData\Local\Programs\gatto";
-    private const string Home = @"C:\Users\me\.gatto";
+    private static readonly string Install = OsPath.Of(@"C:\Users\me\AppData\Local\Programs\gatto");
+    private static readonly string Home = OsPath.Of(@"C:\Users\me\.gatto");
 
     //the ordinary case an installed copy, stated here rather than assumed by every test
     private static readonly InstallFacts Installed = new(ExePresent: true, ExeBytes: 40_000_000, OnPath: true);
 
     private static IReadOnlyList<OwnedItem> Map(bool deleteHome = false, InstallFacts? install = null) =>
         Uninstall.Map(Install, Home, deleteHome, install ?? Installed,
-            @"C:\tools\llama.cpp\llama-server.exe",
-            [("qwen3.6-35b", @"D:\models\qwen.gguf"), ("gemma-4-26b", @"D:\models\gemma.gguf")]);
+            OsPath.Of(@"C:\tools\llama.cpp\llama-server.exe"),
+            [("qwen3.6-35b", OsPath.Of(@"D:\models\qwen.gguf")), ("gemma-4-26b", OsPath.Of(@"D:\models\gemma.gguf"))]);
 
     [Fact]
     public void GATTO_NEVER_REMOVES_SOFTWARE_IT_DID_NOT_INSTALL()
@@ -91,8 +92,8 @@ public class UninstallTests
 
         Assert.All(map, i => Assert.False(string.IsNullOrWhiteSpace(i.Where)));
         var rendered = string.Join("\n", map.SelectMany(Uninstall.Rows));
-        Assert.Contains(@"D:\models\qwen.gguf", rendered, StringComparison.Ordinal);
-        Assert.Contains(@"C:\tools\llama.cpp", rendered, StringComparison.Ordinal);
+        Assert.Contains(OsPath.Of(@"D:\models\qwen.gguf"), rendered, StringComparison.Ordinal);
+        Assert.Contains(OsPath.Of(@"C:\tools\llama.cpp"), rendered, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -226,19 +227,19 @@ public class UninstallTests
     {
         //a removed home row directly above a stays row for a weight inside it, so the home row has to say what it spares
         var inside = Uninstall.Map(Install, Home, deleteHome: true, Installed, null,
-            new[] { ("lfm2-700m", Home + @"\weights\m.gguf") });
+            new[] { ("lfm2-700m", Path.Combine(Home, "weights", "m.gguf")) });
         Assert.Contains(inside, i => i.Where == Home
             && i.What.EndsWith("(except your model weight files)", StringComparison.Ordinal));
 
         //weights on another drive are not inside the home, so the parenthetical would be noise about a sparing that never happened
         var elsewhere = Uninstall.Map(Install, Home, deleteHome: true, Installed, null,
-            new[] { ("lfm2-700m", @"D:\weights\m.gguf") });
+            new[] { ("lfm2-700m", OsPath.Of(@"D:\weights\m.gguf")) });
         Assert.Contains(elsewhere, i => i.Where == Home
             && !i.What.Contains("except", StringComparison.Ordinal));
 
         //a kept home has nothing to spare it from, so the parenthetical stays off
         var kept = Uninstall.Map(Install, Home, deleteHome: false, Installed, null,
-            new[] { ("lfm2-700m", Home + @"\weights\m.gguf") });
+            new[] { ("lfm2-700m", Path.Combine(Home, "weights", "m.gguf")) });
         Assert.Contains(kept, i => i.Where == Home
             && !i.What.Contains("except", StringComparison.Ordinal));
     }
@@ -348,7 +349,26 @@ public class UninstallTests
             Path.Combine(Path.GetTempPath(), "gatto-t10r-never-" + Guid.NewGuid().ToString("N"))));
     }
 
-    [Fact]
+    [LinuxFact]
+    public void A_FILE_IN_A_FOLDER_THAT_REFUSES_A_DELETE_IS_NAMED_and_everything_else_still_goes()
+    {
+        if (Environment.IsPrivilegedProcess) return;   //a superuser deletes it anyway
+        var root = TempTree();
+        var kept = Path.Combine(root, "sessions", "a.jsonl");
+        using (new Held(kept))
+        {
+            var failures = Uninstall.RemoveTree(root);
+
+            Assert.Equal([kept, Path.Combine(root, "sessions", "b.jsonl")], failures.Select(f => f.Path).Order(StringComparer.Ordinal));
+            Assert.All(failures, f => Assert.NotEmpty(f.Why));
+            Assert.False(File.Exists(Path.Combine(root, "gatto.json")));
+            Assert.False(File.Exists(Path.Combine(root, "models", "qwen", "profile.json")));
+            Assert.True(File.Exists(kept));
+        }
+        Directory.Delete(root, recursive: true);
+    }
+
+    [WindowsFact]
     public void A_LOCKED_FILE_IS_NAMED_BY_PATH_and_everything_else_still_goes()
     {
         //every file that fails is named by path, so one locked session does not read as the whole removal failing
@@ -411,7 +431,7 @@ public class UninstallTests
     public void AN_ENGINE_THE_USER_PUT_SOMEWHERE_ELSE_KEEPS_ITS_OWN_WORDS(bool deleteHome)
     {
         var map = Uninstall.Map(Install, Home, deleteHome, Installed,
-            @"C:\tools\llama.cpp\llama-server.exe", []);
+            OsPath.Of(@"C:\tools\llama.cpp\llama-server.exe"), []);
 
         var llama = Assert.Single(map, i => i.What.Contains("llama.cpp", StringComparison.Ordinal));
 
@@ -473,7 +493,7 @@ public class UninstallTests
     public void A_HOME_KEEPING_NOTHING_INSIDE_IT_CARRIES_NO_PARENTHETICAL()
     {
         var map = Uninstall.Map(Install, Home, deleteHome: true, Installed,
-            @"C:\tools\llama.cpp\llama-server.exe", [("qwen", @"D:\models\qwen.gguf")]);
+            OsPath.Of(@"C:\tools\llama.cpp\llama-server.exe"), [("qwen", OsPath.Of(@"D:\models\qwen.gguf"))]);
 
         Assert.DoesNotContain("(except", Assert.Single(map, i => i.Where == Home).What,
             StringComparison.Ordinal);

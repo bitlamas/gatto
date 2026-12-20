@@ -75,6 +75,21 @@ public sealed class ViewportCompositor(ITermSurface surface, LineIndex index, ob
         }
     }
 
+    //the rows of the last painted frame as they were written, which is where a link's address still is
+    private string[] _painted = [];
+
+    //the address of the link drawn under a cell, null on a cell with no link or a stale frame
+    public string? LinkAt(int x, int y)
+    {
+        lock (gate)
+        {
+            if (_layout is not { } layout) return null;
+            var curH = surface.Height <= 0 ? HeightFloor : surface.Height;
+            if (layout.Width != surface.Width || layout.Height != curH || y < 0 || y >= _painted.Length) return null;
+            return TermText.LinkAt(_painted[y], x);
+        }
+    }
+
     //map a click cell to the chrome row drawn there, from the last painted layout. null on any other row or a stale frame
     public ChromeCell? ChromeCellAt(int x, int y)
     {
@@ -247,11 +262,13 @@ public sealed class ViewportCompositor(ITermSurface surface, LineIndex index, ob
         var chromeSelBgOn = chromeSelValid ? ThemeOf().SelectionBgOn : "";
 
         var sb = new StringBuilder(Ansi.SyncStart).Append(Ansi.HideCursor).Append(Ansi.Reset);
+        var painted = new string[height];
         for (var r = 0; r < height; r++)
         {
             //an over-wide row would autowrap under CUP and shift every row below it down, so clip to visible cells
             var row = r < frame.Count ? frame[r] : "";
             if (width > 0) row = TermText.TruncateCells(row, width, glyphs: _glyphs);
+            painted[r] = row;
             //the highlight goes in over visible cells and before LinkClose, and a blank row has nothing to paint
             if (selValid && cellRows.TryGetValue(r, out var cr))
             {
@@ -273,6 +290,7 @@ public sealed class ViewportCompositor(ITermSurface surface, LineIndex index, ob
                 && ht is ItemTarget { } itF && itF.ItemIndex == fi)
                 sb.Append(Ansi.Cup(r + 1, 1)).Append(ThemeOf().Paint($"{_glyphs.Box.Vertical}", Theme.Accent));
         }
+        _painted = painted;
         //the caret is always parked where it belongs and only shown when the chrome asks for it, so an input-less panel keeps the cursor hidden
         sb.Append(Ansi.Cup(caretRow + 1, caretCol + 1))
             .Append(chrome.CaretVisible && caretShown ? Ansi.ShowCursor : "").Append(Ansi.SyncEnd);

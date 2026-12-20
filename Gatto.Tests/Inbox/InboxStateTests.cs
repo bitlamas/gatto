@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using Gatto.Cli.Inbox;
 
 namespace Gatto.Tests.Inbox;
@@ -111,9 +112,13 @@ public sealed class InboxStateTests : IDisposable
 
         //the lock's release on death: a child holds the lock, the kill frees it
         var path = Path.Combine(StateDir, "claude-" + _sid + ".lock");
-        var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
-            $"-NoProfile -Command \"$f=[IO.File]::Open('{path}','OpenOrCreate','ReadWrite','None'); Start-Sleep 60\"")
-        { UseShellExecute = false, CreateNoWindow = true })!;
+        var start = OperatingSystem.IsWindows()
+            ? new System.Diagnostics.ProcessStartInfo("powershell.exe",
+                $"-NoProfile -Command \"$f=[IO.File]::Open('{path}','OpenOrCreate','ReadWrite','None'); Start-Sleep 60\"")
+            : new System.Diagnostics.ProcessStartInfo("flock", ["-F", path, "sleep", "60"]);   //the flag holds the lock in the process the kill ends
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
+        var child = System.Diagnostics.Process.Start(start)!;
         try
         {
             Gatto.Tests.Fakes.Waits.Until(() => !State.LockFree(_sid), () => "the child never took the lock");
@@ -130,23 +135,25 @@ public sealed class InboxStateTests : IDisposable
     [Fact]
     public void A_PID_FILE_NAMES_A_LIVE_HOOK_OF_THE_EXE_AND_THE_UNINSTALL_ENDS_IT()
     {
+        var windows = OperatingSystem.IsWindows();
+        var name = windows ? "powershell" : "sleep";
         State.WritePid(_sid);   //the test process carries another name, so its own file names no hook
         Assert.Empty(InboxState.HookPids(_home, "gatto"));
         State.DeletePid(_sid);
         Assert.Empty(Directory.GetFiles(StateDir, "*.pid"));
 
-        var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
-            "-NoProfile -Command \"Start-Sleep 60\"") { UseShellExecute = false, CreateNoWindow = true })!;
+        var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(windows ? "powershell.exe" : "sleep",
+            windows ? "-NoProfile -Command \"Start-Sleep 60\"" : "60") { UseShellExecute = false, CreateNoWindow = true })!;
         try
         {
-            var ticks = child.StartTime.ToUniversalTime().Ticks;
+            var ticks = Gatto.Core.ProcessStart.Ticks(child.Id)!.Value;
             var pid = Path.Combine(StateDir, "claude-" + _sid + ".pid");
             File.WriteAllText(pid, child.Id + "\n" + (ticks + 1));
-            Assert.Empty(InboxState.HookPids(_home, "powershell"));   //a reused pid started at other ticks
+            Assert.Empty(InboxState.HookPids(_home, name));   //a reused pid started at other ticks
             File.WriteAllText(pid, child.Id + "\n" + ticks);
-            Assert.Equal([child.Id], InboxState.HookPids(_home, "powershell"));
-            Assert.Equal([5], Gatto.Cli.Install.UninstallSite.Others([5, child.Id, 7], 7, InboxState.HookPids(_home, "powershell")));
-            InboxState.EndHooks(_home, "powershell");
+            Assert.Equal([child.Id], InboxState.HookPids(_home, name));
+            Assert.Equal([5], Gatto.Cli.Install.UninstallSite.Others([5, child.Id, 7], 7, InboxState.HookPids(_home, name)));
+            InboxState.EndHooks(_home, name);
             Assert.True(child.WaitForExit(5000), "the hook was not ended");
         }
         finally
@@ -166,13 +173,16 @@ public sealed class InboxStateTests : IDisposable
         Assert.Null(State.ReadSession(_sid));
     }
 
-    [Fact]
+    [HeldFact]
     public void A_DELETE_THE_FILE_SYSTEM_REFUSES_THROWS()
     {
         var arm = new InboxState.Arm("tail-5-5", Path.Combine(_home, "inbox-seat"), _sid, new InboxState.Proc(1, 1));
         State.WriteArm(arm);
-        using (new FileStream(Directory.GetFiles(StateDir, "*.armed").Single(), FileMode.Open, FileAccess.Read, FileShare.Read))
-            Assert.ThrowsAny<IOException>(() => State.DeleteArm(arm));
+        using (new Held(Directory.GetFiles(StateDir, "*.armed").Single()))
+        {
+            if (OperatingSystem.IsWindows()) Assert.ThrowsAny<IOException>(() => State.DeleteArm(arm));
+            else Assert.Throws<UnauthorizedAccessException>(() => State.DeleteArm(arm));
+        }
         Assert.NotNull(State.ArmFor(arm.Inbox));
     }
 

@@ -11,7 +11,7 @@ public class ModelFilesAddTests : IDisposable
     public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
 
     private string Models => Path.Combine(_dir, "models");
-    private const string Q4 = @"C:\w\gemma-Q4_K_M.gguf";
+    private static readonly string Q4 = OsPath.Of(@"C:\w\gemma-Q4_K_M.gguf");
 
     private void Existing(string id = "gemma")
     {
@@ -31,7 +31,7 @@ public class ModelFilesAddTests : IDisposable
     {
         Existing();
 
-        ModelFiles.Add(Models, "gemma", @"C:\w\gemma-Q6_K.gguf");
+        ModelFiles.Add(Models, "gemma", OsPath.Of(@"C:\w\gemma-Q6_K.gguf"));
 
         var profile = Reload();
         Assert.Equal(2, profile.Files.Count);
@@ -48,7 +48,7 @@ public class ModelFilesAddTests : IDisposable
         Existing();
         var path = Path.Combine(Models, "gemma", "profile.json");
 
-        ModelFiles.Add(Models, "gemma", @"C:\w\gemma-Q6_K.gguf");
+        ModelFiles.Add(Models, "gemma", OsPath.Of(@"C:\w\gemma-Q6_K.gguf"));
 
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
         Assert.Equal(1235, doc.RootElement.GetProperty("port").GetInt32());
@@ -63,7 +63,7 @@ public class ModelFilesAddTests : IDisposable
         Existing();
 
         var ex = Assert.Throws<GattoConfigException>(
-            () => ModelFiles.Add(Models, "gemma", @"C:\w\other-Q4_K_M.gguf"));
+            () => ModelFiles.Add(Models, "gemma", OsPath.Of(@"C:\w\other-Q4_K_M.gguf")));
 
         Assert.Contains("already has a file called 'Q4_K_M'", ex.Message, StringComparison.Ordinal);
         //the refusal must also name the options the model holds
@@ -78,7 +78,7 @@ public class ModelFilesAddTests : IDisposable
         Existing();
 
         var ex = Assert.Throws<GattoConfigException>(
-            () => ModelFiles.Add(Models, "gemma", @"C:\w\mystery-weights.gguf"));
+            () => ModelFiles.Add(Models, "gemma", OsPath.Of(@"C:\w\mystery-weights.gguf")));
 
         Assert.Contains("no command could name", ex.Message, StringComparison.Ordinal);
         Assert.Single(Reload().Files);
@@ -102,7 +102,7 @@ public class ModelFilesAddTests : IDisposable
     {
         Existing();
 
-        ModelFiles.Add(Models, "gemma", @"C:\w\gemma-Q6_K.gguf");
+        ModelFiles.Add(Models, "gemma", OsPath.Of(@"C:\w\gemma-Q6_K.gguf"));
 
         Assert.Equal(2, Reload().Files.Count);
     }
@@ -120,7 +120,7 @@ public class ModelFilesAddTests : IDisposable
         var before = Directory.GetFiles(_dir, "*", SearchOption.AllDirectories)
             .ToDictionary(f => f, File.ReadAllText, StringComparer.OrdinalIgnoreCase);
 
-        ModelFiles.Add(Models, "gemma", @"C:\w\gemma-Q6_K.gguf");
+        ModelFiles.Add(Models, "gemma", OsPath.Of(@"C:\w\gemma-Q6_K.gguf"));
 
         var after = Directory.GetFiles(_dir, "*", SearchOption.AllDirectories)
             .ToDictionary(f => f, File.ReadAllText, StringComparer.OrdinalIgnoreCase);
@@ -138,6 +138,6 @@ public class ModelFilesAddTests : IDisposable
         Directory.CreateDirectory(Path.Combine(Models, "broken"));
         File.WriteAllText(Path.Combine(Models, "broken", "profile.json"), "{ not json");
 
-        Assert.ThrowsAny<Exception>(() => ModelFiles.Add(Models, "broken", @"C:\w\gemma-Q6_K.gguf"));
+        Assert.ThrowsAny<Exception>(() => ModelFiles.Add(Models, "broken", OsPath.Of(@"C:\w\gemma-Q6_K.gguf")));
     }
 }

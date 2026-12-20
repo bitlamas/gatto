@@ -172,13 +172,17 @@ public class InputDeafnessWatchdogTests
     [Fact]
     public void THE_WATCHDOG_AND_ITS_WRITER_ARE_BUILT_IN_ONE_PLACE()
     {
-        foreach (var token in new[] { "InputDeafnessWatchdog.For(", "new Win32ConsoleInputWriter(" })
+        foreach (var (token, home) in new[]
+                 {
+                     ("InputDeafnessWatchdog.For(", "GattoApp.cs"), ("ConsoleNatives.Writer(", "GattoApp.cs"),
+                     ("new Win32ConsoleInputWriter(", "ConsoleNatives.cs"),   //the one place that picks the OS
+                 })
         {
             var sites = SourceTree.ProductionFiles()
                 .Where(f => SourceTree.CodeOnly(SourceTree.Read(f)).Contains(token, StringComparison.Ordinal))
                 .Select(f => Path.GetFileName(f))
                 .ToList();
-            Assert.Equal(["GattoApp.cs"], sites);
+            Assert.Equal([home], sites);
         }
     }
 }

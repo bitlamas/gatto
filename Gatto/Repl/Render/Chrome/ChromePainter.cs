@@ -96,6 +96,9 @@ public sealed class ChromePainter
     //where a press on a background cell goes, the shells or the watch, the same thread and gate as the triangles
     public Action<StatusCell>? StatusCellSink { get; set; }
 
+    //opens the link of a Ctrl and click, null where the terminal opens its own links
+    public Action<string>? LinkSink { get; set; }
+
     //what runs between turns, asked at each compose under the gate, null in a session that arms no background tasks
     public Func<BackgroundFacts>? BackgroundFactsReader { get; set; }
 
@@ -153,7 +156,8 @@ public sealed class ChromePainter
             statusCellAt: StatusCellAt, onStatusHint: d => StatusHintSink?.Invoke(d), onStatusCell: c => StatusCellSink?.Invoke(c),
             onStatusHover: over => StatusCellHovered = over,
             panelHoldsKeys: () => State.PanelUp && !State.PanelInfo,
-            panelMouse: PanelRoute);
+            panelMouse: PanelRoute,
+            onLink: url => { if (LinkSink is not { } open) return false; open(url); return true; });
     }
 
     //a cropped panel's row read against the layout its factory composed, and a mark row is no row of it: a press there routes nothing, a move there leaves

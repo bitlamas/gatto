@@ -70,12 +70,15 @@ public class ShippedTreeTests
     public void THE_ASK_USER_REVISION_BEFORE_THE_PREFIX_CUT_STAYS_VETTED() =>
         Assert.Contains("9ee8205f69c0d04e4c813296350407cde6da00368eedf8aea571c57eb68c3256", ShippedExtensions.VettedContentHashes);
 
+    //the files as they are in the tree, which is what Windows writes. off Windows a role's example paths differ
+    private static readonly Dictionary<string, string> Tree = ShippedExtensions.LoadShipped(windows: true);
+
     [Fact]
     public void SHIPPED_HASHES_ARE_UNCHANGED_BY_THE_MOVE()
     {
         foreach (var (key, pin) in Pins)
             Assert.Equal(pin.VettedHash,
-                ShippedExtensions.VettedHashFor(key, ShippedExtensions.Files[key]));
+                ShippedExtensions.VettedHashFor(key, Tree[key]));
     }
 
     [Fact]
@@ -83,7 +86,7 @@ public class ShippedTreeTests
     {
         foreach (var (key, pin) in Pins)
         {
-            var bytes = Encoding.UTF8.GetBytes(ShippedExtensions.Files[key]);
+            var bytes = Encoding.UTF8.GetBytes(Tree[key]);
             Assert.Equal(pin.Bytes, bytes.Length);
             Assert.Equal(pin.Sha, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant());
         }

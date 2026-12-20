@@ -35,6 +35,8 @@ public sealed record TermCaps(bool Rich, bool TrueColor)
         try
         {
             if (Console.IsOutputRedirected || Console.IsInputRedirected) return null;
+            //on unix the first peek is what turns the echo off, and a reply that beats it would be printed on the screen
+            if (!OperatingSystem.IsWindows()) _ = Console.KeyAvailable;
             Console.Out.Write("\x1b]11;?\x07");
             Console.Out.Flush();
 

@@ -58,7 +58,7 @@ public class LaunchRoleTests
     [Fact]
     public void A_DEFAULT_ROLE_NAMING_NO_FILE_IS_REFUSED_IN_ITS_OWN_SENTENCE()
     {
-        const string refusal = "default_role names 'ghost', and roles\\ghost.json does not exist";
+        var refusal = $"default_role names 'ghost', and {Path.Combine("roles", "ghost.json")} does not exist";
         var (bare, tried) = Run(null, "ghost");
         Assert.Equal(new LaunchRoleResult("ghost", null, null, refusal), bare);
         Assert.Empty(tried);

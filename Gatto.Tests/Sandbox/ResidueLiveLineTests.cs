@@ -27,7 +27,7 @@ public sealed class ResidueLiveLineTests : IDisposable
     private SandboxState State() => new(Project, Home, [],
         nugetFolder: Path.Combine(_root, "nuget"), httpCache: Path.Combine(_root, "http-cache"), tempParent: Path.Combine(_root, "tmp"));
 
-    [Fact]
+    [WindowsFact]
     public async Task LEFT_LABELS_ARE_REMOVED_ON_THE_LIVE_LINE_AND_THE_LINE_COMES_DOWN()
     {
         SandboxGrants.Plant(Project, Home);
@@ -45,7 +45,7 @@ public sealed class ResidueLiveLineTests : IDisposable
         Assert.Equal("", drawn.Split('\r')[^2].Trim());
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task NOTHING_LEFT_WITH_THE_MODE_OFF_DRAWS_NOTHING()
     {
         using var state = State();
@@ -56,7 +56,7 @@ public sealed class ResidueLiveLineTests : IDisposable
         Assert.Equal("", sink.ToString());
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_CLEAN_START_PLANTS_ON_THE_LIVE_LINE_AND_THE_LINE_COMES_DOWN()
     {
         using var state = State();
@@ -73,7 +73,7 @@ public sealed class ResidueLiveLineTests : IDisposable
         Assert.EndsWith("\r", drawn, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task LEFT_LABELS_AND_A_START_SHOW_THE_RESIDUE_WORDS_ALONE()
     {
         SandboxGrants.Plant(Project, Home);

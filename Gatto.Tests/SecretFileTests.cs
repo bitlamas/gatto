@@ -149,7 +149,7 @@ public sealed class SecretFileTests : IDisposable
             Assert.True(permitted.Contains(sid), $"unexpected principal allowed on the secret file: {sid}");
     }
 
-    [Fact]
+    [WindowsFact]
     public void Write_LeavesNoFileBehind_WhenTheContentCannotBeWritten()
     {
         //a failed write must leave no readable remnant. a half-written credential nobody owns is worse than none.
@@ -163,5 +163,20 @@ public sealed class SecretFileTests : IDisposable
 
         //the failed write leaves the original file intact, with no partial or new readable file in its place
         Assert.Equal("first", File.ReadAllText(p));
+    }
+
+    //nothing holds a file against a delete here, so the failed write takes the old secret with it and leaves none behind
+    [LinuxFact]
+    public void A_WRITE_THAT_FAILS_LEAVES_NO_SECRET_AND_NAMES_THE_FILE()
+    {
+        if (Environment.IsPrivilegedProcess) return;   //a superuser writes into a read-only file
+        var p = Path_("read-only.txt");
+        SecretFile.Write(p, "first");
+        File.SetUnixFileMode(p, UnixFileMode.UserRead);
+
+        var ex = Assert.Throws<GattoConfigException>(() => SecretFile.Write(p, "second"));
+
+        Assert.StartsWith($"could not write {p}: ", ex.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(p));
     }
 }

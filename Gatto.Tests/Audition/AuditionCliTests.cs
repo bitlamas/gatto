@@ -39,8 +39,10 @@ public class AuditionCliTests : IDisposable
         return (exit, stdout.ToString(), stderr.ToString());
     }
 
+    [WindowsFact]
+    public Task The_work_audition_names_an_unknown_model() => An_unknown_model_exits_2_with_a_message_that_names_it();
+
     [Theory]
-    [InlineData]
     [InlineData("--lite")]
     public async Task An_unknown_model_exits_2_with_a_message_that_names_it(params string[] flags)
     {
@@ -52,8 +54,10 @@ public class AuditionCliTests : IDisposable
         Assert.DoesNotContain("Unhandled", err);          //the message must be friendly and never a stack trace.
     }
 
+    [WindowsFact]
+    public Task The_work_audition_with_no_model_SAYS_WHAT_TO_DO() => No_model_and_no_default_model_exits_2_and_SAYS_WHAT_TO_DO();
+
     [Theory]
-    [InlineData]
     [InlineData("--lite")]
     public async Task No_model_and_no_default_model_exits_2_and_SAYS_WHAT_TO_DO(params string[] flags)
     {
@@ -86,8 +90,10 @@ public class AuditionCliTests : IDisposable
         Assert.NotEmpty(err);
     }
 
+    [WindowsFact]
+    public Task The_work_audition_says_a_GGUF_IS_GONE() => A_model_whose_GGUF_IS_GONE_says_so_INSTEAD_of_sending_the_user_to_another_command();
+
     [Theory]
-    [InlineData]
     [InlineData("--lite")]
     public async Task A_model_whose_GGUF_IS_GONE_says_so_INSTEAD_of_sending_the_user_to_another_command(params string[] flags)
     {

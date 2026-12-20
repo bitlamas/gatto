@@ -69,12 +69,12 @@ public class PermissionStoreTests : IDisposable
     }
 
     [Fact]
-    public void AllowsShell_is_case_insensitive_on_prefix()
+    public void AllowsShell_ignores_case_on_prefix_only_where_the_os_does()
     {
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: false);
 
-        Assert.True(store.AllowsShell("GIT STATUS --short"));
+        Assert.Equal(!OperatingSystem.IsLinux(), store.AllowsShell("GIT STATUS --short"));   //there GIT is another program on Linux
     }
 
     [Fact]
@@ -117,10 +117,10 @@ public class PermissionStoreTests : IDisposable
     {
         //a grant on C:\proj must not allow C:\proj2\evil.txt. the paths need not exist, GetFullPath only normalizes text
         var store = PermissionStore.Load(_root, _root, out _);
-        store.GrantWriteDir(@"C:\proj", persist: false);
+        store.GrantWriteDir(OsPath.Of(@"C:\proj"), persist: false);
 
-        Assert.False(store.AllowsWrite(@"C:\proj2\evil.txt"));
-        Assert.True(store.AllowsWrite(@"C:\proj\ok.txt"));
+        Assert.False(store.AllowsWrite(OsPath.Of(@"C:\proj2\evil.txt")));
+        Assert.True(store.AllowsWrite(OsPath.Of(@"C:\proj\ok.txt")));
     }
 
     [Fact]
@@ -163,14 +163,14 @@ public class PermissionStoreTests : IDisposable
     {
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: true);
-        store.GrantWriteDir(@"C:\proj", persist: true);
+        store.GrantWriteDir(OsPath.Of(@"C:\proj"), persist: true);
 
         Assert.True(File.Exists(PermsPath));
 
         var reloaded = PermissionStore.Load(_root, _root, out var warning);
         Assert.Null(warning);
         Assert.True(reloaded.AllowsShell("git status --short"));
-        Assert.True(reloaded.AllowsWrite(@"C:\proj\a.txt"));
+        Assert.True(reloaded.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));
     }
 
     [Fact]
@@ -178,13 +178,13 @@ public class PermissionStoreTests : IDisposable
     {
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: false);
-        store.GrantWriteDir(@"C:\proj", persist: false);
+        store.GrantWriteDir(OsPath.Of(@"C:\proj"), persist: false);
 
         Assert.False(File.Exists(PermsPath));
 
         var reloaded = PermissionStore.Load(_root, _root, out _);
         Assert.False(reloaded.AllowsShell("git status"));
-        Assert.False(reloaded.AllowsWrite(@"C:\proj\a.txt"));
+        Assert.False(reloaded.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));
     }
 
     //the key only names the file, so a store that records another folder grants nothing here
@@ -262,7 +262,7 @@ public class PermissionStoreTests : IDisposable
 
         Assert.NotNull(warning);
         Assert.False(store.AllowsShell("git status"));
-        Assert.False(store.AllowsWrite(@"C:\proj\a.txt"));
+        Assert.False(store.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));
     }
 
     [Fact]
@@ -276,7 +276,7 @@ public class PermissionStoreTests : IDisposable
 
         Assert.NotNull(warning);
         Assert.False(store.AllowsShell("git status"));
-        Assert.False(store.AllowsWrite(@"C:\proj\a.txt"));   //a well-formed grant must not survive a malformed file.
+        Assert.False(store.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));   //a well-formed grant must not survive a malformed file.
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public class PermissionStoreTests : IDisposable
         var store = PermissionStore.Load(_root, _root, out var warning);   //loading must never throw, whatever the file holds.
 
         Assert.NotNull(warning);
-        Assert.False(store.AllowsWrite(@"C:\x\a.txt"));
+        Assert.False(store.AllowsWrite(OsPath.Of(@"C:\x\a.txt")));
     }
 
     [Fact]
@@ -343,7 +343,7 @@ public class PermissionStoreTests : IDisposable
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: true);
         store.GrantShellPrefix("git status", persist: true);
-        store.GrantShellPrefix("GIT STATUS", persist: true);
+        if (!OperatingSystem.IsLinux()) store.GrantShellPrefix("GIT STATUS", persist: true);   //another program there
 
         var text = File.ReadAllText(PermsPath).ToLowerInvariant();
         //a repeated grant, in any case, must appear once in the saved array.
@@ -525,7 +525,7 @@ public class PermissionStoreTests : IDisposable
     {
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: false);
-        store.GrantWriteDir(@"C:\proj", persist: false);
+        store.GrantWriteDir(OsPath.Of(@"C:\proj"), persist: false);
         store.GrantTool("web_search", persist: false);
 
         var entries = store.ListEntries();
@@ -534,7 +534,7 @@ public class PermissionStoreTests : IDisposable
         Assert.Equal(PermissionKind.ShellPrefix, entries[0].Kind);
         Assert.Equal("git status", entries[0].Text);
         Assert.Equal(PermissionKind.WriteDir, entries[1].Kind);
-        Assert.Equal(@"C:\proj", entries[1].Text);
+        Assert.Equal(OsPath.Of(@"C:\proj"), entries[1].Text);
         Assert.Equal(PermissionKind.Tool, entries[2].Kind);
         Assert.Equal("web_search", entries[2].Text);
     }
@@ -544,7 +544,7 @@ public class PermissionStoreTests : IDisposable
     {
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: true);
-        store.GrantWriteDir(@"C:\proj", persist: true);
+        store.GrantWriteDir(OsPath.Of(@"C:\proj"), persist: true);
         store.GrantTool("web_search", persist: true);
 
         var before = store.ListEntries();
@@ -562,7 +562,7 @@ public class PermissionStoreTests : IDisposable
 
         //a revoke must reach the saved file
         var reloaded = PermissionStore.Load(_root, _root, out _);
-        Assert.False(reloaded.AllowsWrite(@"C:\proj\a.txt"));
+        Assert.False(reloaded.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));
         Assert.True(reloaded.AllowsShell("git status"));
         Assert.True(reloaded.AllowsTool("web_search"));
     }
@@ -574,7 +574,7 @@ public class PermissionStoreTests : IDisposable
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: true);
         store.GrantShellPrefix("ls", persist: true);
-        store.GrantWriteDir(@"C:\proj", persist: true);
+        store.GrantWriteDir(OsPath.Of(@"C:\proj"), persist: true);
         store.GrantTool("web_search", persist: true);
 
         var before = store.ListEntries();
@@ -591,7 +591,7 @@ public class PermissionStoreTests : IDisposable
         Assert.False(store.AllowsTool("web_search"));
         Assert.True(store.AllowsShell("git status --short"));
         Assert.True(store.AllowsShell("ls -la"));
-        Assert.True(store.AllowsWrite(@"C:\proj\a.txt"));
+        Assert.True(store.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));
 
         var after = store.ListEntries();
         Assert.Equal(3, after.Count);
@@ -600,7 +600,7 @@ public class PermissionStoreTests : IDisposable
         var reloaded = PermissionStore.Load(_root, _root, out _);
         Assert.False(reloaded.AllowsTool("web_search"));
         Assert.True(reloaded.AllowsShell("git status --short"));
-        Assert.True(reloaded.AllowsWrite(@"C:\proj\a.txt"));
+        Assert.True(reloaded.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));
     }
 
     [Theory]
@@ -611,7 +611,7 @@ public class PermissionStoreTests : IDisposable
     {
         var store = PermissionStore.Load(_root, _root, out _);
         store.GrantShellPrefix("git status", persist: true);
-        store.GrantWriteDir(@"C:\proj", persist: true);
+        store.GrantWriteDir(OsPath.Of(@"C:\proj"), persist: true);
         store.GrantTool("web_search", persist: true);
         var before = File.ReadAllText(PermsPath);
 
@@ -660,13 +660,25 @@ public class PermissionStoreTests : IDisposable
         Assert.Equal(before[2], store.ListEntries()[0]);   //the last surviving entry is the ls prefix
     }
 
-    [Fact]
+    [LinuxFact]
+    public void ONE_FOLDER_WITH_AND_WITHOUT_ITS_SEPARATOR_IS_ONE_GRANT_AND_ANOTHER_CASE_IS_ANOTHER()
+    {
+        var store = PermissionStore.Load(_root, _root, out _);
+        store.GrantWriteDir("/c/proj", persist: true);
+        store.GrantWriteDir("/c/proj/", persist: true);
+        Assert.Single(store.ListEntries());
+        store.GrantWriteDir("/c/Proj", persist: true);
+        Assert.Equal(2, store.ListEntries().Count);
+        Assert.True(store.RevokeAt(0) is not null && store.AllowsWrite("/c/Proj/a.txt") && !store.AllowsWrite("/c/proj/a.txt"));
+    }
+
+    [WindowsFact]
     public void GrantWriteDir_AliasedByTrailingSeparatorAndCasing_NeverEntersTheListTwice()
     {
         //one directory spelled two ways must never make two entries, so dedup uses the same normalization as matching and revoking
         var store = PermissionStore.Load(_root, _root, out _);
-        store.GrantWriteDir(@"c:\proj", persist: true);
-        store.GrantWriteDir(@"C:\Proj\", persist: true);   //this is the same directory in another spelling.
+        store.GrantWriteDir(OsPath.Of(@"c:\proj"), persist: true);
+        store.GrantWriteDir(OsPath.Of(@"C:\Proj\"), persist: true);   //this is the same directory in another spelling.
 
         Assert.Single(store.ListEntries());   //the alias must not enter the list as a second row.
 
@@ -674,9 +686,9 @@ public class PermissionStoreTests : IDisposable
 
         Assert.NotNull(removed);
         Assert.Empty(store.ListEntries());
-        Assert.False(store.AllowsWrite(@"C:\proj\a.txt"));
+        Assert.False(store.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));
         var reloaded = PermissionStore.Load(_root, _root, out _);
-        Assert.False(reloaded.AllowsWrite(@"C:\proj\a.txt"));
+        Assert.False(reloaded.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));
     }
 
     [Fact]
@@ -684,12 +696,12 @@ public class PermissionStoreTests : IDisposable
     {
         //the add side must stop before Path.GetFullPath, which throws on an empty path
         var store = PermissionStore.Load(_root, _root, out _);
-        store.GrantWriteDir(@"C:\proj", persist: true);
+        store.GrantWriteDir(OsPath.Of(@"C:\proj"), persist: true);
 
         store.GrantWriteDir("", persist: true);
         store.GrantWriteDir("   ", persist: true);
 
         Assert.Single(store.ListEntries());                //a blank grant adds no row.
-        Assert.True(store.AllowsWrite(@"C:\proj\a.txt"));  //a blank grant must not disturb the standing grant.
+        Assert.True(store.AllowsWrite(OsPath.Of(@"C:\proj\a.txt")));  //a blank grant must not disturb the standing grant.
     }
 }

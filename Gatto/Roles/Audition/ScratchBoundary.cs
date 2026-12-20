@@ -53,7 +53,7 @@ internal sealed class ScratchBoundary(string scratch, bool shell = true)
         string full;
         try { full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(_root, path)); }
         catch (Exception) { return false; }
-        return FinalPath.OnDisk(full) is { } final && Terminate(final).StartsWith(_rootFinal, StringComparison.OrdinalIgnoreCase);
+        return FinalPath.OnDisk(full) is { } final && Terminate(final).StartsWith(_rootFinal, Gatto.Core.PathCase.Comparison);
     }
 
     //true when the command's text reaches for something outside the folder. a path built at run time from parts is not seen here

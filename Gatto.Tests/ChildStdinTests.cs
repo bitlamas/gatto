@@ -25,7 +25,7 @@ public sealed class ChildStdinTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (Exception) { } //a leftover temp folder is untidy and must not fail the test
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_shell_tool_child_that_reads_stdin_gets_EOF_and_its_own_exit_code()
     {
         ToolResult r;
@@ -40,7 +40,7 @@ public sealed class ChildStdinTests : IDisposable
     }
 
     //the child inherits the fixture's stdin and is still reading. if the fixture stopped reaching the child, this test goes red and the read test above would pass
-    [Fact]
+    [WindowsFact]
     public async Task A_child_that_inherits_the_fixture_stdin_is_still_reading()
     {
         var psi = ShellTool.StartInfo(

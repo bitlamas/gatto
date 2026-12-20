@@ -627,7 +627,7 @@ public class GattoAppTests : IDisposable
         var exit = await GattoApp.RunAsync(new[] { "-p", "hi" });
 
         Assert.Equal(2, exit);
-        Assert.Contains("default_role names 'ghost', and roles\\ghost.json does not exist", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"default_role names 'ghost', and {Path.Combine("roles", "ghost.json")} does not exist", output.ToString(), StringComparison.Ordinal);
     }
 
     //an explicit base_url is the user's choice of a proxy or another machine, so the model's port never replaces it
@@ -1446,7 +1446,7 @@ public class GattoAppTests : IDisposable
     [Fact]
     public async Task A_WRITE_INSIDE_THE_ROLES_FOLDER_RUNS_AND_MAKES_THE_FOLDER()
     {
-        var (server, _) = await WriteDirSession("write it\n/quit\n", ["notes", "--yes"], @"research\a.txt");
+        var (server, _) = await WriteDirSession("write it\n/quit\n", ["notes", "--yes"], Path.Combine("research", "a.txt"));
         await using var owned = server;
 
         Assert.StartsWith("wrote", Assert.Single(ToolResults(server)), StringComparison.Ordinal);
@@ -4032,7 +4032,7 @@ public class GattoAppTests : IDisposable
     }
 
     //a killed sandboxed session leaves its labels, so the next launch that opens a session removes them and says so once, in the session or on stderr under -p
-    [Theory]
+    [WindowsTheory]
     [InlineData(false)]
     [InlineData(true)]
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -4560,7 +4560,7 @@ public class GattoAppTests : IDisposable
 
         var text = stderr.ToString();
         Assert.Contains("role 'broken' has a \"turns\" of 0", text, StringComparison.Ordinal);
-        Assert.Contains("default_role names 'ghost', and roles\\ghost.json does not exist", text, StringComparison.Ordinal);
+        Assert.Contains($"default_role names 'ghost', and {Path.Combine("roles", "ghost.json")} does not exist", text, StringComparison.Ordinal);
     }
 
     //a default_role of default is the absent key, so a bare launch runs the seat with no role

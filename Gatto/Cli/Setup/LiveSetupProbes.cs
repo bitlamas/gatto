@@ -503,8 +503,8 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         {
             var dir = System.IO.Path.GetDirectoryName(ggufPath);
             return dir is { Length: > 0 } && Directory.Exists(dir)
-                && Directory.EnumerateFiles(dir, "*.gguf").Any(p =>
-                    !string.Equals(p, ggufPath, StringComparison.OrdinalIgnoreCase) && ModelDiscovery.IsProjector(p, header: null));
+                && Gatto.Core.Listing.Gguf(dir).Any(p =>
+                    !string.Equals(p, ggufPath, Gatto.Core.PathCase.Comparison) && ModelDiscovery.IsProjector(p, header: null));
         }
         catch (Exception) { return false; }
     }
@@ -574,7 +574,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
             var found = ModelDiscovery.Scan(ambient, ModelDiscovery.AmbientDepth, _localReads).ToList();
             if (extraRoot is { Length: > 0 })
             {
-                var seen = found.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var seen = found.Select(f => f.Path).ToHashSet(Gatto.Core.PathCase.Comparer);
                 found.AddRange(ModelDiscovery
                     .Scan([extraRoot], ModelDiscovery.TypedDepth, _localReads)
                     .Where(f => seen.Add(f.Path)));
@@ -776,12 +776,15 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
     public (InstallState State, string Dir) InstallStatus()
     {
         var dir = SelfInstall.DefaultDir();
-        var (raw, _) = PathInstaller.ReadRaw();
-        var onPath = raw is not null && UserPath.Contains(raw, dir);
+        if (!SelfInstall.Supported) return (InstallState.NoInstaller, dir);
         return (SelfInstall.Probe(dir, Environment.ProcessPath,
-            System.IO.File.Exists(SelfInstall.ExeIn(dir)), onPath,
+            System.IO.File.Exists(SelfInstall.ExeIn(dir)), PathInstaller.Finds(dir),
             SelfInstall.IsFrameworkDependent(Environment.ProcessPath)), dir);
     }
+
+    public (bool NewTerminal, string? StartupFile) InstallFinds() =>
+        !OperatingSystem.IsLinux() ? (true, null)
+        : LinuxPath.Here() is { NeedsLine: true } here ? (true, here.StartupFile) : (false, null);
 
     //reads the same directory InstallStatus reports on, so state and version can't describe two installs
     public string? InstalledVersion() => SelfInstall.InstalledVersion(SelfInstall.DefaultDir());
@@ -998,7 +1001,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
     {
         try
         {
-            var root = System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(path));
+            var root = Gatto.Core.Acquire.Volume.Of(path);
             if (root is not { Length: > 0 }) return null;
             var drive = new DriveInfo(root);
             return drive.IsReady ? drive.AvailableFreeSpace : null;

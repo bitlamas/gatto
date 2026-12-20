@@ -12,7 +12,7 @@ public sealed class MouseController(
     GlyphSet? glyphs = null, Func<int, bool>? onComposerScroll = null,
     Func<int, StatusCell?>? statusCellAt = null, Action<int>? onStatusHint = null, Func<bool>? panelHoldsKeys = null,
     Action<StatusCell>? onStatusCell = null, Action<StatusCell?>? onStatusHover = null,
-    Func<MouseEvent, int, int, int, bool>? panelMouse = null)
+    Func<MouseEvent, int, int, int, bool>? panelMouse = null, Func<string, bool>? onLink = null)
 {
     //the background cell the pointer was over at the last bare move, so only an enter, a leave or a step between the two reaches the painter
     private StatusCell? _hover;
@@ -125,6 +125,8 @@ public sealed class MouseController(
         _composerDragLive = false;
         if (e.Modifiers.HasFlag(ConsoleModifiers.Shift)) return;   //a Shift+drag belongs to WT's own selection, so gatto ignores it
         if (PanelTakes(e, width, height)) return;   //a panel row is the panel's, it starts no copy drag
+        //a terminal hands the mouse to gatto, so a link it does not open by itself would open nowhere
+        if (e.Modifiers.HasFlag(ConsoleModifiers.Control) && onLink is not null && compositor.LinkAt(e.X, e.Y) is { } url && onLink(url)) return;
         if (WindowPress(e, width, height)) return;
 
         switch (compositor.HitTest(e.Y))

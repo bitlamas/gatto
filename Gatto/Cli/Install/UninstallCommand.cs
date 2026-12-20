@@ -148,26 +148,40 @@ internal static class UninstallCommand
         if (pathRemoved) cli.Say("gatto is off your PATH.");
         if (install.ExePresent)
         {
-            cli.Say("the program file removes itself as this exits.");
-            deeds.ArmSweeper(installDir);
+            cli.Say(OsWords.Say("the program file removes itself as this exits.", "removing the program file."));
+            deeds.ArmSweeper(installDir, install.UnpackedHeld ? null : install.Unpacked);
         }
         //the closing row for the banner above, on every path that printed one
         cli.Close();
         return 0;
     }
 
-    //a detached shell waits for this process to exit, a running image cannot delete itself. armed last, and best-effort, a failed sweeper leaves one folder behind
-    internal static void ArmSweeper(string installDir)
+    //what SelfInstall.RemoveFrom does, for a shell that waits for this process to end, since Windows deletes no running program
+    internal static string RemovalScript(int pid, string dir)
+    {
+        static string Quoted(string path) => "'" + path.Replace("'", "''") + "'";
+        return $"Wait-Process -Id {pid} -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; "
+            + $"Remove-Item -LiteralPath {Quoted(SelfInstall.ExeIn(dir))} -Force -ErrorAction SilentlyContinue; "
+            + $"Get-ChildItem -LiteralPath {Quoted(dir)} -Filter '{SelfInstall.AsidePrefix}*' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; "
+            + $"try {{ [IO.Directory]::Delete({Quoted(dir)}) }} catch {{ }}";
+    }
+
+    //a detached shell waits for this process to exit, a running image cannot delete itself. armed last, and best-effort, a failed sweeper leaves one file behind
+    internal static void ArmSweeper(string installDir, string? unpacked)
     {
         try
         {
-            var pid = Environment.ProcessId;
+            //a running program's file can be deleted on Linux, so no helper has to wait for the exit
+            if (!OperatingSystem.IsWindows())
+            {
+                SelfInstall.RemoveFrom(installDir);
+                if (unpacked is not null) Directory.Delete(unpacked, recursive: true);
+                return;
+            }
             var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe")
             {
                 Arguments = "-NoProfile -WindowStyle Hidden -Command "
-                    + $"\"Wait-Process -Id {pid} -ErrorAction SilentlyContinue; "
-                    + $"Start-Sleep -Milliseconds 300; "
-                    + $"Remove-Item -LiteralPath '{installDir}' -Recurse -Force -ErrorAction SilentlyContinue\"",
+                    + $"\"{RemovalScript(Environment.ProcessId, installDir)}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };

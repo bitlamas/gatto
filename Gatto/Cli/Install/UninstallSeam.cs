@@ -11,11 +11,25 @@ internal sealed record UninstallSite(
     {
         var dir = SelfInstall.DefaultDir();
         var exe = SelfInstall.ExeIn(dir);
+        var siblings = Siblings(home);
         return new UninstallSite(dir, new InstallFacts(
             ExePresent: File.Exists(exe),
             ExeBytes: Uninstall.FileSizeOrNull(exe),
-            OnPath: PathInstaller.HasEntry(dir)),
-            Siblings(home));
+            OnPath: PathInstaller.HasEntry(dir),
+            Entries: OperatingSystem.IsLinux() ? LinuxPath.Here().Entries(dir) : null,
+            Unpacked: Unpacked(),
+            UnpackedHeld: siblings.Count > 0),
+            siblings);
+    }
+
+    //where a Linux single-file program puts its native libraries, under its own name, or null when it put none
+    internal static string? Unpacked()
+    {
+        if (!OperatingSystem.IsLinux()) return null;
+        var root = Environment.GetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR") is { Length: > 0 } set ? set
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify), ".net");
+        var dir = Path.Combine(root, "gatto");
+        return Directory.Exists(dir) ? dir : null;
     }
 
     //the other processes of this exe, its inbox hooks under this home left out. a failure to enumerate yields no siblings (a probe that can crash an uninstall is worse than one that says nothing)
@@ -39,7 +53,7 @@ internal sealed record UninstallSite(
 internal sealed record UninstallActs(
     Func<string, string?> RemovePathEntry,   //null means success, and the off-PATH sentence is computed from this outcome
     Func<string, IReadOnlyList<string>, IReadOnlyList<RemovalFailure>> RemoveTree,   //takes the keep set the map produced, so the removal cannot derive its own
-    Action<string> ArmSweeper,   //armed last, and it draws nothing
+    Action<string, string?> ArmSweeper,   //the install folder, then what the program unpacked or null. armed last, and it draws nothing
     Action<string> EndInboxHooks,   //the hooks of this install end before anything is removed, since gatto is leaving
     Func<string, string, Gatto.Roles.Serve.ServeManager> ManagerFor)   //reads and stops the home's servers, so a test scripts their processes
 {

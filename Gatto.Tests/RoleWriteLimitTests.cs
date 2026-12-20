@@ -7,17 +7,17 @@ namespace Gatto.Tests;
 //the write_dir limit as a pure function: what it reads, the three sentences, and the walk over a fake disk
 public class RoleWriteLimitTests
 {
-    private const string Cwd = @"C:\p";
+    private static readonly string Cwd = OsPath.Of(@"C:\p");
     private const string Outside = "this role writes only under research";
     private static readonly string[] Research = ["research"];
 
     private static ToolCall Call(string path, string tool = "write_file") =>
-        new("c1", tool, JsonSerializer.Serialize(new { path, content = "x" }));
+        new("c1", tool, JsonSerializer.Serialize(new { path = OsPath.Of(path), content = "x" }));
 
     //a disk where only the named paths, relative to the working folder, are links, and everything else is absent
     private static Func<string, FileAttributes?> Links(params string[] relative)
     {
-        var links = relative.Select(r => Path.Combine(Cwd, r)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var links = relative.Select(r => Path.Combine(Cwd, OsPath.Of(r))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return p => links.Contains(p) ? FileAttributes.Directory | FileAttributes.ReparsePoint : null;
     }
 
@@ -28,10 +28,14 @@ public class RoleWriteLimitTests
 
     [Theory]
     [InlineData(@"research\a.md")]
-    [InlineData(@"RESEARCH\a.md")]
     [InlineData(@"research\deep\er\a.md")]
     [InlineData(@"C:\p\research\a.md")]
     public void A_PATH_UNDER_THE_FOLDER_PASSES(string path) => Assert.Null(Check(path));
+
+    //two folders where the disk tells the case apart, and one where it does not
+    [Fact]
+    public void ANOTHER_CASE_IS_THE_SAME_FOLDER_ONLY_WHERE_THE_DISK_SAYS_SO() =>
+        Assert.Equal(OperatingSystem.IsWindows() ? null : Outside, Check(@"RESEARCH\a.md"));
 
     [Theory]
     [InlineData(@"research-notes\a.txt")]
@@ -78,16 +82,28 @@ public class RoleWriteLimitTests
     [InlineData(@"research\sub", @"research\sub")]
     [InlineData(@"research\sub\a.md", @"research\sub\a.md")]
     public void A_LINK_ON_THE_WAY_REFUSES_AND_NAMES_THAT_SEGMENT(string link, string named) =>
-        Assert.Equal($"{named} is a junction or a link, and this role does not write through one", Check(@"research\sub\a.md", disk: Links(link)));
+        Assert.Equal($"{OsPath.Of(named)} is a junction or a link, and this role does not write through one", Check(@"research\sub\a.md", disk: Links(link)));
 
     //a stream name reads as absent on disk while the write opens the stream through the link, so the segment is asked without it
-    [Fact]
+    [WindowsFact]
     public void A_STREAM_ON_A_LINK_IS_ASKED_AS_THE_LINK()
     {
         var link = Path.Combine(Cwd, "research", "link");
         Func<string, FileAttributes?> disk = p => string.Equals(p, link, StringComparison.OrdinalIgnoreCase) ? FileAttributes.Directory | FileAttributes.ReparsePoint : null;
 
         Assert.Equal(@"research\link is a junction or a link, and this role does not write through one", Check(@"research\link:s", disk: disk));
+    }
+
+    //elsewhere a colon and a backslash are letters of a name, so neither reaches the link or the folder
+    [LinuxFact]
+    public void A_COLON_IS_PART_OF_THE_NAME_AND_A_BACKSLASH_ENTERS_NO_FOLDER()
+    {
+        string Raw(string path) => JsonSerializer.Serialize(new { path, content = "x" });
+        string? Asked(string path) => RoleWriteLimit.Refusal(Cwd, Research, new ToolCall("c1", "write_file", Raw(path)), Links("research/link"));
+
+        Assert.Null(Asked("research/link:s"));
+        Assert.Equal("research/link is a junction or a link, and this role does not write through one", Asked("research/link/a.md"));
+        Assert.Equal(Outside, Asked(@"research\a.md"));
     }
 
     [Fact]
@@ -106,7 +122,7 @@ public class RoleWriteLimitTests
         FileAttributes? Disk(string p)
         {
             asked.Add(p);
-            return string.Equals(p.TrimEnd('\\'), Cwd, StringComparison.OrdinalIgnoreCase) ? FileAttributes.Directory | FileAttributes.ReparsePoint : null;
+            return string.Equals(Path.TrimEndingDirectorySeparator(p), Cwd, StringComparison.OrdinalIgnoreCase) ? FileAttributes.Directory | FileAttributes.ReparsePoint : null;
         }
 
         Assert.Null(Check("a.md", disk: Disk, dirs: ["."]));
@@ -125,10 +141,10 @@ public class RoleWriteLimitTests
     [Fact]
     public void TWO_FOLDERS_THAT_NEST_ALLOW_THE_INNER_ONE()
     {
-        string[] nested = ["a", @"a\b"];
+        string[] nested = ["a", Path.Combine("a", "b")];
 
         Assert.Null(Check(@"a\b\x.md", dirs: nested));
-        Assert.Equal("a write must be inside both a and a\\b", Check(@"a\x.md", dirs: nested));
+        Assert.Equal("a write must be inside both a and " + nested[1], Check(@"a\x.md", dirs: nested));
     }
 
     [Fact]
@@ -147,17 +163,13 @@ public class RoleWriteLimitTests
         var root = Directory.CreateTempSubdirectory("gatto-limit-").FullName;
         try
         {
-            var link = Path.Combine(root, "dead");
-            var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{Path.Combine(root, "notyet")}\"")
-                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
-            made.WaitForExit();
-            Assert.Equal(0, made.ExitCode);
+            var link = Gatto.Tests.Links.Junction(Path.Combine(root, "dead"), Path.Combine(root, "notyet"));
 
             Assert.True(RoleWriteLimit.IsLink(RoleWriteLimit.OnDisk(link)!.Value));
             Assert.Null(RoleWriteLimit.OnDisk(link + ":s"));
             Assert.Null(RoleWriteLimit.OnDisk(Path.Combine(link, "a.md")));
             Assert.Null(RoleWriteLimit.OnDisk(Path.Combine(root, "absent.md")));
-            Assert.Throws<IOException>(() => RoleWriteLimit.OnDisk(Path.Combine(root, "bad<name.md")));
+            if (OperatingSystem.IsWindows()) Assert.Throws<IOException>(() => RoleWriteLimit.OnDisk(Path.Combine(root, "bad<name.md")));
         }
         finally
         {

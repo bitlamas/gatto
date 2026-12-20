@@ -14,13 +14,13 @@ public class DoneRenderTests
 {
     //the found-engine machine these frames draw, since the found screen shows that exe and the summary names its folder. both screens describe one machine.
     private const string Gguf = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf";
-    private const string Weights = @"C:\Users\you\.gatto\weights\gemma-4-26B-A4B-it";
+    private static readonly string Weights = OsPath.Of(@"C:\Users\you\.gatto\weights\gemma-4-26B-A4B-it");
     private const long Bytes = 18_146_586_624L;   //16.9 GiB, the size the frame shows
 
     //the engine-fetch fixture, pinned release, Vulkan build for an AMD card and the fetch folder. the summary's engine row names all three.
     private static readonly string Pin = Gatto.Roles.Serve.LlamaAssetSteering.PinnedRelease;
     private static readonly string EngineZip = $"llama-{Pin}-bin-win-vulkan-x64.zip";
-    private static readonly string EngineInto = $@"C:\Users\you\.gatto\llama\{Pin}\";
+    private static readonly string EngineInto = OsPath.Of($@"C:\Users\you\.gatto\llama\{Pin}\");
 
     //the fixture fetches its model, since the frame says verified, and each parameter reaches one of the other frames
     internal static FakeSetupProbes Machine(bool? consent, HardwareSnapshot? snapshot = null,
@@ -33,7 +33,7 @@ public class DoneRenderTests
             Prove = prove ?? new FakeSetupProbes().Prove,
             Snapshot = snapshot ?? new FakeSetupProbes().Snapshot,
             //an engine on the machine sends the run down the found path, so the fetch path must have none
-            Llama = fetchEngine ? null : @"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe",
+            Llama = fetchEngine ? null : OsPath.Of(@"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe"),
             Asset = fetchEngine
                 ? new Gatto.Roles.Serve.LlamaAsset(EngineZip, null, "an AMD discrete card", "Vulkan")
                 : new FakeSetupProbes().Asset,
@@ -49,15 +49,15 @@ public class DoneRenderTests
                 ? _ => new ProbeResult(ProbeShape.ClassicServer, "d", Build: Pin)
                 : null,
             ActiveFile = Gguf,
-            Config = @"C:\Users\you\.gatto\gatto.json",
+            Config = OsPath.Of(@"C:\Users\you\.gatto\gatto.json"),
             Install = install,
             //another model owns the server, so the fake derives the prove outcome from it, which is why one fixture value is enough
             HeldBy = heldBy,
-            InstalledDir = @"C:\Users\you\AppData\Local\Programs\gatto\",
+            InstalledDir = OsPath.Of(@"C:\Users\you\AppData\Local\Programs\gatto\"),
             AuditionBlockUntilCancelled = block,
             UpdateAnswered = consent,
             //the model row's file, size and folder all come from one probe read, so its two lines cannot describe different files
-            ActiveModel = (Weights + @"\" + Gguf, Bytes),
+            ActiveModel = (Path.Combine(Weights, Gguf), Bytes),
             HubOffer = new ModelFetchOffer("google/gemma-4-26B-A4B-it-GGUF", "gemma-4-26B-A4B-it",
                 Weights, new HubQuant(Gguf, Bytes, "a1b2c3"), null),
             ModelResult = new HubFetchResult(HubFetchOutcome.Arrived),
@@ -75,7 +75,7 @@ public class DoneRenderTests
         probes.OnScan = _ =>
         {
             if (++scans > 1)
-                probes.Found = [new FoundModel(Weights + @"\" + Gguf, Bytes, null)];
+                probes.Found = [new FoundModel(Path.Combine(Weights, Gguf), Bytes, null)];
         };
         return probes;
     }
@@ -241,12 +241,12 @@ public class DoneRenderTests
         {
             //an endpoint the config already points at this address, so the fence writes a second one rather than reuse it
             ExistingEndpoint = already,
-            Llama = @"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe"),
             Server = new Gatto.Core.Acquire.ConnectProbe(
                 "http://127.0.0.1:1234", ["qwen/qwen3-30b-a3b-2507"], reported),
             Prove = new Gatto.Core.Acquire.ProveOutcome(true, "OK", TimeSpan.FromSeconds(6), TokensPerSecond: rate),
             Install = Gatto.Cli.Install.InstallState.Installed,
-            Config = @"C:\Users\you\.gatto\gatto.json",
+            Config = OsPath.Of(@"C:\Users\you\.gatto\gatto.json"),
             UpdateAnswered = true,
         });
 
@@ -352,10 +352,10 @@ public class DoneRenderTests
         var rows = Assert.IsType<SetupScreen.Choice>(flow.Emitted[^1]).BodyRows!;
 
         var config = rows.Single(r => r.Text.StartsWith("config ", StringComparison.Ordinal));
-        Assert.EndsWith(@"C:\Users\you\.gatto\gatto.json", config.Text, StringComparison.Ordinal);
-        Assert.Equal([@"C:\Users\you\.gatto\gatto.json"], config.Lift);
-        Assert.Contains(rows, r => r.Text.Trim() == @"~\.gatto\weights\gemma-4-26B-A4B-it\");
-        Assert.DoesNotContain(rows, r => r != config && r.Text.Contains(@"C:\Users\you\", StringComparison.Ordinal));
+        Assert.EndsWith(OsPath.Of(@"C:\Users\you\.gatto\gatto.json"), config.Text, StringComparison.Ordinal);
+        Assert.Equal([OsPath.Of(@"C:\Users\you\.gatto\gatto.json")], config.Lift);
+        Assert.Contains(rows, r => r.Text.Trim() == OsPath.Of(@"~\.gatto\weights\gemma-4-26B-A4B-it\"));
+        Assert.DoesNotContain(rows, r => r != config && r.Text.Contains(OsPath.Of(@"C:\Users\you\"), StringComparison.Ordinal));
     }
 
     //both screens must say where the context number came from. compare the two rendered rows rather than the constant, on both arms of the ternary.
@@ -431,7 +431,7 @@ public class DoneRenderTests
             ConnectWalk().RecordRows(), "0.5.0", "1a2b3c4", new DateOnly(2026, 8, 25),
             closing: null, width: 100, glyphs: GlyphSet.Unicode);
 
-        var drawn = File.ReadAllLines(Path.Combine(Golden.Dir, "s9-epilogue-connect-100.txt"));
+        var drawn = Golden.Rows("s9-epilogue-connect-100.txt");
         Assert.Equal(drawn[..^1], lines);
     }
 
@@ -458,7 +458,7 @@ public class DoneRenderTests
         var (flow, _) = DoneStep(consent: true);
         var summary = Assert.IsType<SetupScreen.Choice>(flow.Emitted[^1]);
 
-        var drawn = File.ReadAllLines(Path.Combine(Golden.Dir, "s9-summary-100.txt"))
+        var drawn = Golden.Rows("s9-summary-100.txt")
             .Single(l => l.TrimStart().StartsWith("gatto  ", StringComparison.Ordinal));
         var rendered = summary.BodyRows!
             .Single(r => r.Text.StartsWith("gatto ", StringComparison.Ordinal));
@@ -472,11 +472,11 @@ public class DoneRenderTests
     {
         var probes = new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe"),
             ActiveFile = Gguf,
             Install = Gatto.Cli.Install.InstallState.Installed,
             UpdateAnswered = true,
-            ActiveModel = (Weights + @"\" + Gguf, Bytes),
+            ActiveModel = (Path.Combine(Weights, Gguf), Bytes),
             Audition = new AuditionCheck(
                 AuditionOutcome.Passed,
                 new AuditionFacts("Q4_K_M", "defaults", "template default", 31.4, 5, 5),
@@ -537,7 +537,7 @@ public class DoneRenderTests
     {
         var flow = new SetupFlow(new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe"),
             ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
             Install = Gatto.Cli.Install.InstallState.NotInstalled,
             UpdateAnswered = null,

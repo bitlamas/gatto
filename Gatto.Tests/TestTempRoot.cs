@@ -14,13 +14,16 @@ internal static class TestTempRoot
     [ModuleInitializer]
     internal static void Redirect()
     {
+        Gatto.Core.OsWords.DefaultSaysWindows = true;   //the goldens hold the Windows words, and the Linux ones have tests of their own
         var system = Path.GetTempPath();
         SweepFinishedRuns(system);
         Root = Directory.CreateDirectory(Path.Combine(system, Prefix + Environment.ProcessId)).FullName;
         Environment.SetEnvironmentVariable("TMP", Root);
         Environment.SetEnvironmentVariable("TEMP", Root);
+        if (!OperatingSystem.IsWindows()) Environment.SetEnvironmentVariable("TMPDIR", Root);
         //a launch looks for labels on the NuGet folders and the sandbox temp parent, so the run gives it its own and the machine's are never read or unplanted
         Gatto.Cli.GattoApp.SandboxFoldersDefault = (Path.Combine(Root, "sandbox-nuget"), Path.Combine(Root, "sandbox-http-cache"), Path.Combine(Root, "sandbox-tmp"));
+        Gatto.Cli.GattoApp.LoginSealDefault = new OpenSeal();
         //a launch reads the other harness's skills from the user's folder, so the run gives it an empty one and the machine's is never read
         Gatto.Cli.GattoApp.ProfileDefault = Directory.CreateDirectory(Path.Combine(Root, "profile")).FullName;
         //a launch reads whether a person holds its terminal, and the test host's stdin is redirected, so the run answers for it
@@ -63,4 +66,11 @@ internal static class TestTempRoot
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
     }
+}
+
+//a seal with nothing to open, which is what every login test that is not about the keyring runs on
+internal sealed class OpenSeal : Gatto.Core.Home.ISecretSeal
+{
+    public byte[] Seal(byte[] plain) => plain;
+    public byte[] Unseal(byte[] @sealed, string what) => @sealed;
 }

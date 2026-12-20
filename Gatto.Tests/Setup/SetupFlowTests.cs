@@ -206,7 +206,8 @@ public class SetupFlowTests
         public (Gatto.Cli.Install.InstallState State, string Dir) InstallStatus() => (Install, @"C:\Programs\gatto");
 
         public string? Installed;
-        public string? InstalledVersion() => Installed;
+        public int InstalledReads;
+        public string? InstalledVersion() { InstalledReads++; return Installed; }
 
         public string RunningVersion() => Gatto.Core.GattoVersion.String;
         public string? ExistingEndpointFor(string baseUrl) => ExistingEndpoint;
@@ -1741,6 +1742,25 @@ ew.gguf", model.GgufPath);
         Assert.All(first.Options, o => Assert.False(o.Recommended));
     }
 
+    //on Linux a read of the installed version starts that copy, so the install question reads it once
+    [Fact]
+    public void THE_INSTALL_QUESTION_READS_THE_INSTALLED_VERSION_ONCE()
+    {
+        foreach (var state in new[] { Gatto.Cli.Install.InstallState.AlreadyInstalledElsewhere, Gatto.Cli.Install.InstallState.InstalledButNotOnPath })
+        {
+            var probes = new FakeProbes
+            {
+                Install = state,
+                Installed = "0.3.9",
+                Llama = @"C:\llama\llama-server.exe",
+                Found = [new Gatto.Core.Acquire.FoundModel(@"D:\m\qwen.gguf", 4_000_000_000, null)],
+                Facts = new AuditionFacts("Q6_K", "defaults", "template default", 49.4),
+            };
+            Assert.IsType<SetupScreen.Choice>(AtTheInstallQuestion(new SetupFlow(probes)));
+            Assert.Equal(1, probes.InstalledReads);
+        }
+    }
+
     //a shape check passes even when answering throws, so this test answers the offer and asserts the recorded intent and the next screen
     [Fact]
     public void THE_UPDATE_OFFER_CAN_ACTUALLY_BE_ANSWERED_and_records_the_copy()
@@ -2127,6 +2147,24 @@ ew.gguf", model.GgufPath);
         Assert.Contains("overrides", body, StringComparison.Ordinal);
     }
 
+    //an address the user typed takes the same road as a server gatto found, or setup ends on a context of zero with nothing saved
+    [Fact]
+    public void A_TYPED_SERVER_THAT_WONT_SAY_ITS_CONTEXT_IS_ASKED_TOO()
+    {
+        var flow = new SetupFlow(new FakeProbes
+        {
+            AtAddress = new Gatto.Core.Acquire.ConnectProbe("http://host:9", ["m"], NCtx: null),
+        });
+        flow.StartPastOpening();
+        flow.AnswerSettled(SetupFlow.ForkConnect);
+
+        var ask = Assert.IsType<SetupScreen.Ask>(flow.AnswerSettled(Gatto.Cli.Setup.Shelves.ShelfControls.TypedAnswer("http://host:9")));
+        Assert.Equal(SetupFlow.ContextKey, ask.Key);
+
+        flow.AnswerSettled("");
+        Assert.Equal(SetupFlow.OfferedServerContext, flow.Writes.UpsertEndpoint!.Context);
+    }
+
     [Fact]
     public void A_SERVER_THAT_WONT_SAY_ITS_CONTEXT_gets_asked_and_the_offer_is_never_a_model_ceiling()
     {
@@ -2213,7 +2251,7 @@ ew.gguf", model.GgufPath);
         var flow = new SetupFlow(new FakeProbes
         {
             Llama = @"C:\llama\llama-server.exe",
-            Found = [Model(@"D:\models\qwen.gguf"), Model(@"D:\models\gemma.gguf")],
+            Found = [Model(OsPath.Of(@"D:\models\qwen.gguf")), Model(OsPath.Of(@"D:\models\gemma.gguf"))],
         });
         var choice = Assert.IsType<SetupScreen.Choice>(flow.StartPastEngine());
 
@@ -2230,13 +2268,13 @@ ew.gguf", model.GgufPath);
         var flow = new SetupFlow(new FakeProbes
         {
             Llama = @"C:\llama\llama-server.exe",
-            Found = [Model(@"D:\models\qwen.gguf", 8_589_934_592)],
+            Found = [Model(OsPath.Of(@"D:\models\qwen.gguf"), 8_589_934_592)],
         });
         var choice = Assert.IsType<SetupScreen.Choice>(flow.StartPastEngine());
 
         var row = choice.Options[0];
         Assert.Contains("GB", row.Description!, StringComparison.Ordinal);
-        Assert.Contains(@"D:\models", row.Description!, StringComparison.Ordinal);
+        Assert.Contains(OsPath.Of(@"D:\models"), row.Description!, StringComparison.Ordinal);
         foreach (var vendor in new[] { "qwen ", "alibaba", "google", "meta", "mistral ai" })
             Assert.DoesNotContain(vendor, choice.Question, StringComparison.OrdinalIgnoreCase);
     }
@@ -2287,9 +2325,9 @@ ew.gguf", model.GgufPath);
         var flow = new SetupFlow(probes);
         flow.StartPastEngine();
 
-        flow.AnswerSettled(ShelfControls.TypedAnswer("  \"D:/weights\"  "));
+        flow.AnswerSettled(ShelfControls.TypedAnswer($"  \"{(OperatingSystem.IsWindows() ? "D:/weights" : "/d/weights")}\"  "));
 
-        Assert.Equal(@"D:\weights", probes.ScanRoots[^1]);
+        Assert.Equal(OsPath.Of(@"D:\weights"), probes.ScanRoots[^1]);
     }
 
     [Fact]
@@ -2491,8 +2529,8 @@ ew.gguf", model.GgufPath);
             GraphicsKind: noCard ? GpuKind.None : unified ? GpuKind.Integrated : GpuKind.Discrete,
             GraphicsMemoryBytes: noCard ? null : unified ? 17179869184UL : 8589934592UL),
         Llama = @"C:\llama\llama-server.exe",
-        Found = [new Gatto.Core.Acquire.FoundModel(@"D:\m\qwen.gguf", 4_000_000_000, null)],
-        Projector = (@"D:\m\mmproj-qwen-f16.gguf", 1_100_000_000),
+        Found = [new Gatto.Core.Acquire.FoundModel(OsPath.Of(@"D:\m\qwen.gguf"), 4_000_000_000, null)],
+        Projector = (OsPath.Of(@"D:\m\mmproj-qwen-f16.gguf"), 1_100_000_000),
         Pair = priced ? Places(alone, paired) : null,
         Context = context,
         PairContext = pairContext,
@@ -2524,7 +2562,7 @@ ew.gguf", model.GgufPath);
         flow.AnswerSettled("0");
         flow.AnswerSettled(SetupFlow.Yes);
 
-        Assert.Equal(@"D:\m\mmproj-qwen-f16.gguf", flow.Writes.Projector);
+        Assert.Equal(OsPath.Of(@"D:\m\mmproj-qwen-f16.gguf"), flow.Writes.Projector);
     }
 
     [Fact]
@@ -2649,7 +2687,7 @@ ew.gguf", model.GgufPath);
             flow.AnswerSettled("0");
             flow.AnswerSettled(key);
 
-            Assert.Equal(@"D:\m\mmproj-qwen-f16.gguf", flow.Writes.Projector);
+            Assert.Equal(OsPath.Of(@"D:\m\mmproj-qwen-f16.gguf"), flow.Writes.Projector);
             return (flow.Writes.CreateModel!.Context, flow.Writes.ProjectorInMemory);
         }
     }

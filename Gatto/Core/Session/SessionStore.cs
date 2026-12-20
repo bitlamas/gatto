@@ -118,7 +118,7 @@ public sealed class SessionStore(string homePath, string cwd)
                 var path = SessionFiles.RejectedText(file);
                 var held = File.Exists(path) ? File.ReadAllText(path) : "";
                 var tmp = path + ".tmp";
-                File.WriteAllText(tmp, held + $"=== rejected reply {attempt} ===\n" + text + "\n\n");
+                OwnerOnly.WriteText(tmp, held + $"=== rejected reply {attempt} ===\n" + text + "\n\n");
                 File.Move(tmp, path, overwrite: true);
                 return path;
             }
@@ -134,14 +134,14 @@ public sealed class SessionStore(string homePath, string cwd)
         {
             lock (_saveLock)
             {
-                Directory.CreateDirectory(SessionsDir);
+                OwnerOnly.CreateFolder(SessionsDir);
                 _currentFile ??= _begun.File;
                 var sb = new StringBuilder();
                 var count = 0;
                 foreach (var line in lines) { sb.AppendLine(line); count++; }
                 var tmp = _currentFile + ".tmp";
                 var text = sb.ToString();
-                File.WriteAllText(tmp, text);
+                OwnerOnly.WriteText(tmp, text);
                 File.Move(tmp, _currentFile, overwrite: true);
                 span.Set("lines", count);
                 if (Trace.Enabled) span.Set("bytes", Encoding.UTF8.GetByteCount(text));

@@ -29,11 +29,13 @@ public sealed class FakeChatClient : IChatClient
     public async IAsyncEnumerable<StreamEvent> StreamAsync(ChatRequest request,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
+        //the hold is taken before the request is announced, since a test that wakes on the request may set the next one at once
+        var hold = _turns.TryPeek(out var next) && next is Exception ? null : Interlocked.Exchange(ref _hold, null);
         Requests.Add(request);
         OnRequest?.Invoke();
         var turn = _turns.Dequeue();
         if (turn is Exception ex) throw ex;
-        if (Interlocked.Exchange(ref _hold, null) is { } hold) await hold(ct).WaitAsync(ct);
+        if (hold is not null) await hold(ct).WaitAsync(ct);
         if (FirstEventDelayMs > 0) await Task.Delay(FirstEventDelayMs, ct);
         var first = true;
         foreach (var e in (StreamEvent[])turn)

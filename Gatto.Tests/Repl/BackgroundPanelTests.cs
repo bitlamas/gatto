@@ -42,8 +42,8 @@ public sealed class BackgroundPanelTests : IDisposable
     //two shells in one round, one silent and one that writes a line, then the model says it started them
     private static void StartsTwo(FakeChatClient client)
     {
-        var silent = JsonSerializer.Serialize(new { command = "Start-Sleep -Seconds 120", background = true });
-        var talker = JsonSerializer.Serialize(new { command = "Write-Output 'warming up'; Start-Sleep -Seconds 120", background = true });
+        var silent = JsonSerializer.Serialize(new { command = OsShell.Sleep(120), background = true });
+        var talker = JsonSerializer.Serialize(new { command = OsShell.Say("warming up") + "; " + OsShell.Sleep(120), background = true });
         client.EnqueueTurn(new StreamEvent.ToolCallReady(new ToolCall("c1", "shell", silent)), new StreamEvent.ToolCallReady(new ToolCall("c2", "shell", talker)),
             new StreamEvent.Finished("tool_calls", null));
         client.EnqueueTurn(new StreamEvent.TextDelta("started"), new StreamEvent.Finished("stop", null));
@@ -83,7 +83,7 @@ public sealed class BackgroundPanelTests : IDisposable
         await Shows(h, s => s.Contains("Enter detail   x stop   Esc close"), "the key row never named the shell row's acts");
 
         h.Keys.Key(EnterKey);
-        await Shows(h, s => s.Contains("no output yet") && s.Contains("x stop   Esc back") && s.Contains("Start-Sleep -Seconds 120"),
+        await Shows(h, s => s.Contains("no output yet") && s.Contains("x stop   Esc back") && s.Contains(OsShell.Sleep(120)),
             "the silent task's detail never showed its command, its empty output and its keys");
         h.Keys.Key(Esc);
         await Shows(h, s => s.Contains("2  running ") && !s.Contains("no output yet"), "Esc in the detail never returned to the list");

@@ -14,22 +14,31 @@ internal enum InstallState
 
     //this copy needs gatto.dll beside it, so installing it alone would leave a command that will not start
     DevBuild,
+
+    //this system has no installer yet, so nothing is offered
+    NoInstaller,
 }
 
 //put a copy where PATH can find it. a running exe can be renamed aside but not deleted, so it moves to a numbered aside name and a later launch sweeps those
 internal static class SelfInstall
 {
-    private const string ExeName = "gatto.exe";
-    private const string AsidePrefix = ExeName + ".old-";   //the free aside names: gatto.exe.old-1, -2, ...
+    private static readonly string ExeName = OperatingSystem.IsWindows() ? "gatto.exe" : "gatto";
+    internal static readonly string AsidePrefix = ExeName + ".old-";   //the free aside names: gatto.exe.old-1, -2, ...
 
-    //per-user, no elevation, and the conventional home for a user-scoped program
-    public static string DefaultDir() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "gatto");
+    public static bool Supported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+
+    //per-user, no elevation, and the conventional home for a user-scoped program. unverified, since a folder not made yet answers empty and the path would turn relative
+    public static string DefaultDir()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+        //a folder of gatto's own, never the shared ~/.local/bin, where an aside copy would be a command of its own
+        return OperatingSystem.IsLinux() ? Path.Combine(local, "gatto") : Path.Combine(local, "Programs", "gatto");
+    }
 
     public static string ExeIn(string dir) => Path.Combine(dir, ExeName);
 
     //one home for whether gatto is installed, read by the weekly line, doctor and gatto update
-    public static bool IsInstalled() => File.Exists(ExeIn(DefaultDir()));
+    public static bool IsInstalled() => Supported && File.Exists(ExeIn(DefaultDir()));
 
     //the installed copy's version, or null when it can't be read. strip the + tail, as GattoVersion.Compute does
     public static string? InstalledVersion(string dir)
@@ -38,12 +47,26 @@ internal static class SelfInstall
         {
             var exe = ExeIn(dir);
             if (!File.Exists(exe)) return null;
+            if (!OperatingSystem.IsWindows()) return SaidVersion(exe);
             var pv = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).ProductVersion;
             if (pv is not { Length: > 0 }) return null;
             var plus = pv.IndexOf('+');
             return plus >= 0 ? pv[..plus] : pv;
         }
         catch (Exception) { return null; }   //an unreadable exe is an unknown version, so return null
+    }
+
+    //a Linux program carries no version another can read, so the installed copy is asked for its own
+    private static string? SaidVersion(string exe)
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, ["--version"])
+            { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true });
+        if (p is null) return null;
+        p.StandardInput.Close();
+        var said = p.StandardOutput.ReadLineAsync();
+        if (said.Wait(TimeSpan.FromSeconds(5))) return said.Result?.Split(' ') is ["gatto", var version, ..] ? version : null;
+        p.Kill(entireProcessTree: true);
+        return null;
     }
 
     //what to offer, pure so every branch is testable. the frameworkDependent parameter stays required, or a caller would offer an install that cannot work
@@ -115,14 +138,23 @@ internal static class SelfInstall
         }
     }
 
+    //takes out the program and its asides, and the folder only once it is empty, since gatto's home or another file of the user's can sit in it
+    public static void RemoveFrom(string dir)
+    {
+        if (!Directory.Exists(dir)) return;   //it was inside a home the user also removed
+        File.Delete(ExeIn(dir));
+        SweepOld(dir);
+        if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+    }
+
     private static bool SameFolder(string? exePath, string dir)
     {
         if (string.IsNullOrWhiteSpace(exePath)) return false;
         try
         {
-            var a = Path.GetFullPath(Path.GetDirectoryName(exePath) ?? "").TrimEnd('\\');
-            var b = Path.GetFullPath(dir).TrimEnd('\\');
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            var a = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetDirectoryName(exePath) ?? ""));
+            var b = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
+            return string.Equals(a, b, Gatto.Core.PathCase.Comparison);
         }
         catch (Exception) { return false; }
     }

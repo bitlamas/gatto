@@ -9,15 +9,7 @@ internal sealed class InboxState
     //a process is its pid and its start ticks, windows reuses pids. null when the pid names no live process or its start can't be read
     internal readonly record struct Proc(int Pid, long StartTicks)
     {
-        public static Proc? Of(int pid)
-        {
-            try
-            {
-                using var p = System.Diagnostics.Process.GetProcessById(pid);
-                return new Proc(pid, p.StartTime.ToUniversalTime().Ticks);
-            }
-            catch (Exception) { return null; }
-        }
+        public static Proc? Of(int pid) => Gatto.Core.ProcessStart.Ticks(pid) is { } ticks ? new Proc(pid, ticks) : null;
     }
 
     //one letter handed over: its name, its session, that session's harness process, and the transcript with its length at the handover. an older notice under the same name proves nothing
@@ -221,7 +213,7 @@ internal sealed class InboxState
                 var ticks = long.Parse(lines[1]);
                 using var p = System.Diagnostics.Process.GetProcessById(pid);
                 if (p.ProcessName.Equals(exeName, StringComparison.OrdinalIgnoreCase)
-                    && p.StartTime.ToUniversalTime().Ticks == ticks) pids.Add(pid);
+                    && Gatto.Core.ProcessStart.Ticks(pid) == ticks) pids.Add(pid);
             }
             catch (Exception) { }   //a file that reads wrong names nothing, the sweep removes it with its session
         }

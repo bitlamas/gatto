@@ -9,9 +9,9 @@ namespace Gatto.Tests.Setup;
 //a family chip filters only the shelf it was pressed on, each test below holds one side of that
 public class LocalShelfChipTests
 {
-    private const string B = @"D:\models\b\b-Q4_K_M.gguf";
-    private const string C = @"D:\models\c\c-Q4_K_M.gguf";
-    private const string D = @"D:\models\d\d-Q4_K_M.gguf";
+    private static readonly string B = OsPath.Of(@"D:\models\b\b-Q4_K_M.gguf");
+    private static readonly string C = OsPath.Of(@"D:\models\c\c-Q4_K_M.gguf");
+    private static readonly string D = OsPath.Of(@"D:\models\d\d-Q4_K_M.gguf");
 
     private static ModelRow HubRow() =>
         ShelfRows.Of("qwen/qwen3.5-7b", "qwen", new HubQuant("qwen3.5-7b-Q4_K_M.gguf", 4_000_000_000, null),
@@ -23,9 +23,9 @@ public class LocalShelfChipTests
     {
         var p = new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             Rows = [HubRow()],
-            Found = [new FoundModel(@"C:\weights\a\a-Q4_K_M.gguf", 4_000_000_000, null)],
+            Found = [new FoundModel(OsPath.Of(@"C:\weights\a\a-Q4_K_M.gguf"), 4_000_000_000, null)],
         };
         p.OnScan = n =>
         {
@@ -51,7 +51,7 @@ public class LocalShelfChipTests
         flow.Answer(SetupFlow.CtlFamily + AFamily);
 
         flow.Answer(SetupFlow.Elsewhere);
-        var screen = Assert.IsType<SetupScreen.Choice>(flow.Answer(@"D:\models"));
+        var screen = Assert.IsType<SetupScreen.Choice>(flow.Answer(OsPath.Of(@"D:\models")));
 
         Assert.Equal("Found 3 models already on this machine", screen.Question);
         Assert.NotNull(screen.Shelf);
@@ -66,7 +66,7 @@ public class LocalShelfChipTests
     {
         var flow = new SetupFlow(Probes()) { CanSwitchSource = false };
         flow.StartAtModelSegment();
-        flow.Answer(ShelfControls.TypedAnswer(@"D:\models"));
+        flow.Answer(ShelfControls.TypedAnswer(OsPath.Of(@"D:\models")));
 
         var screen = Assert.IsType<SetupScreen.Choice>(
             flow.Answer(SetupFlow.CtlFamily + AFamily));
@@ -91,7 +91,7 @@ public class LocalShelfChipTests
         var flow = new SetupFlow(Probes()) { CanSwitchSource = true };
         flow.StartAtModelSegment();
         flow.Answer(SetupFlow.Elsewhere);
-        flow.Answer(@"D:\models");
+        flow.Answer(OsPath.Of(@"D:\models"));
         flow.Answer(SetupFlow.CtlFamily + AFamily);
 
         var hub = Assert.IsType<SetupScreen.Choice>(flow.Answer(SetupFlow.CtlSource));

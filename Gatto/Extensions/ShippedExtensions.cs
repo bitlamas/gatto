@@ -16,10 +16,10 @@ public static class ShippedExtensions
     internal const string ResourcePrefix = "shipped/";
 
     //a path relative to the gatto folder with forward slashes, to the file's bytes decoded as UTF-8
-    private static readonly Dictionary<string, string> _files = LoadShipped();
+    private static readonly Dictionary<string, string> _files = LoadShipped(OperatingSystem.IsWindows());
 
     //read every embedded Shipped\ file, the bytes are taken verbatim and the manifest name is normalised once to a forward-slash key
-    private static Dictionary<string, string> LoadShipped()
+    internal static Dictionary<string, string> LoadShipped(bool windows)
     {
         var asm = typeof(ShippedExtensions).Assembly;
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -36,11 +36,15 @@ public static class ShippedExtensions
             stream.CopyTo(mem);
             var bytes = mem.ToArray();
 
-            map[key] = DecodeShipped(key, bytes);
+            map[key] = Worded(key, DecodeShipped(key, bytes), windows);
         }
 
         return map;
     }
+
+    //a role is prose for a model, so off Windows its example paths are the ones that model can use. an extension is code and keeps every byte
+    internal static string Worded(string key, string text, bool windows) =>
+        windows || !key.StartsWith("roles/", StringComparison.Ordinal) ? text : text.Replace(@"\\", "/", StringComparison.Ordinal);
 
     //bytes to canonical text, and its own method so a test can drive the BOM refusal
     internal static string DecodeShipped(string key, byte[] bytes)

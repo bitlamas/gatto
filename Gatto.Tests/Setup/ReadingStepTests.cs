@@ -9,7 +9,7 @@ namespace Gatto.Tests.Setup;
 //a file the wizard adopts is read on a watched screen first, so its profile entry records the bytes, and nothing reads behind a still screen
 public class ReadingStepTests
 {
-    private const string Downloaded = @"C:\Users\me\Downloads\model-Q4_K_M.gguf";
+    private static readonly string Downloaded = OsPath.Of(@"C:\Users\me\Downloads\model-Q4_K_M.gguf");
     private static readonly string Sha = new('f', 64);
 
     private static ModelRow Row(string? published) =>
@@ -109,7 +109,7 @@ public class ReadingStepTests
         var hash = new HeldHash(Sha);
         var flow = new SetupFlow(new FakeSetupProbes
         {
-            Found = [new FoundModel(@"D:\m\model-Q4_K_M.gguf", 4_000_000_000, null)],
+            Found = [new FoundModel(OsPath.Of(@"D:\m\model-Q4_K_M.gguf"), 4_000_000_000, null)],
             Hash = hash.Read,
         });
         flow.StartPastEngine();

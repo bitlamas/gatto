@@ -46,7 +46,7 @@ public sealed class SandboxLaunchTests : IDisposable
             JsonSerializer.SerializeToElement(timeoutMs is { } t ? new { command, timeout_ms = t } : (object)new { command }),
             new Ctx(Project, Path.Combine(_root, "home"), state ?? _state), CancellationToken.None);
 
-    [Fact]
+    [WindowsFact]
     public async Task OUTPUT_ARRIVES_AND_A_NATIVE_RUNS_IN_A_PIPELINE()
     {
         var r = await Run("'hello'; git --version 2>&1 | Select-String git");
@@ -55,7 +55,7 @@ public sealed class SandboxLaunchTests : IDisposable
         Assert.Contains("git version", r.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_WRITE_INSIDE_SUCCEEDS_AND_A_WRITE_OUTSIDE_IS_REFUSED()
     {
         var inside = await Run($"Set-Content -Path '{Path.Combine(Project, "in.txt")}' -Value x");
@@ -73,7 +73,7 @@ public sealed class SandboxLaunchTests : IDisposable
         Assert.DoesNotContain("sandbox:", inside.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_BACKGROUND_PROCESS_THE_CHILD_STARTS_IS_IN_ITS_JOB_AND_ENDS_WHEN_THE_JOB_CLOSES()
     {
         var r = await Run("(Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep 120' -WindowStyle Hidden -PassThru).Id");
@@ -88,7 +88,7 @@ public sealed class SandboxLaunchTests : IDisposable
         Assert.True(background.WaitForExit(2_000), "the background process outlived the closed job");
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SHELL_WITH_THE_MODE_OFF_MAKES_NO_JOB()
     {
         using var off = new SandboxState(Project, Path.Combine(_root, "home"), [],
@@ -98,7 +98,7 @@ public sealed class SandboxLaunchTests : IDisposable
         Assert.Empty(off.Jobs);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_CHILD_RUNS_AT_LOW_INTEGRITY()
     {
         //the Windows whoami by its path, since Git's msys one can come first on PATH and dies at low while a medium msys process is alive
@@ -107,7 +107,7 @@ public sealed class SandboxLaunchTests : IDisposable
         Assert.Contains("Low Mandatory Level", r.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_REGISTRY_WRITE_IS_REFUSED_WITH_THE_REGISTRY_LINE()
     {
         var key = @"Software\gatto-sandbox-test-" + Guid.NewGuid().ToString("N");
@@ -124,7 +124,7 @@ public sealed class SandboxLaunchTests : IDisposable
     }
 
     //the reason the token is low integrity and not write-restricted: schannel must still hand the child a credential
-    [Fact]
+    [WindowsFact]
     public async Task AN_HTTPS_REQUEST_FROM_THE_CHILD_GETS_ITS_ANSWER()
     {
         using var server = LoopbackHttps.Start();
@@ -133,14 +133,14 @@ public sealed class SandboxLaunchTests : IDisposable
         Assert.Contains("200 exit 0", r.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_SAME_WORDS_ON_STDOUT_APPEND_NOTHING()
     {
         var r = await Run("'PermissionDenied UnauthorizedAccessException MSB3021'");
         Assert.DoesNotContain("sandbox:", r.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_READ_OUTSIDE_IS_NOT_LIMITED()
     {
         File.WriteAllText(Path.Combine(Outside, "notes.txt"), "readable");
@@ -150,7 +150,7 @@ public sealed class SandboxLaunchTests : IDisposable
     }
 
     //cmd runs ahead of PowerShell, so a quote, a pipe, a percent or an ampersand in the command must reach PowerShell untouched
-    [Fact]
+    [WindowsFact]
     public async Task NON_ASCII_AND_CMD_METACHARACTERS_COME_BACK_INTACT()
     {
         var r = await Run("'héllo 日本'; Write-Output \"a | b & c > d %PATH% ^e\"; Write-Progress -Activity busy; 'done'");
@@ -160,14 +160,14 @@ public sealed class SandboxLaunchTests : IDisposable
         Assert.DoesNotContain("CLIXML", r.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task TEMP_IS_THE_PROCESS_FOLDER()
     {
         var r = await Run("$env:TEMP; $env:TMP");
         Assert.Equal([_state.Temp!, _state.Temp!], r.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray());
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_CHILD_STARTS_NO_BUILD_SERVER()
     {
         var r = await Run("$env:UseSharedCompilation; $env:MSBUILDDISABLENODEREUSE; $env:DOTNET_CLI_USE_MSBUILD_SERVER");
@@ -175,7 +175,7 @@ public sealed class SandboxLaunchTests : IDisposable
     }
 
     //a compiler server left at low integrity takes the user's next build over its shared pipe and cannot write that build's output
-    [Fact]
+    [WindowsFact]
     public async Task A_SANDBOXED_BUILD_LEAVES_NO_LOW_COMPILER_SERVER_AND_THE_NEXT_BUILD_OUTSIDE_SUCCEEDS()
     {
         File.WriteAllText(Path.Combine(Project, "app.csproj"),
@@ -199,7 +199,7 @@ public sealed class SandboxLaunchTests : IDisposable
     }
 
     //a low-labelled image starts low for every later process, so the session's end must leave nothing low and the user's own build after it must start medium
-    [Fact]
+    [WindowsFact]
     public async Task THE_END_OF_THE_SESSION_UNPLANTS_AND_A_BUILD_AFTER_IT_STARTS_AT_MEDIUM()
     {
         File.WriteAllText(Path.Combine(Project, "app.csproj"),
@@ -255,7 +255,7 @@ public sealed class SandboxLaunchTests : IDisposable
         return low;
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_CHILD_PAST_ITS_TIMEOUT_IS_KILLED_WITH_ITS_TREE()
     {
         var pidFile = Path.Combine(Project, "pid.txt");
@@ -274,7 +274,7 @@ public sealed class SandboxLaunchTests : IDisposable
     }
 
     //a tree kill follows parent links, so a grandchild whose parent already exited is reached through the job alone
-    [Fact]
+    [WindowsFact]
     public async Task A_BACKGROUND_TASK_RUNS_IN_ITS_JOB_AND_ITS_KILL_ENDS_A_GRANDCHILD_WHOSE_PARENT_EXITED()
     {
         using var tasks = new BackgroundTasks();
@@ -316,7 +316,7 @@ public sealed class SandboxLaunchTests : IDisposable
     }
 
     //a second child must not inherit the first's pipe ends, or it holds the first's output open
-    [Fact]
+    [WindowsFact]
     public async Task A_CHILD_STARTED_DURING_ANOTHER_HOLDS_NONE_OF_ITS_PIPES()
     {
         var started = Path.Combine(Project, "slow-started.txt");
@@ -331,7 +331,7 @@ public sealed class SandboxLaunchTests : IDisposable
         Assert.DoesNotContain(ShellTool.PipeHeldNote, done.Text, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public void THE_OFF_PATH_KEEPS_TODAY_S_START_AND_PRELUDE()
     {
         var psi = ShellTool.StartInfo("'x'", _root);
@@ -344,7 +344,7 @@ public sealed class SandboxLaunchTests : IDisposable
         Assert.Equal("$OutputEncoding = [Text.Encoding]::UTF8;\n'x'", PowerShellUtf8.WithPrelude("'x'", sandbox: true));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_STATE_THAT_IS_OFF_TAKES_THE_OFF_PATH()
     {
         using var off = new SandboxState(Project, Path.Combine(_root, "home"), []);
@@ -356,7 +356,7 @@ public sealed class SandboxLaunchTests : IDisposable
     }
 
     //the planted label makes windows read a project script as the internet zone, so the machine's own policy would refuse it
-    [Theory]
+    [WindowsTheory]
     [InlineData("RemoteSigned")]
     [InlineData("Restricted")]
     public async Task A_PROJECT_SCRIPT_RUNS_WHATEVER_THE_MACHINE_POLICY(string policy)

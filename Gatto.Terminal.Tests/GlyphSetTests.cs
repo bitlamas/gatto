@@ -33,6 +33,19 @@ public class GlyphSetTests
         Assert.Same(GlyphSet.Ascii, GlyphSet.Resolve(GlyphMode.Auto, Env("WT_SESSION", null)));
     }
 
+    //a Linux terminal sets neither Windows variable, and the bare text console can't draw the set
+    [Theory]
+    [InlineData("foot", false)]
+    [InlineData("xterm-256color", false)]
+    [InlineData("linux", true)]
+    [InlineData("dumb", true)]
+    [InlineData("", true)]
+    public void ON_LINUX_THE_TERMINAL_IS_NAMED_BY_TERM(string term, bool ascii)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Assert.Equal(ascii, ReferenceEquals(GlyphSet.Resolve(GlyphMode.Auto, Env("TERM", term)), GlyphSet.Ascii));
+    }
+
     //the pair that steps a setting, one glyph per set, and the ascii twin stays two cells
     [Fact]
     public void THE_LEFT_RIGHT_PAIR_IS_IN_BOTH_SETS()

@@ -131,15 +131,15 @@ internal static class ShelfFixtures
 
     //one model's two quants in two folders, the local shelf's grouped row
     public static IReadOnlyList<FoundModel> GroupedScan() => LocalScan(
-        (@"C:\models\Qwen3-8B-Q4_K_M.gguf", "qwen3", "8B", 5),
-        (@"D:\weights\Qwen3-8B-Q8_0.gguf", "qwen3", "8B", 9));
+        (OsPath.Of(@"C:\models\Qwen3-8B-Q4_K_M.gguf"), "qwen3", "8B", 5),
+        (OsPath.Of(@"D:\weights\Qwen3-8B-Q8_0.gguf"), "qwen3", "8B", 9));
 
     //a flow over found files, answered to the local shelf from gatto model's Hub landing
     public static (SetupFlow Flow, SetupScreen.Choice Shelf) LocalFlow(params (string, string?, string?, int)[] files)
     {
         var probes = new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             Snapshot = Snapshot("unified"),
             Found = LocalScan(files),
         };

@@ -7,7 +7,7 @@ internal static class MachineFacts
 {
     //compute the column from the labels, a longer label moves it and nothing has to be told twice
     private static readonly string[] Labels =
-        ["memory", "graphics", "on the card", "in memory", "models", "gatto", "cpu", "windows"];
+        ["memory", "graphics", "on the card", "in memory", "models", "gatto", "cpu", "windows", "system"];
 
     //the face splits a row at this column, so it is shared rather than private, two constants would be two answers
     internal static readonly int Column = Labels.Max(l => l.Length) + 3;
@@ -49,8 +49,8 @@ internal static class MachineFacts
         Fact("memory", $"{Gb(hw.InstalledBytes ?? hw.OsVisibleBytes)} installed"),
         Fact("models", (compact ? "run from memory: " : "run from system memory: ") + Gb(c.RamBudgetBytes)
             + (compact
-                ? ", half free for Windows, browser, apps"
-                : ", half kept free for Windows, browser and other apps")),
+                ? $", half free for {Gatto.Core.OsWords.Os}, browser, apps"
+                : $", half kept free for {Gatto.Core.OsWords.Os}, browser and other apps")),
     ];
 
     private static IReadOnlyList<SetupRow> Unified(
@@ -77,16 +77,16 @@ internal static class MachineFacts
                 : "the graphics chip draws from it as needed")),
             Fact("models", $"up to about {Gb(c.GpuBudgetBytes)}" + (c.Bound == BudgetBound.OsFloor
                 ? compact
-                    ? ", limited by what Windows needs"
-                    : $", limited by what Windows needs from {Gb(hw.OsVisibleBytes)}"
+                    ? $", limited by what {Gatto.Core.OsWords.Os} needs"
+                    : $", limited by what {Gatto.Core.OsWords.Os} needs from {Gb(hw.OsVisibleBytes)}"
                 : compact
                     ? $", {Gb(c.ReserveBytes)} kept for the engine"
                     : $", gatto keeps {Gb(c.ReserveBytes)} of the share for the engine")),
-            Fact("windows", $"sees {Gb(hw.OsVisibleBytes)}; " + (carved
+            Fact(Gatto.Core.OsWords.Say("windows", "system"), $"sees {Gb(hw.OsVisibleBytes)}; " + (carved
                 ? compact
-                    ? "half stays free for Windows, browser and other apps"
-                    : "half of that stays free for Windows, browser and other apps"
-                : $"at least {Gb(free)} stays free for Windows, browser and other apps")),
+                    ? $"half stays free for {Gatto.Core.OsWords.Os}, browser and other apps"
+                    : $"half of that stays free for {Gatto.Core.OsWords.Os}, browser and other apps"
+                : $"at least {Gb(free)} stays free for {Gatto.Core.OsWords.Os}, browser and other apps")),
         ];
     }
 
@@ -126,8 +126,8 @@ internal static class MachineFacts
             : $"the graphics chip can reach only {Gb(hw.GraphicsMemoryBytes ?? 0)} of it")),
         Fact("models", (compact ? "run from memory: " : "run from system memory: ") + Gb(c.RamBudgetBytes)
             + (compact
-                ? ", half free for Windows, browser, apps"
-                : ", half kept free for Windows, browser and other apps")),
+                ? $", half free for {Gatto.Core.OsWords.Os}, browser, apps"
+                : $", half kept free for {Gatto.Core.OsWords.Os}, browser and other apps")),
     ];
 
     //put any wrapped remainder under the text column, and highlight the GB figures, the goldens would match either way

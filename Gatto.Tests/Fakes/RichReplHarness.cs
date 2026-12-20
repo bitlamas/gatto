@@ -347,6 +347,7 @@ public sealed class RichReplHarness
         var ended = run.IsCompleted && !cts.IsCancellationRequested;
         cts.Cancel();
         try { await run; }
+        catch (Exception) when (!held && !ended) { }   //what a stalled session throws while it is stopped hides the stall, and the frame below shows it
         finally { Keys.Close(); }
         if (!held)
             throw new TimeoutException(

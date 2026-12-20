@@ -16,10 +16,10 @@ public static class ItemRender
     //the open circle against the prose marker's filled one. both take the set's glyph, so the pair stays tellable apart in the fallback
     public static string ToolMarkerOf(GlyphSet? glyphs) => (glyphs ?? GlyphSet.Unicode).Ring;
 
-    //only a shell command is PowerShell, so it gets syntax colour on a truecolour terminal
+    //only a shell command is code, so it gets syntax colour on a truecolour terminal
     public static string PaintToolArgs(string name, string args, Theme theme) =>
         name == "shell" && args.Length > 0 && theme.TrueColor
-            ? theme.PaintRuns(SyntaxHighlight.Runs(args, SyntaxHighlight.Roles(CodeLanguage.PowerShell, args), 0, args.Length), Theme.ToolArgs, CodeLanguage.PowerShell)
+            ? theme.PaintRuns(SyntaxHighlight.Runs(args, SyntaxHighlight.Roles(SyntaxHighlight.CommandLanguage, args), 0, args.Length), Theme.ToolArgs, SyntaxHighlight.CommandLanguage)
             : theme.Paint(args, Theme.ToolArgs);
 
     //a bound on an argument preview far past any window width. the row is cut at the window edge, and this only stops a runaway argument
@@ -688,7 +688,7 @@ public static class ItemRender
     //the one path-shortening rule for every surface that shows a file path, so no second copy of it appears
     public static string RelativePath(string path, string? cwd = null) => Relativize(path, cwd ?? SafeCwd());
 
-    //a path under the working directory renders relative to it, and anything else stays absolute. the match ignores case, and the result is display only
+    //a path under the working directory renders relative to it, and anything else stays absolute. the case is matched as the system matches it, since a prompt shows this path to the person who approves it
     private static string Relativize(string path, string cwd)
     {
         if (cwd.Length == 0) return path;
@@ -699,7 +699,7 @@ public static class ItemRender
             var root = Path.GetFullPath(cwd);
             if (root.Length == 0) return path;
             if (root[^1] != Path.DirectorySeparatorChar) root += Path.DirectorySeparatorChar;
-            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full[root.Length..] : path;
+            return full.StartsWith(root, Gatto.Core.PathCase.Comparison) ? full[root.Length..] : path;
         }
         catch (Exception) { return path; }   //an unparseable path is still worth showing verbatim
     }

@@ -158,7 +158,7 @@ public class ModelSwitchTests : IDisposable
         CreateModel("qwen3.6-35b", "C:\\models\\qwen.gguf");
         var armedModel = Model.Load(_modelsDir, "qwen3.6-35b");
 
-        var unknownPath = "C:\\some\\other\\path\\mysterious-model-2.5-100b.gguf";
+        var unknownPath = OsPath.Of("C:\\some\\other\\path\\mysterious-model-2.5-100b.gguf");
         var loaded = new LoadedModel(unknownPath, 4096);
 
         var mismatch = ModelSwitch.DescribeProbe(armedModel, loaded, _modelsDir);

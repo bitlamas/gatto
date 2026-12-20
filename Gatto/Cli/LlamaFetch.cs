@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 
 namespace Gatto.Cli;
@@ -61,6 +62,7 @@ internal static class LlamaFetch
         try
         {
             Directory.CreateDirectory(root);
+            if (IsGzip(zipPath)) return ExtractTar(zipPath, root, expectServer);
             using var archive = ZipFile.OpenRead(zipPath);
 
             //every entry is checked against the destination before a byte is written. the compare is on the full path, so a same-prefix sibling is outside
@@ -111,6 +113,85 @@ internal static class LlamaFetch
                 : Refuse(root, "the download extracted without leaving a server behind, so nothing was kept.");
         }
         catch (Exception ex) { return Refuse(root, $"couldn't read the download: {ex.Message}"); }
+    }
+
+    //the Linux releases are .tar.gz. read from the bytes, so the name is free
+    internal static bool IsGzip(string path)
+    {
+        using var file = File.OpenRead(path);
+        return file.ReadByte() == 0x1f && file.ReadByte() == 0x8b;
+    }
+
+    //the zip's rules, and one more for links: the libraries ship as chains of them, and only a link to a plain name in its own folder is taken
+    private static EngineFetch ExtractTar(string tarPath, string root, bool expectServer)
+    {
+        var server = Gatto.Core.Acquire.LlamaSiblings.ServerName;
+        var fence = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+
+        //the whole archive is read once before a byte is written, as with the zip
+        var servers = new List<string>();
+        foreach (var (entry, rel) in TarEntries(tarPath))
+        {
+            if (!Path.GetFullPath(Path.Combine(root, rel)).StartsWith(fence, Gatto.Core.PathCase.Comparison))
+                return Refuse(root,
+                    $"the download contains a file that would be written outside gatto's own "
+                    + $"folder ({entry.Name}), so nothing was extracted.");
+            var link = entry.EntryType == TarEntryType.SymbolicLink;
+            if (link ? !IsPlainName(entry.LinkName) : entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                return Refuse(root, $"the download contains a link or a special file gatto doesn't accept ({entry.Name}), so nothing was extracted.");
+            if (Path.GetFileName(rel) == server && !link) servers.Add(rel);
+        }
+        var wanted = expectServer ? 1 : 0;
+        if (servers.Count != wanted)
+            return Refuse(root, $"the download contains {servers.Count} copies of {server} and gatto expected {wanted}, so nothing was extracted.");
+
+        var from = expectServer ? servers[0][..^server.Length] : "";
+        var links = new List<(string Name, string Target)>();
+        foreach (var (entry, rel) in TarEntries(tarPath))
+        {
+            if (!rel.StartsWith(from, StringComparison.Ordinal)) continue;
+            var name = Path.GetFileName(rel);
+            if (entry.EntryType == TarEntryType.SymbolicLink) { links.Add((name, entry.LinkName)); continue; }
+
+            var target = Path.Combine(root, name);
+            File.Delete(target);   //an earlier fetch may have left a link here, and writing would go through it
+            var how = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows()) how.UnixCreateMode = Mode(entry.Mode);
+            using var file = new FileStream(target, how);
+            entry.DataStream?.CopyTo(file);
+        }
+        //links go last, so no file is ever written through one, and none may take the name of a file that arrived
+        foreach (var (name, to) in links)
+        {
+            var at = new FileInfo(Path.Combine(root, name));
+            if (at.Exists && at.LinkTarget is null)
+                return Refuse(root, $"the download holds {name} twice, so nothing was kept.");
+            at.Delete();
+            File.CreateSymbolicLink(at.FullName, to);
+        }
+        return new EngineFetch(expectServer ? Path.Combine(root, server) : root, null);
+    }
+
+    //the files and links with their names written with slashes. folders are skipped, nothing is extracted for them
+    private static IEnumerable<(TarEntry Entry, string Rel)> TarEntries(string path)
+    {
+        using var file = File.OpenRead(path);
+        using var gzip = new GZipStream(file, CompressionMode.Decompress);
+        using var tar = new TarReader(gzip);
+        while (tar.GetNextEntry() is { } entry)
+            if (entry.EntryType is not (TarEntryType.Directory or TarEntryType.GlobalExtendedAttributes))
+                yield return (entry, entry.Name.Replace('\\', '/'));
+    }
+
+    private static bool IsPlainName(string name) =>
+        name.Length > 0 && name is not ("." or "..") && !name.Contains('/') && !name.Contains('\\');
+
+    //only whether a file runs is taken from the archive, never who may write it or a setuid bit
+    private static UnixFileMode Mode(UnixFileMode archived)
+    {
+        const UnixFileMode read = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+        return (archived & UnixFileMode.UserExecute) == 0 ? read
+            : read | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
     }
 
     //every refusal deletes the destination, and the delete's own failure is swallowed so it cannot bury the sentence

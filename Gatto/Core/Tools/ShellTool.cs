@@ -22,23 +22,24 @@ public sealed class ShellTool : ITool
     public const string ForegroundNote = "(background is not available here; the command ran in the foreground)";
 
     public string Name => "shell";
-    public string Description => "Run a PowerShell command in the working directory; timeout_ms defaults to 120000 in the foreground, background true returns at once and the output arrives when the command ends, so a long command goes in the background.";
+    public string Description => "Run a " + (OperatingSystem.IsWindows() ? "PowerShell" : "bash") + " command in the working directory; timeout_ms defaults to 120000 in the foreground, background true returns at once and the output arrives when the command ends, so a long command goes in the background.";
     public JsonElement ParametersSchema => ToolArgs.Schema("""
         {"type":"object","properties":{"command":{"type":"string"},"timeout_ms":{"type":"integer"},"background":{"type":"boolean"}},"required":["command"]}
         """);
 
     private static readonly Lazy<string> Exe = new(() =>
     {
+        if (!OperatingSystem.IsWindows()) return File.Exists("/bin/bash") ? "/bin/bash" : "bash";
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
             if (dir.Length > 0 && File.Exists(Path.Combine(dir.Trim(), "pwsh.exe")))
                 return "pwsh.exe";
         return "powershell.exe";
     });
 
-    //the PowerShell every shell call runs, which a check names beside what its script printed
+    //the shell every call runs, which a check names beside what its script printed
     internal static string ExeName => Exe.Value;
 
-    //the PowerShell start settings, in one place a test can read. stdin is redirected and closed right away, so a command that reads it gets an EOF at once
+    //the shell's start settings, in one place a test can read. stdin is redirected and closed right away, so a command that reads it gets an EOF at once
     internal static ProcessStartInfo StartInfo(string command, string cwd,
         Gatto.Core.SessionIdentity? session = null)
     {
@@ -66,6 +67,13 @@ public sealed class ShellTool : ITool
             psi.Environment.Remove(Gatto.Core.SessionIdentity.IdVariable);
             psi.Environment.Remove(Gatto.Core.SessionIdentity.StartVariable);
             psi.Environment.Remove(Gatto.Core.SessionIdentity.NameVariable);
+        }
+        if (!OperatingSystem.IsWindows())
+        {
+            //no startup file of the user's runs, so a command means the same on every machine. BASH_ENV would name one even here
+            psi.Environment.Remove("BASH_ENV");
+            foreach (var arg in new[] { "--noprofile", "--norc", "-c", command }) psi.ArgumentList.Add(arg);
+            return psi;
         }
         psi.ArgumentList.Add("-NoProfile");
         psi.ArgumentList.Add("-NonInteractive");
@@ -108,7 +116,17 @@ public sealed class ShellTool : ITool
             var launch = Gatto.Core.Sandbox.SandboxLaunch.Start(box, startInfo, PowerShellUtf8.WithPrelude(command, sandbox: true));
             return new Started(launch.Process, launch.Stdout, launch.Stderr, launch, launch.JobHandle, box.Project ?? ctx.Cwd, box.Roots, box.Scratch);
         }
+        if (OperatingSystem.IsLinux() && ctx.Sandbox is { On: true } wall)
+        {
+            var behind = wall.LaunchLinux(startInfo);
+            behind.StandardInput.Close();
+            return new Started(behind, behind.StandardOutput, behind.StandardError, null, null, wall.Project ?? ctx.Cwd, wall.Roots);
+        }
+        //a question such as sudo's for a password would go unseen, and the keys typed to it would reach gatto as a message
+        if (!OwnSession.Wrap(startInfo))
+            throw new InvalidOperationException("commands need the setsid program, which the util-linux package has");
         var proc = Process.Start(startInfo)!;
+        if (OperatingSystem.IsLinux()) ShellChildren.Add(proc);
         //stdin is closed at once, so a command that waits for input gets an EOF
         proc.StandardInput.Close();
         return new Started(proc, proc.StandardOutput, proc.StandardError, null, null, null, null);
@@ -136,6 +154,7 @@ public sealed class ShellTool : ITool
         catch (OperationCanceledException)
         {
             try { proc.Kill(entireProcessTree: true); } catch { }
+            OwnSession.End(proc.Id);
             if (ct.IsCancellationRequested) throw;
             timedOut = true;
             //the kill returns before the exit, and the exit code is read below, so wait for it under the drain's own bound
@@ -175,6 +194,8 @@ public sealed class ShellTool : ITool
                 IsError: true, Gloss: TimedOutGloss);
         }
         var text = note + Compose(outText, errText, exit, pipeHeld, sandboxProject, sandboxRoots, scratch: scratch);
+        if (sandboxProject is not null && !OperatingSystem.IsWindows() && Gatto.Core.Sandbox.SandboxRefusal.LeavesRunning(command))
+            text += Environment.NewLine + Gatto.Core.Sandbox.SandboxRefusal.EndedLine;
         return new ToolResult(text, IsError: exit != 0, Gloss: $"exit {exit}");
     }
 
@@ -187,7 +208,8 @@ public sealed class ShellTool : ITool
         var sb = new StringBuilder(outText);
         if (errText.Length > 0) sb.AppendLine().AppendLine(StderrMarker).Append(errText);
         //the model reads why the write failed, the error itself stays and so does the exit code's verdict
-        if (sandboxProject is not null && Gatto.Core.Sandbox.SandboxRefusal.Note(errText, sandboxProject, sandboxRoots, scratch) is { } refusal)
+        if (sandboxProject is not null && (OperatingSystem.IsLinux() ? Gatto.Core.Sandbox.SandboxRefusal.LinuxNote(errText, sandboxProject, sandboxRoots?[^1])
+                : Gatto.Core.Sandbox.SandboxRefusal.Note(errText, sandboxProject, sandboxRoots, scratch)) is { } refusal)
             sb.AppendLine().Append(refusal);
         if (pipeHeld) sb.AppendLine().Append(PipeHeldNote);
         if (exitCode != 0 && !timedOut) sb.AppendLine().Append($"(exit code {exitCode})");   //a killed command's exit code is gatto's

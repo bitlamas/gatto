@@ -201,6 +201,9 @@ internal interface ISetupProbes
     //is this gatto installed where a terminal can find it. read-only, since the install itself is applied at the one apply point
     (InstallState State, string Dir) InstallStatus();
 
+    //whether only a terminal opened after the install finds gatto, and the startup file that has to change for it, null where none does
+    (bool NewTerminal, string? StartupFile) InstallFinds() => (true, null);
+
     //the installed copy's version, or null when it cannot be read. required rather than defaulted, so a probe cannot silently skip the offer
     string? InstalledVersion();
 

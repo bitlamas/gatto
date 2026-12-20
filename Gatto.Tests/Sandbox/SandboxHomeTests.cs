@@ -25,7 +25,7 @@ public sealed class SandboxHomeTests : IDisposable
         Assert.False(SandboxGrants.Holds(unplanted));
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_PROJECT_THAT_HOLDS_THE_HOME_DOES_NOT_START_AND_PLANTS_NOTHING()
     {
         var project = Made("user");
@@ -33,7 +33,7 @@ public sealed class SandboxHomeTests : IDisposable
         Refused(state, $"sandbox did not start: {project} holds gatto's own folder", project);
     }
 
-    [Fact]
+    [WindowsFact]
     public void THE_HOME_AS_THE_PROJECT_AND_A_FOLDER_INSIDE_IT_DO_NOT_START()
     {
         var home = Made("home");
@@ -44,7 +44,7 @@ public sealed class SandboxHomeTests : IDisposable
         Refused(under, $"sandbox did not start: {inside} is inside gatto's own folder", inside);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_REPOSITORY_ROOT_ABOVE_THE_LAUNCH_FOLDER_THAT_HOLDS_THE_HOME_DOES_NOT_START()
     {
         var repo = Made("repo");
@@ -53,7 +53,7 @@ public sealed class SandboxHomeTests : IDisposable
         Refused(state, $"sandbox did not start: {repo} holds gatto's own folder", repo);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_GRANT_THAT_HOLDS_THE_HOME_DOES_NOT_START_AND_A_GRANT_INSIDE_THE_HOME_DOES()
     {
         var home = Made("u", "home");
@@ -64,7 +64,7 @@ public sealed class SandboxHomeTests : IDisposable
         Assert.True(started.TurnOn("--sandbox"), started.Line);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_HOME_REACHED_THROUGH_A_JUNCTION_IS_STILL_SEEN()
     {
         var project = Made("p");
@@ -73,7 +73,7 @@ public sealed class SandboxHomeTests : IDisposable
         Refused(state, $"sandbox did not start: {project} holds gatto's own folder", project);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_SHARED_ROOT_THAT_HOLDS_THE_HOME_DOES_NOT_START()
     {
         var nuget = Made("n");

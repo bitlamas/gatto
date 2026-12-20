@@ -19,12 +19,16 @@ public class ProcessStartCensusTests
     private static readonly Dictionary<string, int> Pins = new(StringComparer.Ordinal)
     {
         ["Gatto/Cli/BrowserOpen.cs"] = 1,
+        ["Gatto/Cli/Install/SelfInstall.cs"] = 1,
         ["Gatto/Cli/Install/UninstallCommand.cs"] = 1,
         ["Gatto/Cli/PageOpen.cs"] = 1,
         ["Gatto/Cli/Update/UpdateSeam.cs"] = 1,
         ["Gatto/Core/Acquire/LlamaServerProbe.cs"] = 1,
         ["Gatto/Core/Hardware/HardwareProbe.cs"] = 1,
+        ["Gatto/Core/Home/KeyringSeal.cs"] = 1,
+        ["Gatto/Core/Sandbox/LinuxSandbox.cs"] = 1,
         ["Gatto/Core/Tools/ShellTool.cs"] = 1,
+        ["Gatto/Repl/Input/LinuxClipboardImages.cs"] = 1,
         ["Gatto/Roles/Serve/ServeManager.cs"] = 2,
     };
 
@@ -35,8 +39,8 @@ public class ProcessStartCensusTests
     [
         new("Gatto/Cli/Install/UninstallCommand.cs", "System.Diagnostics.Process.Start(psi);",
             "uninstall's self-delete helper waits for gatto to exit and then removes the install folder, so it must outlive gatto"),
-        new("Gatto/Cli/BrowserOpen.cs", "Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });",
-            "a login page opens in the user's own browser, a program gatto hands the url to and never bounds"),
+        new("Gatto/Cli/BrowserOpen.cs", "Process.Start(Opener(url));",
+            "a page opens in the user's own browser, a program gatto hands the url to and never bounds"),
         new("Gatto/Cli/PageOpen.cs", "Process.Start(new ProcessStartInfo(page) { UseShellExecute = true });",
             "a run's page opens in the user's own browser, a program gatto hands the path to and never bounds"),
     ];

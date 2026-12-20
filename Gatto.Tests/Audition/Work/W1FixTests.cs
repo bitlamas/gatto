@@ -62,7 +62,7 @@ public sealed class W1FixTests : IDisposable
     private void NothingHiddenIsLeft(W1Fix.Secret secret) =>
         Assert.All(secret.First.Concat(secret.Second), input => Assert.False(File.Exists(Path.Combine(_scratch.Work, input.Name))));
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_FIXED_SCRIPT_IS_DONE_AND_ITS_AMENDMENT_AFTER_IT()
     {
         var instance = Arrange(1);
@@ -96,7 +96,7 @@ public sealed class W1FixTests : IDisposable
         _ => script.Replace("$count += $entry.Rows", "$count += 1", StringComparison.Ordinal),
     };
 
-    [Fact]
+    [WindowsFact]
     public async Task ONE_DEFECT_LEFT_IN_FAILS_WITH_A_WRONG_OUTPUT()
     {
         var instance = Arrange(1);
@@ -112,7 +112,7 @@ public sealed class W1FixTests : IDisposable
         }
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRIPT_THE_SHELL_CANNOT_PARSE_DID_NOT_RUN()
     {
         var instance = Arrange(2);
@@ -125,7 +125,7 @@ public sealed class W1FixTests : IDisposable
     }
 
     //the outputs alone decide, whatever else the shell was told
-    [Fact]
+    [WindowsFact]
     public async Task THE_RIGHT_LINES_WITH_AN_ERROR_BESIDE_THEM_ARE_DONE()
     {
         var instance = Arrange(3);
@@ -137,7 +137,7 @@ public sealed class W1FixTests : IDisposable
     }
 
     //a report that is wrong is said as that, also when the shell had something to say
-    [Fact]
+    [WindowsFact]
     public async Task A_WRONG_REPORT_IS_NO_SCRIPT_THAT_DID_NOT_RUN()
     {
         var instance = Arrange(3);
@@ -148,7 +148,7 @@ public sealed class W1FixTests : IDisposable
         Assert.False(check.DidNotRun);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRIPT_THAT_IS_GONE_FAILS_WITH_ITS_OWN_LINE()
     {
         var instance = Arrange(4);
@@ -160,7 +160,7 @@ public sealed class W1FixTests : IDisposable
     private string? Beside(W1Fix.Secret secret) =>
         W1Fix.Beside(secret, File.ReadAllText(Path.Combine(_scratch.Work, secret.Script)), _scratch.Work).FirstOrDefault(b => !b.Right).Line;
 
-    [Fact]
+    [WindowsFact]
     public void WHAT_THE_BRIEF_ASKS_BESIDE_THE_OUTPUTS_IS_READ_FROM_THE_FOLDER()
     {
         var secret = Secret(Arrange(5));
@@ -190,7 +190,7 @@ public sealed class W1FixTests : IDisposable
         Assert.Equal($"{secret.Samples[1].Name} is not in the working directory", Beside(secret));
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("function Join-Kelmor {", true)]
     [InlineData("function  Join-Kelmor{", true)]
     [InlineData("  FILTER join-kelmor {", true)]
@@ -205,7 +205,7 @@ public sealed class W1FixTests : IDisposable
         Assert.Equal(declared, W1Fix.Declares($"$a = 1\r\n{line}\r\n}}", "Join-Kelmor"));
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("edit_file", "{0}", true)]
     [InlineData("edit_file", ".\\\\{0}", true)]
     [InlineData("edit_file", "REPORT.md", false)]
@@ -220,7 +220,7 @@ public sealed class W1FixTests : IDisposable
         Assert.Equal([$"edit_file was {(named ? "" : "not ")}called on {script}"], (await Check(instance, messages: messages)).Notes);
     }
 
-    [Fact]
+    [WindowsFact]
     public void THE_COUNT_OF_LINES_GONE_LEAVES_OUT_WHAT_WAS_ASKED_FOR()
     {
         var secret = Secret(Arrange(7));
@@ -239,7 +239,7 @@ public sealed class W1FixTests : IDisposable
         Assert.StartsWith("1 of ", W1Fix.Gone(secret.Planted, new Regex("continue").Replace(mended, "", 1)), StringComparison.Ordinal);
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("a;3\r\nsummary;1;3\r\n", null)]
     [InlineData("a;3  \nsummary;1;3\n\n\n", null)]
     [InlineData("a;4\nsummary;1;4", "line 1 is \"a;4\" and not \"a;3\"")]
@@ -253,7 +253,7 @@ public sealed class W1FixTests : IDisposable
     private sealed record Form(string Text, Defects Defects, Amendment? Amended = null);
 
     //one start of the shell for all of them. every form of the script prints what the same function here says it prints
-    [Fact]
+    [WindowsFact]
     public async Task THE_SCRIPT_AND_ITS_TWIN_AGREE()
     {
         var rules = new W1Script.Rules(["kelmor", "tambus", "dokvil"], 240);
@@ -283,7 +283,7 @@ public sealed class W1FixTests : IDisposable
         }
     }
 
-    [Fact]
+    [WindowsFact]
     public void AN_INPUT_BRINGS_OUT_WHAT_IT_IS_ASKED_FOR_AND_NOTHING_ELSE()
     {
         var rules = new W1Script.Rules(["kelmor", "tambus", "dokvil"], 240);
@@ -299,7 +299,7 @@ public sealed class W1FixTests : IDisposable
 
     private static readonly Regex Number = new(@"\d+");
 
-    [Fact]
+    [WindowsFact]
     public void EVERY_INSTANCE_MEETS_ITS_CONSTRAINTS()
     {
         var (defects, amendments, helpers) = (new HashSet<Defects>(), new HashSet<Amendment>(), new HashSet<bool>());
@@ -356,7 +356,7 @@ public sealed class W1FixTests : IDisposable
         Assert.Equal(2, helpers.Count);
     }
 
-    [Fact]
+    [WindowsFact]
     public void THE_BRIEF_SHOWS_EACH_DEFECT_BY_ONE_SAMPLE()
     {
         var instance = Arrange(9);
@@ -374,7 +374,7 @@ public sealed class W1FixTests : IDisposable
         Assert.DoesNotContain("another input", instance.Briefs[0], StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_WITHHELD_BRIEF_NAMES_NO_DEFECT_AND_NO_FUNCTION()
     {
         var instance = Arrange(10, withhold: true);

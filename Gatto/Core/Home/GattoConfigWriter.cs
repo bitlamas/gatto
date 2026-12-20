@@ -181,14 +181,23 @@ public static class GattoConfigWriter
         if (OperatingSystem.IsWindows())
             targetExplicitRules = CaptureExplicitAcl(path, out targetAccessRulesProtected);
 
-        var tmp = path + ".tmp";
+        //a link a dotfile manager made stays a link, and the file it names is the one replaced
+        var target = OperatingSystem.IsWindows() ? path : File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
+        var tmp = target + ".tmp";
         try
         {
-            File.WriteAllText(tmp, root.ToJsonString(WriteOptions));
+            if (OperatingSystem.IsWindows()) File.WriteAllText(tmp, root.ToJsonString(WriteOptions));
+            else
+            {
+                //the folder decides on Linux whether a file may be replaced, so one made read-only has to be asked
+                var mode = File.GetUnixFileMode(target);
+                if ((mode & UnixFileMode.UserWrite) == 0) throw new UnauthorizedAccessException("it is read-only");
+                OwnerOnly.WriteText(tmp, root.ToJsonString(WriteOptions), mode);
+            }
             //a Move(overwrite) on NTFS gives the destination the source's descriptor, so the ACEs are stamped on the temp file first
             if (targetExplicitRules is { Length: > 0 } rules && OperatingSystem.IsWindows())
                 ApplyExplicitAcl(tmp, rules, targetAccessRulesProtected);
-            File.Move(tmp, path, overwrite: true);
+            File.Move(tmp, target, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

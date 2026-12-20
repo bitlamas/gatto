@@ -42,7 +42,7 @@ public sealed class PreflightTests : IDisposable
         return port;
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_MACHINE_THAT_CAN_DO_BOTH_PASSES()
     {
         var port = 0;
@@ -53,7 +53,7 @@ public sealed class PreflightTests : IDisposable
         await Assert.ThrowsAsync<SocketException>(() => client.ConnectAsync(IPAddress.Loopback, port));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_MACHINE_THAT_REFUSES_SCRIPTS_IS_SAID_WITH_ITS_POLICIES()
     {
         var found = await Run(Policy("Restricted"));
@@ -69,7 +69,7 @@ public sealed class PreflightTests : IDisposable
     }
 
     //a script that fails for a reason of its own is no matter of policy, and one that ends well without its word didn't run as written
-    [Theory]
+    [WindowsTheory]
     [InlineData("throw 'the disk is full'", "the disk is full")]
     [InlineData("Write-Output 'another word'", "failed and said nothing")]
     [InlineData("", "failed and said nothing")]
@@ -83,7 +83,7 @@ public sealed class PreflightTests : IDisposable
     }
 
     //the word is the first thing the run draws
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRIPT_THAT_SAYS_ITS_WORD_AND_FAILS_DID_NOT_RUN()
     {
         var found = await Run(Policy("Bypass"), script: $"Write-Output '{new Draw(1).Token()}'\nexit 3\n");
@@ -91,7 +91,7 @@ public sealed class PreflightTests : IDisposable
         Assert.Equal(Refusal.None, (await Run(Policy("Bypass"), script: $"Write-Output '{new Draw(1).Token()}'\n")).Refusal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_CALL_THAT_DOES_NOT_ARRIVE_REFUSES_NOTHING()
     {
         var found = await Run(Policy("Bypass"), port => (port, ClosedPort()));
@@ -100,7 +100,7 @@ public sealed class PreflightTests : IDisposable
     }
 
     //a proxy can answer in the service's place, and W4 would then talk to the proxy
-    [Fact]
+    [WindowsFact]
     public async Task AN_ANSWER_THAT_IS_NOT_THE_SERVICES_IS_NO_ARRIVAL()
     {
         using var other = new TcpListener(IPAddress.Loopback, 0);
@@ -118,11 +118,11 @@ public sealed class PreflightTests : IDisposable
     }
 
     //gatto's own service not answering is gatto's fault, and no sentence about this machine's shell follows from it
-    [Fact]
+    [WindowsFact]
     public async Task A_SERVICE_GATTO_CANNOT_REACH_ITSELF_IS_AN_EXCEPTION() =>
         await Assert.ThrowsAsync<SocketException>(() => Run(Policy("Bypass"), port => (ClosedPort(), port)));
 
-    [Fact]
+    [WindowsFact]
     public async Task A_FOLDER_THAT_CANNOT_TAKE_THE_GRANT_IS_A_REFUSAL_OF_ITS_OWN()
     {
         var found = await Run(root => SandboxState.ForScratchPlantedBy(root, folder => throw new SandboxPlantException(folder, new UnauthorizedAccessException("Access is denied"))));
@@ -132,7 +132,7 @@ public sealed class PreflightTests : IDisposable
         Assert.Empty(found.Policies);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_STOP_LEAVES_NOTHING()
     {
         using var stop = new CancellationTokenSource();

@@ -58,7 +58,7 @@ public sealed class ReadFileTool : ITool
     public async Task<ToolResult> ExecuteAsync(JsonElement args, IToolContext ctx, CancellationToken ct)
     {
         var path = ToolArgs.Resolve(ctx, ToolArgs.RequiredString(args, "path"));
-        if (!File.Exists(path)) throw new FileNotFoundException($"file not found: {path}");
+        if (!File.Exists(path)) throw new FileNotFoundException($"file not found: {path}" + Gatto.Core.Sandbox.SandboxRefusal.TmpNote(ctx.Sandbox, path));
         var offset = ToolArgs.OptionalInt(args, "offset");
         var limit = ToolArgs.OptionalInt(args, "limit");
         //refuse unusable bytes before reading the body, the loop turns the throw into an IsError result with this message

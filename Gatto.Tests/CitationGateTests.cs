@@ -303,7 +303,7 @@ public sealed class CitationGateTests
     public async Task TWO_SPELLINGS_OF_ONE_FILE_SHARE_ITS_THREE_NOTES(string first, string second)
     {
         var cwd = Path.Combine(Path.GetTempPath(), "gate-cwd");
-        var gate = new CitationGate(new CitationLedger(() => null), _ => "cite https://fab.com/x here", p => ToolArgs.Resolve(cwd, p)) { Armed = true };
+        var gate = new CitationGate(new CitationLedger(() => null), _ => "cite https://fab.com/x here", p => ToolArgs.Resolve(cwd, OsPath.Of(p))) { Armed = true };
 
         for (var i = 0; i < 3; i++) Assert.NotNull(await gate.OnToolResultAsync(Write(first)));
 

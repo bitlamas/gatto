@@ -83,4 +83,13 @@ public class LlamaServerProbeTests
         var r = LlamaServerProbe.Interpret(null, "", "", timedOut: true, vcRuntimeAbsent: false);
         Assert.Equal(ProbeShape.TimedOut, r.Shape);
     }
+
+    [Fact]
+    public void A_library_the_linux_loader_misses_is_named()
+    {
+        var r = LlamaServerProbe.Interpret(127, "", "llama-server: error while loading shared libraries: libcudart.so.12: cannot open shared object file: No such file or directory",
+            timedOut: false, vcRuntimeAbsent: false);
+        Assert.Equal(ProbeShape.DllNotFound, r.Shape);
+        Assert.Contains("libcudart.so.12", r.Detail, StringComparison.Ordinal);
+    }
 }

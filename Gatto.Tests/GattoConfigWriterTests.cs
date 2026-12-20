@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -319,13 +320,13 @@ public class GattoConfigWriterTests : IDisposable
     }
 
     //opening with FileShare.Read lets the read succeed and denies the move. the write phase fails, leaving the original intact and no temp file
-    [Fact]
+    [HeldFact]
     public void SetEndpointDefaultModel_WriteFailure_LeavesNoTempFileAndOriginalIntact()
     {
         const string original = """{"endpoints":{},"default_endpoint":"local","default_model":"orig"}""";
         var p = Write(original);
 
-        using (new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new Held(p))
         {
             Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetEndpointDefaultModel(_home, "local", "new-model"));
         }
@@ -471,5 +472,61 @@ public class GattoConfigWriterTests : IDisposable
         {
             Assert.Equal("local", GattoConfig.Load(_home).DefaultEndpoint);
         }
+    }
+
+    private static string LinuxHome(UnixFileMode mode, out string config)
+    {
+        var home = Directory.CreateTempSubdirectory("gatto-mode-").FullName;
+        config = Path.Combine(home, "gatto.json");
+        File.WriteAllText(config, "{}");
+        if (OperatingSystem.IsLinux()) File.SetUnixFileMode(config, mode);
+        return home;
+    }
+
+    //gatto.json can hold an api key, so a save keeps the mode its owner gave it
+    [LinuxTheory]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite)]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead)]
+    public void A_SAVE_KEEPS_THE_MODE_OF_THE_FILE(UnixFileMode mode)
+    {
+        var home = LinuxHome(mode, out var config);
+        GattoConfigWriter.SetWeightsRoot(home, "/w");
+        if (OperatingSystem.IsLinux()) Assert.Equal(mode, File.GetUnixFileMode(config));
+        Directory.Delete(home, recursive: true);
+    }
+
+    [LinuxFact]
+    public void A_SAVE_THROUGH_A_LINK_WRITES_THE_FILE_IT_NAMES_AND_KEEPS_THE_LINK()
+    {
+        var home = LinuxHome(UnixFileMode.UserRead | UnixFileMode.UserWrite, out var config);
+        var real = Path.Combine(home, "dotfiles.json");
+        File.Move(config, real);
+        File.CreateSymbolicLink(config, "dotfiles.json");
+        GattoConfigWriter.SetWeightsRoot(home, "/w");
+        Assert.Equal("dotfiles.json", new FileInfo(config).LinkTarget);
+        Assert.Contains("/w", File.ReadAllText(real), StringComparison.Ordinal);
+        Directory.Delete(home, recursive: true);
+    }
+
+    [LinuxFact]
+    public void A_READ_ONLY_FILE_IS_NOT_REPLACED()
+    {
+        var home = LinuxHome(UnixFileMode.UserRead, out var config);
+        Assert.Contains("read-only", Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetWeightsRoot(home, "/w")).Message, StringComparison.Ordinal);
+        Assert.Equal("{}", File.ReadAllText(config));
+        Directory.Delete(home, recursive: true);
+    }
+
+    [LinuxFact]
+    public void A_NEW_HOME_AND_ITS_SESSIONS_ARE_THE_OWNERS_ALONE()
+    {
+        var home = Path.Combine(Directory.CreateTempSubdirectory("gatto-mode-").FullName, "home");
+        GattoHome.EnsureInitialized(home);
+        new Gatto.Core.Session.SessionStore(home, home).WriteLines(["{}"]);
+        var session = Assert.Single(Directory.GetFiles(Path.Combine(home, "sessions")));
+        if (!OperatingSystem.IsLinux()) return;
+        const UnixFileMode others = UnixFileMode.GroupRead | UnixFileMode.OtherRead | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+        Assert.All([home, Path.Combine(home, "gatto.json"), session], f => Assert.Equal(UnixFileMode.None, File.GetUnixFileMode(f) & others));
+        Directory.Delete(Path.GetDirectoryName(home)!, recursive: true);
     }
 }

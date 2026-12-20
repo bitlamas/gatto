@@ -26,6 +26,52 @@ internal static class SandboxRefusal
 
     public const string RegistryLine = "sandbox: writes to the registry are refused.";
 
+    public const string SocketLine = "sandbox: the sockets of Docker, the desktop bus and other programs are out of reach.";
+
+    public const string PrivilegeLine = "sandbox: sudo and other programs that raise privileges are refused.";
+
+    public const string WindowsProgramLine = "sandbox: the shell cannot start Windows programs.";
+
+    //the shell and the file tools see two folders under one name, and this names the one both can use
+    public static string TmpLine(string temp) => $"sandbox: the shell has its own /tmp, which the file tools find at {temp}.";
+
+    //what a Linux result gains: the kernel names a refused write in one way, and a hidden service is named by the program that missed it
+    public static string? LinuxNote(string stderr, string project, string? temp = null)
+    {
+        var flat = Flatten(stderr);
+        bool Says(string words) => flat.Contains(words, StringComparison.OrdinalIgnoreCase);
+        if (Says("Read-onlyfilesystem") || flat.Contains("EROFS", StringComparison.Ordinal)) return LinuxWriteLine(project);
+        if (Says("docker.sock") || Says("podman.sock") || Says("Failedtoconnectto") && Says("bus")) return SocketLine;
+        if (Says("nonewprivileges")) return PrivilegeLine;
+        if (flat.Contains("WSL(", StringComparison.Ordinal) && flat.Contains("ERROR:Util", StringComparison.Ordinal)) return WindowsProgramLine;
+        return temp is not null && Says("Nosuchfileordirectory") && (Says("'/tmp/") || Says(":/tmp/") || Says("/var/tmp/")) ? TmpLine(temp) : null;
+    }
+
+    //what a file tool adds when it finds nothing under the name the shell uses for its own folder
+    public static string TmpNote(SandboxState? sandbox, string path)
+    {
+        if (!OperatingSystem.IsLinux() || sandbox is not { On: true, Temp: { } temp }) return "";
+        var shared = path.StartsWith("/tmp/", StringComparison.Ordinal) || path.StartsWith("/var/tmp/", StringComparison.Ordinal);
+        return shared && !path.StartsWith(temp, StringComparison.Ordinal) ? Environment.NewLine + TmpLine(temp) : "";
+    }
+
+    public static string LinuxWriteLine(string project) =>
+        $"sandbox: writes outside {project}, /tmp, the NuGet cache and sandbox_grants are refused.";
+
+    //a server left running with & is gone before the next command, and the model would look for it
+    public const string EndedLine = "sandbox: what a command leaves running ends with it; run a server with background true.";
+
+    internal static bool LeavesRunning(string command) =>
+        Background.IsMatch(Quoted.Replace(HereText.Replace(command, "\n"), "''"));
+
+    //text a command carries and does not run: a file written through a here-document, then whatever is quoted, escaped or a comment
+    private static readonly System.Text.RegularExpressions.Regex HereText = new(@"<<-?\s*(['""]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$",
+        System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex Quoted = new(@"'[^']*'|""(?:\\.|[^""\\])*""|\\.|(?<=^|\s)#[^\n]*",
+        System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex Background = new(@"(?<![&>|<])&(?![&>])|(?:^|[;|&(\n])\s*setsid\s+(?:-f|--fork)\b",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     //null when nothing matched, one line otherwise, the registry's when the refusal names a key. whitespace goes before matching, since a long id wraps at the console's width
     public static string? Note(string stderr, string project, IReadOnlyList<string>? roots = null, bool scratch = false)
     {

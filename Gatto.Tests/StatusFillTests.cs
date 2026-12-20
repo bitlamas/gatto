@@ -63,7 +63,7 @@ public class StatusFillTests
     public void Input_A_at_90_keeps_its_two_folder_segments_from_the_rung_that_shed_the_ctx_count()
     {
         var row = Line(InputA(), 90);
-        Assert.Equal($"  {E}\\controllers\\auth · {E}ce-fl · qwen3.8-flash-next (medium) · ↑ 12k ↓ 3.1k · ctx 50%", row);
+        Assert.Equal($"  {E}{OsPath.Of("\\controllers\\auth")} · {E}ce-fl · qwen3.8-flash-next (medium) · ↑ 12k ↓ 3.1k · ctx 50%", row);
         Assert.Equal(84, UnicodeWidth.Of(row));
     }
 

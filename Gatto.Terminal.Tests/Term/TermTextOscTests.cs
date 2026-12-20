@@ -30,6 +30,21 @@ public class TermTextOscTests
         Assert.Equal("", TermText.StripAnsiForWidth(Esc + "]8;;https://x.com/never-closed"));
     }
 
+    //cells count from the first visible one, a wide character takes two, and the address ends where the link does
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(2, "https://x.com/?a=1;b=2")]
+    [InlineData(5, "https://x.com/?a=1;b=2")]
+    [InlineData(6, null)]
+    [InlineData(8, "https://y.com")]
+    [InlineData(99, null)]
+    [InlineData(-1, null)]
+    public void LinkAt_reads_the_address_under_a_cell(int cell, string? url)
+    {
+        var row = Esc + "[1m" + char.ConvertFromUtf32(0x732b) + Esc + "[0m" + Link("https://x.com/?a=1;b=2", Esc + "[4mtext" + Esc + "[0m") + ", " + Esc + "]8;id=7;https://y.com" + Bel + "more" + Esc + "]8;;" + Bel;
+        Assert.Equal(url, TermText.LinkAt(row, cell));
+    }
+
     [Fact]
     public void TruncateCells_carries_the_LinkClose_through_the_cut()
     {

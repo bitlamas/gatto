@@ -147,7 +147,24 @@ public class SearchToolsTests : IDisposable
         Assert.Contains("indent.txt:1:     indented findme", r.Text);
     }
 
-    [Fact]
+    [LinuxFact]
+    [SupportedOSPlatform("linux")]
+    public async Task Glob_survives_a_subdirectory_with_no_read_bit()
+    {
+        Seed();
+        var locked = Path.Combine(_dir, "locked");
+        Directory.CreateDirectory(locked);
+        File.WriteAllText(Path.Combine(locked, "hidden.cs"), "x");
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+        try
+        {
+            var r = await new GlobTool().ExecuteAsync(Args(new { pattern = "**/*.cs" }), Ctx, default);
+            Assert.Contains(Path.Combine("src", "a.cs"), r.Text.Split(Environment.NewLine));
+        }
+        finally { File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+    }
+
+    [WindowsFact]
     [SupportedOSPlatform("windows")]
     public async Task Glob_survives_unreadable_subdirectory()
     {

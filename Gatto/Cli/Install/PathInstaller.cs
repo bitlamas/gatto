@@ -51,14 +51,18 @@ internal static class PathInstaller
     }
 
     //puts entry on the user's PATH, null when it worked or had nothing to do. the registry write is untested, and the fix is the same seam Remove already has
-    public static string? Add(string entry) => Apply(Plan, entry);
+    public static string? Add(string entry) => OperatingSystem.IsLinux() ? LinuxPath.Here().Add(entry) : Apply(Plan, entry);
 
     //takes entry off the user's PATH
-    public static string? Remove(string entry) => Apply(PlanRemoval, entry);
+    public static string? Remove(string entry) => OperatingSystem.IsLinux() ? LinuxPath.Here().Remove(entry) : Apply(PlanRemoval, entry);
+
+    //whether a new terminal finds the gatto in this folder
+    public static bool Finds(string entry) => OperatingSystem.IsLinux() ? LinuxPath.Here().Finds(entry) : HasEntry(entry);
 
     //answered through PlanRemoval so this and the removal cannot disagree about an entry, and an unreadable PATH answers false
     public static bool HasEntry(string entry)
     {
+        if (OperatingSystem.IsLinux()) return LinuxPath.Here().Entries(entry).Count > 0;
         var (raw, expandable) = ReadRaw();
         return raw is not null && PlanRemoval(raw, expandable, entry) is not null;
     }

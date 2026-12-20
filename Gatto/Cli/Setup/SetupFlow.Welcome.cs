@@ -123,14 +123,20 @@ internal sealed partial class SetupFlow
     //true only when the running image is strictly newer than the installed copy, so both sites share one comparison and an unreadable version gives false
     private bool RunningIsNewerThanInstalled() =>
         ReleaseVersion.TryParseRunning(probes.RunningVersion(), out var mine)
-        && ReleaseVersion.TryParse(probes.InstalledVersion(), out var theirs)
+        && ReleaseVersion.TryParse(InstalledVersion(), out var theirs)
         && mine.IsNewerThan(theirs);
+
+    private string? InstalledVersion()
+    {
+        if (!_installed.Read) _installed = (probes.InstalledVersion(), true);
+        return _installed.Version;
+    }
 
     //the one home for which install states ask. any state not named here falls into the offer, so a new state is asked rather than silently skipped
     private bool InstallAsks(InstallState state) => state switch
     {
         InstallState.Installed => false,
-        InstallState.DevBuild => false,
+        InstallState.DevBuild or InstallState.NoInstaller => false,
         //an installed copy elsewhere asks only while this image is newer than it. an older or equal copy passes in silence, with the fact on the summary's row
         InstallState.AlreadyInstalledElsewhere => RunningIsNewerThanInstalled(),
         _ => true,
@@ -144,6 +150,7 @@ internal sealed partial class SetupFlow
         _installState = state;
         //record the directory beside the state, the summary fact names it. the Writes.InstallTo readers stay safe, they run only after an install screen is answered
         _installDir = dir;
+        _installFinds = probes.InstallFinds();   //read before the install, which is what changes the answer
 
         //offer replacement only when the running image is strictly newer, an older image would be a downgrade. nothing is downloaded, the bytes are already local
         if (!InstallAsks(state))
@@ -170,7 +177,7 @@ internal sealed partial class SetupFlow
                 ],
                 BodyRows:
                 [
-                    new SetupRow($"Installed: {probes.InstalledVersion()} at {Shown(dir)}"),
+                    new SetupRow($"Installed: {InstalledVersion()} at {Shown(dir)}"),
                     new SetupRow($"This one:  {probes.RunningVersion()}"),
                     new SetupRow(""),
                     new SetupRow("Updating copies this gatto over the installed one. Nothing is "
@@ -184,7 +191,7 @@ internal sealed partial class SetupFlow
         var half = state == InstallState.InstalledButNotOnPath;
 
         //this repair offer needs the same version comparison as the update offer, or an older image silently downgrades a newer install
-        var installedHere = probes.InstalledVersion();
+        var installedHere = InstalledVersion();
         _repairOnly = half && !RunningIsNewerThanInstalled();
         return Emit(new SetupScreen.Choice(
             InstallKey,
@@ -201,7 +208,7 @@ internal sealed partial class SetupFlow
                 (IReadOnlyList<SetupRow>)[
                     //keep these as two rows, the copy's location then why the window can't find it, one paragraph wraps them together
                     new SetupRow($"A copy is already at {Shown(dir)}."),
-                    new SetupRow("Windows doesn't know to look there yet, so typing gatto in a "
+                    new SetupRow(Gatto.Core.OsWords.Os + " doesn't know to look there yet, so typing gatto in a "
                         + "new window won't work until it does."),
                     //show the version rows only when both versions can be read, a row that says unknown teaches nothing
                     .. installedHere is { Length: > 0 } iv && _repairOnly
@@ -221,17 +228,24 @@ internal sealed partial class SetupFlow
                 :
                 [
                     //the from and to rows say which gatto this is when the exe sits beside other copies. keep them as two rows, where gatto is now and what installing does
-                    new SetupRow("gatto is running from the folder you unzipped it into."),
-                    new SetupRow("Installing puts a copy in your account's programs folder, so "
+                    new SetupRow(Gatto.Core.OsWords.Say("gatto is running from the folder you unzipped it into.", "gatto is running from the folder you extracted it into.")),
+                    new SetupRow("Installing puts a copy in your " + Gatto.Core.OsWords.Say("account's programs folder", "home folder") + ", so "
                         + "you can type gatto in any terminal instead of finding this file again."),
                     new SetupRow(""),
                     MapRow(ColumnLabel.From, Shown(probes.RunningFrom())),
                     MapRow(ColumnLabel.To, Shown(dir)),
-                    new SetupRow(""),
                     //the new-terminal line belongs on the completion screen (before a decision it reads as a caveat)
-                    new SetupRow("Your account only, Windows won't ask for administrator "
-                        + "permission."),
+                    .. Gatto.Core.OsWords.Say("Your account only, Windows won't ask for administrator permission.", "") is { Length: > 0 } account
+                        ? new[] { new SetupRow(""), new SetupRow(account) } : [],
                 ],
+                //a file of the user's own changes, so the question names it
+                .. _installFinds.StartupFile is { } startup
+                    ? new[]
+                    {
+                        new SetupRow(""),
+                        new SetupRow($"Your terminal does not look in ~/.local/bin yet, so gatto adds one line to {Shown(startup)}. gatto uninstall takes it out."),
+                    }
+                    : [],
                 //one aside from one place, appended to both branches (two copies would drift). it ends by saying this console works, or it would read as a requirement
                 .. TerminalNudgeRows()]),
             InstallKey);
