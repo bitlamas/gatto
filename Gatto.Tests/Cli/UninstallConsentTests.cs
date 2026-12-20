@@ -28,10 +28,10 @@ public class UninstallConsentTests
     private static IReadOnlyList<OwnedItem> Map(bool deleteHome = false, int models = 1,
         IReadOnlyList<Gatto.Roles.Serve.RunningInfo>? stopping = null) =>
         Uninstall.Map(
-            @"C:\install", @"C:\home", deleteHome,
+            OsPath.Of(@"C:\install"), OsPath.Of(@"C:\home"), deleteHome,
             new InstallFacts(ExePresent: true, ExeBytes: 1_000_000, OnPath: true),
-            @"C:\llama\llama-server.exe",
-            [.. Enumerable.Range(0, models).Select(i => ($"m{i}", $@"C:\weights\m{i}.gguf"))],
+            OsPath.Of(@"C:\llama\llama-server.exe"),
+            [.. Enumerable.Range(0, models).Select(i => ($"m{i}", OsPath.Of($@"C:\weights\m{i}.gguf")))],
             stopping);
 
     [Fact]
@@ -39,7 +39,7 @@ public class UninstallConsentTests
     {
         //the path routes through SelectPrompt, so no screen parses a typed character. questions and options are both checked (a bracketed letter is wrong either way)
         var script = new Script(0, 0);
-        UninstallConsent.Ask(script.Ask, @"C:\home", [Running()]);
+        UninstallConsent.Ask(script.Ask, OsPath.Of(@"C:\home"), [Running()]);
         UninstallConsent.Confirm(script.Ask);
 
         var said = string.Join(" | ", script.Questions.Concat(script.Options.SelectMany(o => o)));
@@ -69,12 +69,12 @@ public class UninstallConsentTests
     {
         //asking to stop a server that isn't running teaches the user their answer doesn't matter. the scope question always appears, so check its wording too
         var withServer = new Script(0, 0);
-        UninstallConsent.Ask(withServer.Ask, @"C:\home", [Running()]);
+        UninstallConsent.Ask(withServer.Ask, OsPath.Of(@"C:\home"), [Running()]);
         Assert.Equal(2, withServer.Questions.Count);
         Assert.Contains("Stop the llama-server", withServer.Questions[0], StringComparison.Ordinal);
 
         var without = new Script(0);
-        UninstallConsent.Ask(without.Ask, @"C:\home", []);
+        UninstallConsent.Ask(without.Ask, OsPath.Of(@"C:\home"), []);
         Assert.Single(without.Questions);
         Assert.DoesNotContain("Stop", without.Questions[0], StringComparison.Ordinal);
     }
@@ -85,7 +85,7 @@ public class UninstallConsentTests
     {
         var script = new Script(1, 0, 0);
 
-        var answer = UninstallConsent.Ask(script.Ask, @"C:\home",
+        var answer = UninstallConsent.Ask(script.Ask, OsPath.Of(@"C:\home"),
             [new("a-model", 1235, "2026-08-17T00:00:00Z", 101), new("b-model", 1236, "2026-08-17T00:00:00Z", 102)]);
 
         Assert.Equal(
@@ -93,7 +93,7 @@ public class UninstallConsentTests
             script.Questions.Take(2));
         Assert.Equal(["b-model"], answer!.Value.Stop);
         Assert.False(answer.Value.DeleteHome);
-        Assert.Null(UninstallConsent.Ask(new Script(0, null).Ask, @"C:\home",
+        Assert.Null(UninstallConsent.Ask(new Script(0, null).Ask, OsPath.Of(@"C:\home"),
             [new("a-model", 1235, "2026-08-17T00:00:00Z", 101), new("b-model", 1236, "2026-08-17T00:00:00Z", 102)]));
     }
 
@@ -111,8 +111,8 @@ public class UninstallConsentTests
     public void ESC_AT_ANY_SCREEN_MEANS_NOTHING_IS_REMOVED()
     {
         //a null answer from either screen must leave the whole path as null. it must never become a default that quietly proceeds.
-        Assert.Null(UninstallConsent.Ask(new Script((int?)null).Ask, @"C:\home", [Running()]));
-        Assert.Null(UninstallConsent.Ask(new Script(0, null).Ask, @"C:\home", [Running()]));
+        Assert.Null(UninstallConsent.Ask(new Script((int?)null).Ask, OsPath.Of(@"C:\home"), [Running()]));
+        Assert.Null(UninstallConsent.Ask(new Script(0, null).Ask, OsPath.Of(@"C:\home"), [Running()]));
         Assert.False(UninstallConsent.Confirm(new Script((int?)null).Ask));
     }
 
@@ -121,7 +121,7 @@ public class UninstallConsentTests
     {
         //the cursor opens on row zero, so row zero must be the safe answer. the check asserts the order, since the order is what makes the default safe.
         var script = new Script(0, 0);
-        UninstallConsent.Ask(script.Ask, @"C:\home", [Running()]);
+        UninstallConsent.Ask(script.Ask, OsPath.Of(@"C:\home"), [Running()]);
 
         Assert.Equal("Leave it running", script.Options[0][1]);
         Assert.Equal("Keep them", script.Options[1][0]);
@@ -233,7 +233,7 @@ public class UninstallConsentTests
     public void THE_HOME_ROW_SAYS_MODEL_SETUPS_and_never_bare_models()
     {
         //the words your models on an uninstall screen read as the weight files, so the home row says model setups.
-        var home = Assert.Single(Map(), i => i.Where == @"C:\home");
+        var home = Assert.Single(Map(), i => i.Where == OsPath.Of(@"C:\home"));
 
         Assert.Contains("model setups", home.What, StringComparison.Ordinal);
     }

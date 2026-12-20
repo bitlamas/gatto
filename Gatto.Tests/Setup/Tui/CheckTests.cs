@@ -9,7 +9,7 @@ public class CheckTests
 {
     private static FakeSetupProbes Probes(bool holdTheCheck = false, string? heldBy = null) => new()
     {
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
         AuditionBlockUntilCancelled = holdTheCheck,
         HeldBy = heldBy,
@@ -179,7 +179,7 @@ public class CheckTests
     //the badge date is fixed here, a date read from the clock would make the golden true for one day only
     private static FakeSetupProbes Passing() => new()
     {
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
         Audition = new AuditionCheck(
             AuditionOutcome.Passed,
@@ -273,7 +273,7 @@ public class CheckTests
     //two failures end the check early, so the headline counts 2 of 4 and the fifth task never ran
     private static FakeSetupProbes Failing() => new()
     {
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
         Audition = new AuditionCheck(
             AuditionOutcome.Failed,
@@ -291,7 +291,7 @@ public class CheckTests
     //all five tasks ran and the last invented a file's contents. the screen says what happened and leaves disqualified to the CLI report
     private static FakeSetupProbes Disqualified() => new()
     {
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
         Audition = new AuditionCheck(
             AuditionOutcome.Failed,
@@ -469,7 +469,7 @@ public class CheckTests
     //the fixture reports the server's own rate, so the speed row draws. with no rate the test would check an absence
     private static FakeSetupProbes Answering() => new()
     {
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
         Prove = new Gatto.Core.Acquire.ProveOutcome(true, "the model answered",
             TimeSpan.FromSeconds(2), TokensPerSecond: 31.4),
@@ -544,7 +544,7 @@ public class CheckTests
     {
         var probes = new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
             Prove = new Gatto.Core.Acquire.ProveOutcome(true, "the model answered", TimeSpan.FromSeconds(2)),
         };
@@ -707,7 +707,7 @@ public class CheckTests
     {
         var said = string.Join("\n", Held(new SetupFlow(new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
             HeldBy = several ? null : "b-model",
             HeldByMany = several ? ["b-model", "c-model"] : null,
@@ -750,12 +750,12 @@ public class CheckTests
     //fixture for a pick skipped for lack of a published fingerprint, with byte counts the one size formatter turns into the shown figures
     private static FakeSetupProbes Filed() => new()
     {
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
         Audition = new AuditionCheck(AuditionOutcome.CouldNotRun,
             Stumble: new CheckStumble.Incomplete(
                 "Llama-3.3-70B-Instruct-IQ2_XS.gguf",
-                @"D:\ai\test\exploration\.lmstudio\models\lmstudio-community\Llama-3.3-70B\",
+                OsPath.Of(@"D:\ai\test\exploration\.lmstudio\models\lmstudio-community\Llama-3.3-70B\"),
                 19_756_849_561, 22_655_952_486)),
     };
 
@@ -826,7 +826,7 @@ public class CheckTests
 
     private static FakeSetupProbes Stumbled(CheckStumble? stumble) => new()
     {
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
         Audition = new AuditionCheck(AuditionOutcome.CouldNotRun, Stumble: stumble),
     };
@@ -862,7 +862,7 @@ public class CheckTests
     public void THE_EXITED_ARM_RENDERS_AT_100()
     {
         var (_, settled) = Walk(
-            Stumbled(new CheckStumble.Exited(ServerSaid, @"C:\Users\you\.gatto\servers\logs\gemma-4-26B-A4B-it.log")),
+            Stumbled(new CheckStumble.Exited(ServerSaid, OsPath.Of(@"C:\Users\you\.gatto\servers\logs\gemma-4-26B-A4B-it.log"))),
             SetupFlow.AuditionExitedKey);
 
         Golden.AssertEquals("s7", "exited", 100,
@@ -877,14 +877,14 @@ public class CheckTests
     public void THE_SERVERS_LAST_WORDS_ARE_WRAPPED_NEVER_CLIPPED(int width)
     {
         var (_, settled) = Walk(
-            Stumbled(new CheckStumble.Exited(ServerSaid, @"C:\Users\you\.gatto\servers\logs\gemma-4-26B-A4B-it.log")),
+            Stumbled(new CheckStumble.Exited(ServerSaid, OsPath.Of(@"C:\Users\you\.gatto\servers\logs\gemma-4-26B-A4B-it.log"))),
             SetupFlow.AuditionExitedKey);
         var rows = WalkRender.SettledFrame(settled, width, $"exited-{width}").Rows;
 
         Assert.Contains(rows, r => r.Contains("model is corrupted or incomplete",
             StringComparison.Ordinal));
         Assert.DoesNotContain(rows, r => r.Contains('…'));
-        Assert.Contains(rows, r => r.Contains(@"full log: ~\.gatto\servers\logs\gemma-4-26B-A4B-it.log",
+        Assert.Contains(rows, r => r.Contains("full log: " + OsPath.Of(@"~\.gatto\servers\logs\gemma-4-26B-A4B-it.log"),
             StringComparison.Ordinal));
     }
 
@@ -918,7 +918,7 @@ public class CheckTests
     {
         foreach (var stumble in new CheckStumble[]
                  {
-                     new CheckStumble.Exited(ServerSaid, @"C:\Users\you\.gatto\servers\logs\gemma-4-26B-A4B-it.log"),
+                     new CheckStumble.Exited(ServerSaid, OsPath.Of(@"C:\Users\you\.gatto\servers\logs\gemma-4-26B-A4B-it.log")),
                      new CheckStumble.Stopped([]),
                  })
         {

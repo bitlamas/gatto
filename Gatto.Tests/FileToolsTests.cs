@@ -286,7 +286,7 @@ public class FileToolsTests : IDisposable
     public async Task WriteFile_AtDriveRoot_NoNullDirectoryCrash()
     {
         //a drive root has no parent directory, so the tool must raise a real I/O error (ArgumentNullException or NullReferenceException would be a bug)
-        var args = JsonDocument.Parse("""{"path":"C:\\","content":"x"}""").RootElement;
+        var args = Args(new { path = OperatingSystem.IsWindows() ? "C:\\" : "/", content = "x" });
         var ex = await Record.ExceptionAsync(() => new WriteFileTool().ExecuteAsync(args, Ctx, default));
         Assert.NotNull(ex);
         Assert.IsNotType<ArgumentNullException>(ex);

@@ -605,12 +605,12 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
         return thinking == "none" ? "non-reasoning" : thinking;
     }
 
-    //the last two segments, the ellipsis standing for what is above them. a lone ~ above is kept, it says as much in the same cell
+    //the last two segments, the ellipsis standing for what is above them. a lone ~ above is kept, it says as much in the same cell, and above a lone / there is nothing
     internal static string FolderTail(string path, GlyphSet g)
     {
         var sep = Path.DirectorySeparatorChar.ToString();
         var parts = path.TrimEnd('/', '\\').Split('/', '\\');
-        if (parts.Length <= 2 || parts.Length == 3 && parts[0] == "~") return path;
+        if (parts.Length <= 2 || parts.Length == 3 && parts[0] is "~" or "") return path;
         return g.Ellipsis + sep + parts[^2] + sep + parts[^1];
     }
 

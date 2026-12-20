@@ -18,7 +18,7 @@ public class EpilogueTests
     private static Dictionary<string, string> DrawnRecord()
     {
         var rows = new Dictionary<string, string>(StringComparer.Ordinal);
-        var drawn = File.ReadAllLines(Path.Combine(Golden.Dir, "s9-epilogue-start-100.txt"));
+        var drawn = Golden.Rows("s9-epilogue-start-100.txt");
         foreach (var line in drawn.Skip(Array.IndexOf(drawn, "") + 1))
         {
             if (line.Length == 0) break;
@@ -53,7 +53,7 @@ public class EpilogueTests
         //the set: the summary leads with the model and hangs its folder under it
         Assert.Equal(["model", "engine", "check", "speed", "gatto", "config"], Labels(summary));
         Assert.Contains(summary, r => r.Text.StartsWith("  ", StringComparison.Ordinal)
-            && r.Text.Contains(@"\weights\", StringComparison.Ordinal));
+            && r.Text.Contains(OsPath.Of(@"\weights\"), StringComparison.Ordinal));
         Assert.DoesNotContain(record, r => r.Text.Contains(@"\weights\gemma-4-26B-A4B-it\",
             StringComparison.Ordinal) && !r.Text.Contains(".gguf", StringComparison.Ordinal));
 
@@ -84,7 +84,7 @@ public class EpilogueTests
         var (flow, _) = DoneRenderTests.DoneStep(consent: true,
             snapshot: new HardwareSnapshot((ulong)installed, (ulong)visible, kind, (ulong?)vram));
 
-        var drawn = File.ReadAllLines(Path.Combine(Golden.Dir, $"s9-epilogue-{frame}-100.txt"))
+        var drawn = Golden.Rows($"s9-epilogue-{frame}-100.txt")
             .Single(l => l.StartsWith("machine ", StringComparison.Ordinal));
 
         Assert.Equal(drawn, flow.RecordRows()[0].Text);
@@ -117,7 +117,7 @@ public class EpilogueTests
     [Fact]
     public void THE_COUNTDOWNS_FIRST_LINE_IS_THE_ONE_THE_CORPUS_DRAWS()
     {
-        var drawn = File.ReadAllLines(Path.Combine(Golden.Dir, "s9-epilogue-start-100.txt"))[^1];
+        var drawn = Golden.Rows("s9-epilogue-start-100.txt")[^1];
 
         List<string> lines = [];
         Countdown.Run(lines.Add, _ => { }, glyphs: GlyphSet.Unicode);
@@ -209,7 +209,7 @@ public class EpilogueTests
         var lines = Epilogue.Lines(flow.RecordRows(), "0.5.0", "1a2b3c4",
             new DateOnly(2026, 8, 25), closing: null, width: 100, glyphs: GlyphSet.Unicode);
 
-        var drawn = File.ReadAllLines(Path.Combine(Golden.Dir, "s9-epilogue-start-100.txt"));
+        var drawn = Golden.Rows("s9-epilogue-start-100.txt");
         Assert.Equal(drawn[..^1], lines);
     }
 
@@ -391,7 +391,7 @@ public class EpilogueTests
         var lines = Epilogue.Lines(flow.RecordRows(), "0.5.0", "1a2b3c4",
             new DateOnly(2026, 8, 25), flow.CompletionNextStep, width: 100, glyphs: GlyphSet.Unicode);
 
-        Assert.Equal(File.ReadAllLines(Path.Combine(Golden.Dir, $"s9-epilogue-{frame}-100.txt")),
+        Assert.Equal(Golden.Rows($"s9-epilogue-{frame}-100.txt"),
             lines);
     }
 
@@ -409,7 +409,7 @@ public class EpilogueTests
         var lines = Epilogue.Lines(flow.RecordRows(), "0.5.0", "1a2b3c4",
             new DateOnly(2026, 8, 25), flow.RecordClosing, width, GlyphSet.Unicode, flow.LeftAt);
 
-        Assert.Equal(File.ReadAllLines(Path.Combine(Golden.Dir, golden)), lines);
+        Assert.Equal(Golden.Rows(golden), lines);
     }
 
     //the corpus draws this width, and a row that overflows at the edge shows up at one width only
@@ -422,7 +422,7 @@ public class EpilogueTests
         var lines = Epilogue.Lines(flow.RecordRows(), "0.5.0", "1a2b3c4",
             new DateOnly(2026, 8, 25), flow.CompletionNextStep, width: 80, glyphs: GlyphSet.Unicode);
 
-        Assert.Equal(File.ReadAllLines(Path.Combine(Golden.Dir, "s9-epilogue-80-80.txt")), lines);
+        Assert.Equal(Golden.Rows("s9-epilogue-80-80.txt"), lines);
     }
 
     //config is the last row on both renders, the one row that never changes, and it is appended in a single place

@@ -96,7 +96,7 @@ public sealed class WorkCommandTests : IDisposable
         Assert.Empty(_parent.GetFileSystemInfos());
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task WITH_NO_TERMINAL_NOTHING_IS_ASKED_AND_THE_PAGES_PATH_IS_LAST()
     {
         await using var server = Server(Gives);
@@ -112,7 +112,7 @@ public sealed class WorkCommandTests : IDisposable
     }
 
     //the whole page of a list that can't be written is still opened, and the run counts as whole
-    [Fact]
+    [WindowsFact]
     public async Task A_LIST_THAT_CANT_BE_WRITTEN_COSTS_A_ROW_AND_THE_PAGE_OPENS()
     {
         Directory.CreateDirectory(Path.Combine(Runs, IndexPage.FileName));
@@ -128,7 +128,7 @@ public sealed class WorkCommandTests : IDisposable
         Assert.True(Asked.IndexOf("No", StringComparison.Ordinal) < Asked.IndexOf("Yes", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task ESC_DURING_A_TURN_STOPS_THE_RUN_AND_KEEPS_IT()
     {
         await using var server = Server();
@@ -164,7 +164,7 @@ public sealed class WorkCommandTests : IDisposable
     }
 
     //nothing answers on the port, so the load lasts until the key
-    [Fact]
+    [WindowsFact]
     public async Task ESC_WHILE_THE_SERVER_LOADS_LEAVES_NO_RUN()
     {
         _home.OnSpawn = () => _keys.Press(ConsoleKey.Escape);
@@ -176,7 +176,7 @@ public sealed class WorkCommandTests : IDisposable
         NothingIsLeft();
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SERVER_THAT_DIES_WHILE_LOADING_IS_TOLD_WITH_ITS_LAST_LINES()
     {
         ServeRecords.PlantLog(_home.Home, ModelId, "load_model: loading\nalloc of 21474836480 failed");
@@ -189,7 +189,7 @@ public sealed class WorkCommandTests : IDisposable
     }
 
     //a start the system refuses is no word about the model and no stop
-    [Fact]
+    [WindowsFact]
     public async Task A_SERVER_THAT_CANT_BE_STARTED_EXITS_2()
     {
         _home.OnSpawn = () => throw new Win32Exception(5, "access is denied");
@@ -199,7 +199,7 @@ public sealed class WorkCommandTests : IDisposable
         NothingIsLeft();
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SERVER_THAT_DIES_IN_A_TURN_EXITS_2_AND_THE_PAGE_IS_THERE()
     {
         await using var server = Server(new FakeResponse(Frames: [Frame(new { content = "I will " }), "never sent"], DropAfterFrames: 1));
@@ -221,7 +221,7 @@ public sealed class WorkCommandTests : IDisposable
     }
 
     //a folder stands where the page would be written
-    [Fact]
+    [WindowsFact]
     public async Task A_FOLDER_THAT_CANT_BE_WRITTEN_EXITS_2_AND_ASKS_NOTHING()
     {
         await using var server = Server(Gives);
@@ -234,7 +234,7 @@ public sealed class WorkCommandTests : IDisposable
     }
 
     //the question gets the key and not the watch, which would have called it a stop
-    [Fact]
+    [WindowsFact]
     public async Task ANOTHER_SERVER_IS_ASKED_ABOUT_AND_THE_WATCH_LEAVES_THE_ANSWER()
     {
         _home.Plant("vintor-3", 4021, 1234);
@@ -245,7 +245,7 @@ public sealed class WorkCommandTests : IDisposable
         NothingIsLeft();
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task ANOTHER_SERVER_WITH_NO_ONE_TO_ASK_REFUSES_THE_RUN()
     {
         _home.Plant("vintor-3", 4021, 1234);
@@ -284,9 +284,9 @@ public sealed class WorkCommandTests : IDisposable
     public void THE_RUNS_TWO_PATHS_READ_FROM_TILDE_UNDER_THE_USERS_FOLDER(bool underProfile)
     {
         var said = new StringWriter();
-        var folder = underProfile ? Path.Combine(Profile, "kelmor", "runs") : @"Q:\kelmor\runs";
-        var shown = underProfile ? @"~\kelmor\runs" : folder;
+        var folder = underProfile ? Path.Combine(Profile, "kelmor", "runs") : OsPath.Of(@"Q:\kelmor\runs");
+        var shown = underProfile ? OsPath.Of(@"~\kelmor\runs") : folder;
         AuditionCommand.Closing(new CliSurface(said, null, null), new CliSurface(new StringWriter(), null, null), new WorkRun(WorkRecords.Whole(), folder, null, null));
-        Assert.Equal([$"  the run is in {shown}", $"  the page: {shown}\\{ReportPage.FileName}"], Rows(said)[^2..]);
+        Assert.Equal([$"  the run is in {shown}", $"  the page: {Path.Combine(shown, ReportPage.FileName)}"], Rows(said)[^2..]);
     }
 }

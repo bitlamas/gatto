@@ -275,7 +275,7 @@ public class AuditionRunnerTests
                 yield return new StreamEvent.TextDelta("Looked.");
             }
             else
-                yield return new StreamEvent.ToolCallReady(new ToolCall("c1", "shell", """{"command":"(Get-Location).Path"}"""));
+                yield return new StreamEvent.ToolCallReady(new ToolCall("c1", "shell", JsonSerializer.Serialize(new { command = OsShell.Of("(Get-Location).Path", "pwd") })));
             yield return new StreamEvent.Finished("stop", null);
         }
     }

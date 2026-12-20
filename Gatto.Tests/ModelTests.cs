@@ -883,7 +883,15 @@ public class ModelTests : IDisposable
         Assert.True(Model.MatchesLoaded(model, new LoadedModel(@"C:\models\a.gguf", 4096)));
     }
 
-    [Fact]
+    [LinuxFact]
+    public void MatchesLoaded_ReadsDotsOutOfThePath_AndCaseAsTwoFiles()
+    {
+        var model = ModelWith("/models/sub/../a.gguf");
+        Assert.True(Model.MatchesLoaded(model, new LoadedModel("/models//a.gguf", 4096)));
+        Assert.False(Model.MatchesLoaded(model, new LoadedModel("/models/A.gguf", 4096)));
+    }
+
+    [WindowsFact]
     public void MatchesLoaded_DifferentCaseAndSeparators_IsTrue()
     {
         var model = ModelWith(@"C:\models\sub\..\a.gguf");

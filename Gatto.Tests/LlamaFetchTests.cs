@@ -58,11 +58,14 @@ public class LlamaFetchTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Into, Server)));
     }
 
+    //elsewhere the backslash is a letter of one file's name
+    [WindowsFact]
+    public void AN_ENTRY_THAT_ESCAPES_BY_A_BACKSLASH_REFUSES_EVERYTHING() => AN_ENTRY_THAT_ESCAPES_THE_FOLDER_REFUSES_EVERYTHING("..\\escaped.txt");
+
     //every entry is checked before a single byte is written, so a malicious archive can't leave its harmless half on disk
     [Theory]
     [InlineData("../escaped.txt")]
     [InlineData("llama-b10076/../../escaped.txt")]
-    [InlineData("..\\escaped.txt")]
     public void AN_ENTRY_THAT_ESCAPES_THE_FOLDER_REFUSES_EVERYTHING(string escape)
     {
         var zip = Zip("evil.zip", (Server, "server"), (escape, "pwned"));

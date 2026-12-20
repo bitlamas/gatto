@@ -12,7 +12,7 @@ public class ModelFetchTests
     private const string Repo = "unsloth/gemma-4-26B-A4B-it-GGUF";
     private const string Weights = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf";
     private const string Mmproj = "mmproj-F16.gguf";
-    private const string Into = @"C:\Users\you\.gatto\weights\gemma-4-26b-a4b-it\";
+    private static readonly string Into = OsPath.Of(@"C:\Users\you\.gatto\weights\gemma-4-26b-a4b-it\");
 
     private const long Gib = 1024L * 1024 * 1024;
 
@@ -23,7 +23,7 @@ public class ModelFetchTests
     private const string SetRepo = "Qwen/Qwen3-Next-80B-A3B-Instruct-GGUF";
     private const string Shard1 = "Qwen3-Next-80B-A3B-Instruct-UD-Q4_K_M-00001-of-00002.gguf";
     private const string Shard2 = "Qwen3-Next-80B-A3B-Instruct-UD-Q4_K_M-00002-of-00002.gguf";
-    private const string SetInto = @"C:\Users\you\.gatto\weights\qwen3-next-80b-a3b-instruct\";
+    private static readonly string SetInto = OsPath.Of(@"C:\Users\you\.gatto\weights\qwen3-next-80b-a3b-instruct\");
 
     private static readonly string Sha = new('a', 64);
 
@@ -609,7 +609,7 @@ public class ModelFetchTests
     //slice C: the watch, reached when gatto cannot fetch
 
     //the roots the watch lists, taken from the scan's own answer so the screen cannot drift from where gatto looks
-    private static readonly string[] WatchRoots = [Into, @"C:\Users\you\Downloads\"];
+    private static readonly string[] WatchRoots = [Into, OsPath.Of(@"C:\Users\you\Downloads\")];
 
     //a dropped fetch with no tick, the state the fallback frames are drawn for
     private static FakeSetupProbes Unreachable() =>
@@ -656,7 +656,7 @@ public class ModelFetchTests
 
     //a file with the right name in Downloads at the published size
     private static Gatto.Core.Acquire.FoundModel Landed(long? bytes = null) =>
-        new(@"C:\Users\you\Downloads\" + Weights, bytes ?? WeightsBytes, null);
+        new(OsPath.Of(@"C:\Users\you\Downloads\") + Weights, bytes ?? WeightsBytes, null);
 
     //unreadable and still-arriving keep the watch running, a file still being written is not the wrong file
     [Theory]
@@ -855,7 +855,7 @@ public class ModelFetchTests
         [
             Landed(),
             new Gatto.Core.Acquire.FoundModel(
-                @"C:\Users\you\Downloads\" + Mmproj, MmprojBytes, null),
+                OsPath.Of(@"C:\Users\you\Downloads\") + Mmproj, MmprojBytes, null),
         ];
         //the move offer is set after the files land, the arrival needs the files to be there
         probes.Move = _ => new MoveOffer(Into, false, WeightsBytes, null);
@@ -919,14 +919,14 @@ public class ModelFetchTests
     {
         var landed = gattoFetched
             ? Into + Weights
-            : @"C:\Users\you\Downloads\" + Weights;
+            : OsPath.Of(@"C:\Users\you\Downloads\") + Weights;
 
         var probes = new FakeSetupProbes
         {
             HubOffer = VisionOffer(),
             Rows = [Row(Repo, Quant(Weights, WeightsBytes))],
             //the offer is made only for a file in Downloads, which is the rule's own shape
-            Move = p => p.Contains(@"\Downloads\", StringComparison.OrdinalIgnoreCase)
+            Move = p => p.Contains(OsPath.Of(@"\Downloads\"), StringComparison.OrdinalIgnoreCase)
                 ? new MoveOffer(Into, false, WeightsBytes, null)
                 : null,
         };

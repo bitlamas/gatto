@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using System.Buffers.Binary;
 using System.Net;
 using Gatto.Core.Acquire;
@@ -356,7 +357,7 @@ public class HubStreamedTableTests
     }
 
     //a move refused while another gatto holds the entry open keeps the old entry and leaves no temp file behind
-    [Fact]
+    [HeldFact]
     public void A_REFUSED_WRITE_LEAVES_NO_TEMP_FILE()
     {
         var home = NewHome();
@@ -367,7 +368,7 @@ public class HubStreamedTableTests
             store.PutStructure("o/m", quant, new StructureFacts("dense", null));
             var entry = Assert.Single(Directory.GetFiles(store.Dir, "*.json"));
 
-            using (File.Open(entry, FileMode.Open, FileAccess.Read, FileShare.None))
+            using (new Held(entry, FileShare.None))
                 store.PutStructure("o/m", quant, new StructureFacts("MoE", (128, 8)));
 
             Assert.Empty(Directory.GetFiles(store.Dir, "*.tmp"));

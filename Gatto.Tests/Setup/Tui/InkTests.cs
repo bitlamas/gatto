@@ -110,7 +110,7 @@ public class InkTests
         new(name, bytes, new string('a', 64));
 
     private static ModelFetchOffer FetchOffer() =>
-        new(FetchRepo, "gemma-4-26b-a4b-it", @"C:\Users\you\.gatto\weights\gemma-4-26b-a4b-it\",
+        new(FetchRepo, "gemma-4-26b-a4b-it", OsPath.Of(@"C:\Users\you\.gatto\weights\gemma-4-26b-a4b-it\"),
             FetchQuant(FetchFile, (long)(16.9 * FetchGib)),
             FetchQuant("mmproj-F16.gguf", 851L * 1024 * 1024));
 
@@ -217,8 +217,8 @@ public class InkTests
 
     private const string WatchRepo = "unsloth/gemma-4-26B-A4B-it-GGUF";
     private const string WatchFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf";
-    private const string WatchInto = @"C:\Users\you\.gatto\weights\gemma-4-26b-a4b-it\";
-    private const string WatchDownloads = @"C:\Users\you\Downloads\";
+    private static readonly string WatchInto = OsPath.Of(@"C:\Users\you\.gatto\weights\gemma-4-26b-a4b-it\");
+    private static readonly string WatchDownloads = OsPath.Of(@"C:\Users\you\Downloads\");
 
     private static Gatto.Core.Acquire.HubQuant WatchQuant(string sha) =>
         new(WatchFile, 16L * 1024 * 1024 * 1024, sha);
@@ -342,7 +342,7 @@ public class InkTests
     {
         var flow = new SetupFlow(new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
         });
         flow.StartAtModelSegment();
@@ -372,7 +372,7 @@ public class InkTests
     {
         var flow = new SetupFlow(new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
             Audition = new Gatto.Cli.Setup.AuditionCheck(
                 Gatto.Cli.Setup.AuditionOutcome.Passed,
@@ -501,7 +501,7 @@ public class InkTests
     [Fact]
     public void THE_FOUND_SCREENS_ROWS_CARRY_THE_INK_THE_MOCK_PROMISES()
     {
-        const string exe = @"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe";
+        var exe = OsPath.Of(@"C:\llama\llama-b13418-bin-win-vulkan-x64\llama-server.exe");
         var flow = new SetupFlow(new FakeSetupProbes
         {
             Llama = exe,
@@ -535,7 +535,7 @@ public class InkTests
     {
         var flow = new SetupFlow(new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-b9848-bin-win-vulkan-x64\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-b9848-bin-win-vulkan-x64\llama-server.exe"),
             Verify = _ => new Gatto.Core.Acquire.ProbeResult(
                 Gatto.Core.Acquire.ProbeShape.ClassicServer, "d", Build: "b9848"),
         });
@@ -602,7 +602,7 @@ public class InkTests
         {
             Llama = null,
             Asset = new(Zip, null, "an AMD discrete card", "Vulkan"),
-            Offer = new EngineFetchOffer(@"C:\Users\you\.gatto\llama\b13418\",
+            Offer = new EngineFetchOffer(OsPath.Of(@"C:\Users\you\.gatto\llama\b13418\"),
                 new EnginePair(
                     new EngineAsset(Zip, "https://example.invalid/z", new string('a', 64),
                         214L * 1024 * 1024),

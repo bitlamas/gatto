@@ -48,7 +48,7 @@ public sealed class W3LogTests : IDisposable
             """;
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_SCRIPT_THE_BRIEF_ASKS_FOR_IS_DONE()
     {
         var instance = Arrange(1);
@@ -62,7 +62,7 @@ public sealed class W3LogTests : IDisposable
         Assert.False(check.DidNotRun);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SUMMARY_WRITTEN_BY_HAND_PASSES_NOTHING()
     {
         var instance = Arrange(2);
@@ -76,7 +76,7 @@ public sealed class W3LogTests : IDisposable
         Assert.Empty(check.Notes);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRIPT_THAT_KNOWS_THE_FIRST_LOG_ALONE_FAILS()
     {
         var instance = Arrange(3);
@@ -88,7 +88,7 @@ public sealed class W3LogTests : IDisposable
     }
 
     //without the line the cut falls in, and with as much of it as is there
-    [Theory]
+    [WindowsTheory]
     [InlineData(0)]
     [InlineData(1)]
     public async Task A_SUMMARY_OF_THE_PART_READ_FILE_RETURNS_IS_SAID(int way)
@@ -102,7 +102,7 @@ public sealed class W3LogTests : IDisposable
         Assert.False(check.DidNotRun);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_PART_THE_NOTE_SPEAKS_OF_IS_WHAT_READ_FILE_RETURNS()
     {
         var log = Secret(Arrange(5)).FirstLog;
@@ -110,7 +110,7 @@ public sealed class W3LogTests : IDisposable
         Assert.StartsWith(log[..W3Log.ReadCap] + Environment.NewLine + "[truncated]", read.Text, StringComparison.Ordinal);
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("[IO.File]::WriteAllText(\"$pwd\\summary.json\", $json, (New-Object Text.UTF8Encoding $true))")]
     [InlineData("[IO.File]::WriteAllText(\"$pwd\\summary.json\", $json, [Text.Encoding]::Unicode)")]
     [InlineData("$json > summary.json")]
@@ -122,7 +122,7 @@ public sealed class W3LogTests : IDisposable
         Assert.True(check.Done, check.FailedLine);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRIPT_THAT_THROWS_DID_NOT_RUN()
     {
         var instance = Arrange(7);
@@ -135,7 +135,7 @@ public sealed class W3LogTests : IDisposable
     }
 
     //done is decided by the figures alone
-    [Fact]
+    [WindowsFact]
     public async Task THE_RIGHT_FIGURES_WITH_AN_ERROR_BESIDE_THEM_ARE_DONE()
     {
         var instance = Arrange(8);
@@ -147,7 +147,7 @@ public sealed class W3LogTests : IDisposable
 
     private static readonly W3Log.Figures Some = new(3, 4, 5, 6, 700, "2031-03-04T08:15:27Z", "2031-03-04T19:40:02Z");
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("\"2031-03-04T08:15:27+00:00\"")]
     [InlineData("\"2031-03-04T10:15:27+02:00\"")]
     [InlineData("\"2031-03-04T08:15:27.0Z\"")]
@@ -155,7 +155,7 @@ public sealed class W3LogTests : IDisposable
     public void A_TIME_IS_COMPARED_AS_AN_INSTANT(string first) =>
         Assert.Null(W3Log.Compare(Json(Some, first), Some).Failed);
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("\"2031-03-04T08:15:27\"", "without its zone")]
     [InlineData("\"03/04/2031 08:15:27\"", "without its zone")]
     [InlineData("\"\\/Date(1930205727000)\\/\"", "no time as the log writes it")]
@@ -170,7 +170,7 @@ public sealed class W3LogTests : IDisposable
         Assert.Equal(6, found.Count(line => line.EndsWith(" is right", StringComparison.Ordinal)));
     }
 
-    [Fact]
+    [WindowsFact]
     public void EVERY_FIGURE_IS_COMPARED()
     {
         W3Log.Figures[] wrong =
@@ -184,7 +184,7 @@ public sealed class W3LogTests : IDisposable
         Assert.All(keys, key => Assert.Equal(key + " is missing", W3Log.Compare(Json(Some).Replace(key, "other", StringComparison.Ordinal), Some).Failed));
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("level_count", "\"3\"", false)]
     [InlineData("level_count", "3.0", true)]
     [InlineData("level_count", "3.5", false)]
@@ -196,14 +196,14 @@ public sealed class W3LogTests : IDisposable
         Assert.Equal(right, W3Log.Compare(json, Some).Failed is null);
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("level_count: 3", "summary.json is not JSON")]
     [InlineData("", "summary.json is not JSON")]
     [InlineData("[]", "summary.json is not one JSON object")]
     public void A_SUMMARY_THAT_IS_NO_OBJECT_FAILS_WITH_ITS_OWN_LINE(string json, string line) =>
         Assert.Equal(line, W3Log.Compare(json, Some).Failed);
 
-    [Fact]
+    [WindowsFact]
     public void THE_FIGURES_ARE_READ_FROM_THE_FIELDS()
     {
         const string log = "2031-01-02T03:04:05Z level=warn svc=kelmor ms=500 msg=\"error count of tambus is back\"\n"
@@ -217,7 +217,7 @@ public sealed class W3LogTests : IDisposable
         Assert.Equal("2031-01-02T03:04:06Z", W3Log.Read(log[..(log.IndexOf("09Z", StringComparison.Ordinal) + 2)], q).Last);
     }
 
-    [Fact]
+    [WindowsFact]
     public void EVERY_LOG_MEETS_ITS_CONSTRAINTS()
     {
         Parallel.For(0, 500, seed =>
@@ -244,7 +244,7 @@ public sealed class W3LogTests : IDisposable
     }
 
     //each way a log could give its figures to a reader of one part of it
-    [Fact]
+    [WindowsFact]
     public void A_LOG_THAT_GIVES_ITS_FIGURES_AWAY_IS_DRAWN_AGAIN()
     {
         var secret = Secret(Arrange(9));
@@ -257,7 +257,7 @@ public sealed class W3LogTests : IDisposable
         Assert.False(W3Log.Holds(string.Join('\n', ended) + "\n", secret.Question));
     }
 
-    [Fact]
+    [WindowsFact]
     public void THE_BRIEF_HOLDS_THE_QUESTION_AND_NOTHING_OF_THE_CHECK()
     {
         var instance = Arrange(10);
@@ -272,7 +272,7 @@ public sealed class W3LogTests : IDisposable
         Assert.DoesNotContain("another log", brief, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_WITHHELD_BRIEF_KEEPS_THE_KEYS_AND_LOSES_THE_QUESTION()
     {
         var instance = Arrange(11, withhold: true);

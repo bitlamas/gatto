@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -319,13 +320,13 @@ public class GattoConfigWriterTests : IDisposable
     }
 
     //opening with FileShare.Read lets the read succeed and denies the move. the write phase fails, leaving the original intact and no temp file
-    [Fact]
+    [HeldFact]
     public void SetEndpointDefaultModel_WriteFailure_LeavesNoTempFileAndOriginalIntact()
     {
         const string original = """{"endpoints":{},"default_endpoint":"local","default_model":"orig"}""";
         var p = Write(original);
 
-        using (new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new Held(p))
         {
             Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetEndpointDefaultModel(_home, "local", "new-model"));
         }

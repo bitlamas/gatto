@@ -1018,10 +1018,10 @@ public class ServeManagerTests : IDisposable
         ServeRecords.PlantLog(_home, "test-model", "the last server's lines");
         var mgr = new ServeManager(_home, FakeLlama());
         LogReady(mgr);
-        var cmd = Environment.GetEnvironmentVariable("ComSpec") ?? @"C:\Windows\System32\cmd.exe";
-        //the rem swallows the appended flag, so the child stays alive while the handle is checked
+        var cmd = OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable("ComSpec") ?? @"C:\Windows\System32\cmd.exe" : "/bin/sh";
+        //the rem swallows the appended flag and sh takes it as an argument of its script, so the child stays alive while the handle is checked
         var psi = new ProcessStartInfo { FileName = cmd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in new[] { "/c", "ping", "-n", "60", "127.0.0.1", "&", "rem" }) psi.ArgumentList.Add(a);
+        foreach (var a in OperatingSystem.IsWindows() ? new[] { "/c", "ping", "-n", "60", "127.0.0.1", "&", "rem" } : ["-c", "sleep 60"]) psi.ArgumentList.Add(a);
 
         var proc = mgr.DefaultSpawn(psi);
         try
@@ -1201,14 +1201,14 @@ public class ServeManagerTests : IDisposable
     [Fact]
     public async Task A_start_on_a_home_with_no_servers_folder_writes_its_log_under_servers_logs()
     {
-        var cmd = Environment.GetEnvironmentVariable("ComSpec") ?? @"C:\Windows\System32\cmd.exe";
+        var cmd = OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable("ComSpec") ?? @"C:\Windows\System32\cmd.exe" : "/bin/sh";
         ServeManager? mgr = null;
         mgr = new ServeManager(_home, FakeLlama(),
             spawn: psi =>
             {
                 psi.FileName = cmd;
                 psi.ArgumentList.Clear();
-                foreach (var a in new[] { "/c", "rem" }) psi.ArgumentList.Add(a);
+                foreach (var a in OperatingSystem.IsWindows() ? new[] { "/c", "rem" } : ["-c", "exit 0"]) psi.ArgumentList.Add(a);
                 return mgr!.DefaultSpawn(psi);
             },
             lookup: _ => null, http: _http,

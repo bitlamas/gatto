@@ -160,14 +160,14 @@ public class SessionIdentityTests : IDisposable
         public SessionIdentity? Session => session;
     }
 
-    //read through a real PowerShell child, since the subject is what a child process sees
+    //read through a real shell child, since the subject is what a child process sees
     [Fact]
     public async Task A_SHELL_CHILD_READS_BOTH_VALUES_OF_THE_LIVE_SESSION()
     {
         var identity = new SessionStore(_home, _cwd).Identity;
         var args = JsonSerializer.SerializeToElement(new
         {
-            command = "Write-Output \"$env:GATTO_SESSION_ID|$env:GATTO_SESSION_START\"",
+            command = OsShell.Of("Write-Output \"$env:GATTO_SESSION_ID|$env:GATTO_SESSION_START\"", "echo \"$GATTO_SESSION_ID|$GATTO_SESSION_START\""),
         });
 
         var r = await new ShellTool().ExecuteAsync(args, new SessionContext(_cwd, identity), default);

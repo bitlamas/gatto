@@ -152,6 +152,9 @@ public sealed class UndoExtensionTests(UndoScriptFolder script) : IClassFixture<
         Assert.False(Directory.Exists(Path.Combine(_home, "undo")));
     }
 
+    //a full path as the index holds it, since a row with any other spelling is skipped
+    private static string Stored(string path) => OsPath.Of(path).Replace("\\", "\\\\");
+
     [Fact]
     public void RETENTION_TRIMS_A_DEAD_FOLDER_OLDEST_FIRST_AND_LEAVES_A_LIVE_REUSED_PID_ALONE()
     {
@@ -161,17 +164,17 @@ public sealed class UndoExtensionTests(UndoScriptFolder script) : IClassFixture<
         Directory.CreateDirectory(dead);
         for (var n = 1; n <= 3; n++) File.WriteAllBytes(Path.Combine(dead, $"{n}-f.bin"), new byte[70 * 1024 * 1024]);
         File.WriteAllLines(Path.Combine(dead, "index.jsonl"), Enumerable.Range(1, 3).Select(n =>
-            $"{{\"n\":{n},\"ts\":\"2020-01-01T00:00:0{n}+00:00\",\"tool\":\"write_file\",\"path\":\"f.bin\",\"full\":\"C:\\\\f.bin\",\"bytes\":{70 * 1024 * 1024},\"file\":\"{n}-f.bin\"}}"));
+            $"{{\"n\":{n},\"ts\":\"2020-01-01T00:00:0{n}+00:00\",\"tool\":\"write_file\",\"path\":\"f.bin\",\"full\":\"{Stored(@"C:\f.bin")}\",\"bytes\":{70 * 1024 * 1024},\"file\":\"{n}-f.bin\"}}"));
         //this process's own pid under a wrong start stamp reads as a reused pid, which is dead
         var me = Environment.ProcessId;
         var reused = Path.Combine(undo, $"20200101-000000-{me}");
         Directory.CreateDirectory(reused);
-        File.WriteAllText(Path.Combine(reused, "index.jsonl"), "{\"n\":1,\"ts\":\"2020-01-01T00:00:00+00:00\",\"tool\":\"write_file\",\"path\":\"r\",\"full\":\"C:\\\\r\",\"absent\":true}\n{\"mark\":[1],\"state\":\"ran\"}\n");
+        File.WriteAllText(Path.Combine(reused, "index.jsonl"), "{\"n\":1,\"ts\":\"2020-01-01T00:00:00+00:00\",\"tool\":\"write_file\",\"path\":\"r\",\"full\":\"" + Stored(@"C:\r") + "\",\"absent\":true}\n{\"mark\":[1],\"state\":\"ran\"}\n");
         //this process under its real stamp is live and is never trimmed
         var start = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToString("yyyyMMdd-HHmmss");
         var live = Path.Combine(undo, $"{start}-{me}");
         Directory.CreateDirectory(live);
-        File.WriteAllText(Path.Combine(live, "index.jsonl"), "{\"n\":1,\"ts\":\"2020-01-01T00:00:00+00:00\",\"tool\":\"write_file\",\"path\":\"l\",\"full\":\"C:\\\\l\",\"absent\":true}\n");
+        File.WriteAllText(Path.Combine(live, "index.jsonl"), "{\"n\":1,\"ts\":\"2020-01-01T00:00:00+00:00\",\"tool\":\"write_file\",\"path\":\"l\",\"full\":\"" + Stored(@"C:\l") + "\",\"absent\":true}\n");
 
         Load();   //retention runs at load: 210 MB of dead copies pass 200 MB, so the oldest dead row goes first
 
@@ -548,12 +551,12 @@ public sealed class UndoExtensionTests(UndoScriptFolder script) : IClassFixture<
     public async Task RESTORE_OF_AN_ABSENT_MARKER_DELETES_THE_FILE_AND_KEEPS_ITS_FOLDER()
     {
         var (hooks, commands) = Load();
-        await hooks.EmitToolCallAsync(new HookPayload(Call: Call("c1", "write_file", Args(("path", "sub\\n.txt"), ("content", "x")))));
+        await hooks.EmitToolCallAsync(new HookPayload(Call: Call("c1", "write_file", Args(("path", OsPath.Of("sub\\n.txt")), ("content", "x")))));
         await hooks.EmitToolResultAsync(new HookPayload(Call: Call("c1", "write_file", "{}"), Result: new ToolResult("ok")));
         Directory.CreateDirectory(Path.Combine(_cwd, "sub"));
         File.WriteAllText(Path.Combine(_cwd, "sub", "n.txt"), "x");
         var line = await Run(commands, "1");
-        Assert.StartsWith("deleted sub\\n.txt, it did not exist before ", line);
+        Assert.StartsWith("deleted " + OsPath.Of("sub\\n.txt") + ", it did not exist before ", line);
         Assert.False(File.Exists(Path.Combine(_cwd, "sub", "n.txt")));
         Assert.True(Directory.Exists(Path.Combine(_cwd, "sub")));
     }
@@ -649,10 +652,10 @@ public sealed class UndoExtensionTests(UndoScriptFolder script) : IClassFixture<
         Directory.CreateDirectory(Path.Combine(_cwd, "sub dir"));
         var target = Path.Combine(_cwd, "sub dir", "s t.txt");
         File.WriteAllText(target, "v1");
-        await hooks.EmitToolCallAsync(new HookPayload(Call: Call("c1", "write_file", Args(("path", "sub dir\\s t.txt"), ("content", "v2")))));
+        await hooks.EmitToolCallAsync(new HookPayload(Call: Call("c1", "write_file", Args(("path", OsPath.Of("sub dir\\s t.txt")), ("content", "v2")))));
         await hooks.EmitToolResultAsync(new HookPayload(Call: Call("c1", "write_file", "{}"), Result: new ToolResult("ok")));
         File.WriteAllText(target, "v2");
-        Assert.StartsWith("restored ", await Run(commands, arg));
+        Assert.StartsWith("restored ", await Run(commands, OsPath.Of(arg)));
         Assert.Equal("v1", File.ReadAllText(target));
     }
 

@@ -349,7 +349,7 @@ public sealed record Model(string Id, ModelProfile Profile, string? SystemAppend
         {
             var a = Path.GetFullPath(model.Profile.ActivePath);
             var b = Path.GetFullPath(loaded.ModelPath);
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(a, b, Gatto.Core.PathCase.Comparison);
         }
         catch (Exception)
         {

@@ -102,7 +102,7 @@ public class ChromeTickerTests
     {
         var gate = new object();
         var surface = new RecordingSurface { Width = width, Height = height };
-        var status = new StatusInfo(@"C:\Users\user\projects\gatto", "qwen3.6-35b", "coder", new CtxState(), @"C:\Users\user");
+        var status = new StatusInfo(OsPath.Of(@"C:\Users\user\projects\gatto"), "qwen3.6-35b", "coder", new CtxState(), OsPath.Of(@"C:\Users\user"));
         var painter = new ChromePainter(surface, T, gate)
         {
             Frame = new InputFrame(surface, T, "coder", status, glyphs: GlyphSet.Unicode),
@@ -164,12 +164,12 @@ public class ChromeTickerTests
         var gate = new object();
         var surface = new RecordingSurface { Width = 80, Height = 20 };
         var deed = new TabDeed();
-        var status = new StatusInfo(@"C:\dev\myproj", "qwen3.6-35b", "coder", new CtxState(), @"C:\Users\user");
+        var status = new StatusInfo(OsPath.Of(@"C:\dev\myproj"), "qwen3.6-35b", "coder", new CtxState(), OsPath.Of(@"C:\Users\user"));
         var painter = new ChromePainter(surface, T, gate, terminalTitle: deed)
         {
             Frame = new InputFrame(surface, T, "coder", status, glyphs: GlyphSet.Unicode),
         };
-        var folder = TerminalTitle.Project(@"C:\dev\myproj");
+        var folder = TerminalTitle.Project(OsPath.Of(@"C:\dev\myproj"));
         painter.AltScreen.Enter(folder);
         var ticker = new ChromeTicker(painter, gate);
         bool Boxed() => deed.Last is { } t && TerminalTitle.BusyFrames.Any(f => t == f + " myproj");
@@ -1108,7 +1108,7 @@ public class ChromeTickerTests
     {
         //a painting fault is reported once and the ticker stops. it must not call OnFault on every tick.
         var throwing = new ThrowingWidthSurface();
-        var status = new StatusInfo(@"C:\Users\user\projects\gatto", "qwen3.6-35b", "coder", new CtxState(), @"C:\Users\user");
+        var status = new StatusInfo(OsPath.Of(@"C:\Users\user\projects\gatto"), "qwen3.6-35b", "coder", new CtxState(), OsPath.Of(@"C:\Users\user"));
         var gate = new object();
         var painter = new ChromePainter(throwing, T, gate)
         {

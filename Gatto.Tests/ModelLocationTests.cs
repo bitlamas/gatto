@@ -44,20 +44,20 @@ public class ModelLocationTests
     [InlineData(@"D:\models\model.gguf", false)]
     public void CONTAINMENT_IS_BY_PATH_not_by_string_prefix(string path, bool inside)
     {
-        Assert.Equal(inside, ModelLocation.IsInside(@"C:\Users\me\Downloads", path));
+        Assert.Equal(inside, ModelLocation.IsInside(OsPath.Of(@"C:\Users\me\Downloads"), OsPath.Of(path)));
     }
 
     [Fact]
     public void A_SIBLING_FOLDER_WITH_THE_SAME_PREFIX_IS_NOT_INSIDE()
     {
         //a prefix test would count Downloads-old as inside Downloads, so compare by path relation
-        Assert.False(ModelLocation.IsInside(@"C:\Users\me\Downloads", @"C:\Users\me\Downloads-old\m.gguf"));
+        Assert.False(ModelLocation.IsInside(OsPath.Of(@"C:\Users\me\Downloads"), OsPath.Of(@"C:\Users\me\Downloads-old\m.gguf")));
     }
 
     [Fact]
     public void THE_FOLDER_ITSELF_IS_NOT_INSIDE_ITSELF()
     {
-        Assert.False(ModelLocation.IsInside(@"C:\Users\me\Downloads", @"C:\Users\me\Downloads"));
+        Assert.False(ModelLocation.IsInside(OsPath.Of(@"C:\Users\me\Downloads"), OsPath.Of(@"C:\Users\me\Downloads")));
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class ModelLocationTests
         Assert.Equal(Path.Combine(@"C:\home", "weights"), ModelLocation.SuggestedDir(@"C:\home", ""));
     }
 
-    [Fact]
+    [WindowsFact]
     public void SAME_ROOT_IS_A_RENAME_and_a_different_root_is_a_copy()
     {
         Assert.False(ModelLocation.IsCrossVolume(@"C:\a\m.gguf", @"C:\b"));

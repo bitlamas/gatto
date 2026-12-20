@@ -35,12 +35,12 @@ public sealed class TerminalTitle : ITerminalTitle
     //a named session's tab is the glyph and the name, nothing else
     public static string Named(string name) => Glyph + " " + name.Trim();
 
-    //the tab names the folder it works in, glyph first. a drive root has no file name, so fall back to the trimmed root rather than an empty tab
+    //the tab names the folder it works in, glyph first. a root has no file name, so the tab takes what is left of it once trimmed, or the root as it is, rather than nothing
     public static string Project(string cwd)
     {
         var trimmed = cwd.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var folder = Path.GetFileName(trimmed);
-        return Glyph + " " + (folder.Length > 0 ? folder : trimmed);
+        return Glyph + " " + (folder.Length > 0 ? folder : trimmed.Length > 0 ? trimmed : cwd);
     }
 
     //only outputRedirected decides whether there's a tab to title, keep it a pure function so a test can assert it directly

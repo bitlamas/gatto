@@ -166,7 +166,15 @@ public class LlamaAssetSteeringTests
         Assert.StartsWith("b", LlamaAssetSteering.PinnedRelease);
     }
 
-    [Theory]
+    [LinuxTheory]
+    [InlineData("  \"/my tools/llama-server\"  ", "/my tools/llama-server")]
+    [InlineData("'/tools/llama-server'", "/tools/llama-server")]
+    [InlineData("/it's/a/folder", "/it's/a/folder")]
+    [InlineData("/odd\\name/llama-server", "/odd\\name/llama-server")]
+    public void NormalizePath_strips_quotes_and_keeps_a_backslash_that_is_part_of_a_name(string input, string expected)
+        => Assert.Equal(expected, LlamaAssetSteering.NormalizePath(input));
+
+    [WindowsTheory]
     [InlineData("\"C:\\tools\\llama\\llama-server.exe\"", "C:\\tools\\llama\\llama-server.exe")]  //windows copy-as-path wraps the path in double quotes.
     [InlineData("C:\\tools\\llama\\llama-server.exe", "C:\\tools\\llama\\llama-server.exe")]
     [InlineData("C:/tools/llama/llama-server.exe", "C:\\tools\\llama\\llama-server.exe")]
@@ -174,7 +182,7 @@ public class LlamaAssetSteeringTests
     public void NormalizePath_strips_quotes_and_accepts_either_slash(string input, string expected)
         => Assert.Equal(expected, LlamaAssetSteering.NormalizePath(input));
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("'D:/llama'", @"D:\llama")]           //powershell quotes a pasted path with a single quote.
     [InlineData("it's/a/folder", @"it's\a\folder")]   //a lone quote inside a name stays part of the name
     public void NormalizePath_takes_SINGLE_quotes_too_and_leaves_a_lone_one_alone(string typed, string expected)

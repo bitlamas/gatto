@@ -259,7 +259,7 @@ public class EngineTests
     public void THE_RUNTIME_FAILURE_ARM_MATCHES_ITS_GOLDEN() =>
         Golden.AssertEquals("s4", "fail-crt", 100, WalkRender.Choice(
             Assert.IsType<SetupScreen.Choice>(Refused(
-                ProbeShape.DllNotFound, @"C:\Users\you\.gatto\llama\b13418\llama-server.exe", vcAbsent: true)),
+                ProbeShape.DllNotFound, OsPath.Of(@"C:\Users\you\.gatto\llama\b13418\llama-server.exe"), vcAbsent: true)),
             100, script: [SetupRig.Enter]).Rows);
 
     //the file is wrong, so there is no retry and the cursor starts in the door. the Esc word comes from the flow's back flag

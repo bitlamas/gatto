@@ -14,12 +14,12 @@ public class LocalSortTests
     {
         var probes = new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             Snapshot = ShelfFixtures.Snapshot("unified"),
             Found = ShelfFixtures.LocalScan(
-                (@"C:\m\big-Q4_K_M.gguf", "llama", "8B", 5),
-                (@"C:\m\tiny-Q8_0.gguf", "gemma3", "270M", 1),
-                (@"C:\m\none-Q4_K_M.gguf", "qwen3", null, 3)),
+                (OsPath.Of(@"C:\m\big-Q4_K_M.gguf"), "llama", "8B", 5),
+                (OsPath.Of(@"C:\m\tiny-Q8_0.gguf"), "gemma3", "270M", 1),
+                (OsPath.Of(@"C:\m\none-Q4_K_M.gguf"), "qwen3", null, 3)),
         };
         var flow = new SetupFlow(probes) { CanSwitchSource = true };
         flow.StartAtModelSegment();
@@ -48,7 +48,7 @@ public class LocalSortTests
         var (flow, _) = Local();
         var smallest = Assert.IsType<SetupScreen.Choice>(flow.Answer(SetupFlow.CtlParams));
         flow.Answer(smallest.Options[0].Key);
-        Assert.Equal(@"C:\m\tiny-Q8_0.gguf", flow.Selected!.Path);
+        Assert.Equal(OsPath.Of(@"C:\m\tiny-Q8_0.gguf"), flow.Selected!.Path);
     }
 
     //a name-ordered scan on an 8 GB card, so the regimes interleave until the shelf groups them
@@ -56,15 +56,15 @@ public class LocalSortTests
     {
         var probes = new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             Snapshot = ShelfFixtures.Snapshot("discrete"),
             Found = ShelfFixtures.LocalScan(
-                (@"C:\m\a-huge-Q4_K_M.gguf", "llama", "70B", 40),
-                (@"C:\m\b-small-Q4_K_M.gguf", "llama", "1B", 1),
-                (@"C:\m\c-mid-Q4_K_M.gguf", "llama", "14B", 12),
-                (@"C:\m\d-huger-Q4_K_M.gguf", "llama", "120B", 70),
-                (@"C:\m\e-larger-Q4_K_M.gguf", "llama", "7B", 4),
-                (@"C:\m\f-wide-Q4_K_M.gguf", "llama", "24B", 16)),
+                (OsPath.Of(@"C:\m\a-huge-Q4_K_M.gguf"), "llama", "70B", 40),
+                (OsPath.Of(@"C:\m\b-small-Q4_K_M.gguf"), "llama", "1B", 1),
+                (OsPath.Of(@"C:\m\c-mid-Q4_K_M.gguf"), "llama", "14B", 12),
+                (OsPath.Of(@"C:\m\d-huger-Q4_K_M.gguf"), "llama", "120B", 70),
+                (OsPath.Of(@"C:\m\e-larger-Q4_K_M.gguf"), "llama", "7B", 4),
+                (OsPath.Of(@"C:\m\f-wide-Q4_K_M.gguf"), "llama", "24B", 16)),
         };
         var flow = new SetupFlow(probes) { CanSwitchSource = true };
         flow.StartAtModelSegment();
@@ -99,9 +99,9 @@ public class LocalSortTests
     {
         var probes = new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-server.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
             Snapshot = ShelfFixtures.Snapshot("discrete"),
-            Found = ShelfFixtures.LocalScan((@"C:\m\a-huge-Q4_K_M.gguf", "llama", "120B", 70), (@"C:\m\b-small-Q4_K_M.gguf", "llama", "1B", 1)),
+            Found = ShelfFixtures.LocalScan((OsPath.Of(@"C:\m\a-huge-Q4_K_M.gguf"), "llama", "120B", 70), (OsPath.Of(@"C:\m\b-small-Q4_K_M.gguf"), "llama", "1B", 1)),
         };
         var flow = new SetupFlow(probes) { CanSwitchSource = true };
         flow.StartAtModelSegment();

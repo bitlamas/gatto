@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using Gatto.Cli;
 using Gatto.Core.Session;
 
@@ -184,7 +185,7 @@ public sealed class SessionsCommandTests : IDisposable
     }
 
     //a file that cannot be deleted is named with its reason and costs only itself
-    [Fact]
+    [WindowsFact]
     public void A_HELD_FILE_FAILS_ALONE()
     {
         PlantHome();
@@ -197,5 +198,22 @@ public sealed class SessionsCommandTests : IDisposable
         Assert.Equal(held, Assert.Single(failures).Path);
         Assert.True(File.Exists(held));
         Assert.Equal(2, Directory.GetFiles(Sessions).Length);
+    }
+
+    //elsewhere it is the folder that refuses a delete, so every file in it fails and each is named
+    [LinuxFact]
+    public void FILES_IN_A_FOLDER_THAT_REFUSES_A_DELETE_ARE_ALL_NAMED_AND_STAY()
+    {
+        if (Environment.IsPrivilegedProcess) return;   //a superuser deletes them anyway
+        PlantHome();
+        var plan = SessionSweep.Plan(_home, Cut);
+        IReadOnlyList<(string Path, string Why)> failures;
+        using (new Held(plan.SessionFiles.First())) failures = SessionSweep.Delete(plan);
+
+        Assert.All(plan.SessionFiles.Where(f => Path.GetDirectoryName(f) == Sessions), f =>
+        {
+            Assert.Contains(failures, x => x.Path == f && x.Why.Length > 0);
+            Assert.True(File.Exists(f));
+        });
     }
 }

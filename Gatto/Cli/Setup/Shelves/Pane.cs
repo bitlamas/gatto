@@ -728,10 +728,11 @@ internal static class Pane
     {
         if (width <= 1 || UnicodeWidth.Of(path) <= width) return path;
 
-        var segs = path.Split('\\');
+        var sep = Path.DirectorySeparatorChar;
+        var segs = path.Split(sep);
         for (var i = 1; i < segs.Length; i++)
         {
-            var tail = $"{g.Ellipsis}\\" + string.Join('\\', segs[i..]);
+            var tail = $"{g.Ellipsis}{sep}" + string.Join(sep, segs[i..]);
             if (UnicodeWidth.Of(tail) <= width) return tail;
         }
         //the ascii ellipsis is three cells, so the kept tail is what the ellipsis leaves

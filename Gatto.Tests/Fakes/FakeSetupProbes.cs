@@ -7,7 +7,7 @@ namespace Gatto.Tests.Fakes;
 //one shared fake for the wizard's probe seam, so no two fakes disagree about a machine. the probe contract is read-only, so only the recording lists act.
 internal sealed class FakeSetupProbes : ISetupProbes
 {
-    public string? Llama { get; init; } = @"C:\llama\llama-server.exe";
+    public string? Llama { get; init; } = OsPath.Of(@"C:\llama\llama-server.exe");
     public IReadOnlyList<ModelRow> Rows { get; init; } = [];
     public IReadOnlyList<FoundModel> Found { get; set; } = [];
 
@@ -460,13 +460,13 @@ internal sealed class FakeSetupProbes : ISetupProbes
         return LoadedPath;
     }
     //the default models a machine with gatto already installed. the path is fixed, so a screen renders a chosen state rather than the running test exe
-    public string RunningFrom() => @"C:\Users\you\Downloads\gatto\gatto.exe";
+    public string RunningFrom() => OsPath.Of(@"C:\Users\you\Downloads\gatto\gatto.exe");
 
     //settable for the tests that need another install state. the default is installed
     public Gatto.Cli.Install.InstallState Install { get; init; } = Gatto.Cli.Install.InstallState.Installed;
 
     //settable, since the summary line names this directory on the installed-elsewhere branch
-    public string InstalledDir { get; init; } = @"C:\Programs\gatto";
+    public string InstalledDir { get; init; } = OsPath.Of(@"C:\Programs\gatto");
 
     public (Gatto.Cli.Install.InstallState State, string Dir) InstallStatus() =>
         (Install, InstalledDir);
@@ -485,10 +485,10 @@ internal sealed class FakeSetupProbes : ISetupProbes
     public bool? UpdateAnswered { get; init; } = false;
     public string? ExistingEndpointFor(string baseUrl) => ExistingEndpoint;
     //settable, since the done step renders this path and a frame diff must name the path inside its own frame
-    public string Config { get; init; } = @"C:\home\gatto.json";
+    public string Config { get; init; } = OsPath.Of(@"C:\home\gatto.json");
 
     public string ConfigPath() => Config;
-    public string UserProfile() => @"C:\Users\you";
+    public string UserProfile() => OsPath.Of(@"C:\Users\you");
     //settable, since a hard-coded pass would leave the failure screen unreachable
     public ProveOutcome Prove { get; init; } = new(true, "hi", TimeSpan.FromSeconds(2));
 

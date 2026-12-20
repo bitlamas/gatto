@@ -15,7 +15,7 @@ public class EngineFetchTests
 
     //the generator's own fixture to the byte: an AMD card steered to Vulkan, the pinned release, and the folder gatto fetches into
     private const string Zip = "llama-b13418-bin-win-vulkan-x64.zip";
-    private const string Into = @"C:\Users\you\.gatto\llama\b13418\";
+    private static readonly string Into = OsPath.Of(@"C:\Users\you\.gatto\llama\b13418\");
 
     //exactly 214 MiB, so the row reads 214 MB the way the golden does (the arithmetic rather than 224395264, a number nobody can check)
     private const long Bytes = 214L * 1024 * 1024;
@@ -67,7 +67,7 @@ public class EngineFetchTests
     private static SetupScreen.Choice Fetching(FakeSetupProbes? probes = null)
     {
         var flow = new SetupFlow(probes
-            ?? Probes(Asset, _ => new EngineFetch(@"C:\e\llama-server.exe", null)));
+            ?? Probes(Asset, _ => new EngineFetch(OsPath.Of(@"C:\e\llama-server.exe"), null)));
         flow.StartPastOpening();
         return Assert.IsType<SetupScreen.Choice>(flow.Answer(SetupFlow.ConsentFetch));
     }
@@ -82,7 +82,7 @@ public class EngineFetchTests
                     268L * 1024 * 1024),
                 new EngineAsset(CudartZip, "https://example.invalid/" + CudartZip, new string('b', 64),
                     380L * 1024 * 1024))),
-            Fetch = _ => new EngineFetch(@"C:\e\llama-server.exe", null),
+            Fetch = _ => new EngineFetch(OsPath.Of(@"C:\e\llama-server.exe"), null),
             Verify = _ => new ProbeResult(ProbeShape.ClassicServer, "d", Build: Pin),
         };
 
@@ -141,7 +141,7 @@ public class EngineFetchTests
     //the watch screen and the arrival from one flow, because the purr has to be the watch the face actually ran
     private static (SetupScreen.Choice Watch, SetupScreen.Choice Arrived) WatchThenArrived()
     {
-        var flow = new SetupFlow(Probes(Asset, _ => new EngineFetch(@"C:\e\llama-server.exe", null)));
+        var flow = new SetupFlow(Probes(Asset, _ => new EngineFetch(OsPath.Of(@"C:\e\llama-server.exe"), null)));
         flow.StartPastOpening();
         var watch = Assert.IsType<SetupScreen.Choice>(flow.Answer(SetupFlow.ConsentFetch));
         var arrived = Assert.IsType<SetupScreen.Choice>(flow.Answer(SetupFlow.Landed));
@@ -170,7 +170,7 @@ public class EngineFetchTests
         var fetches = Assert.IsType<EngineView>(Consent().Engine);
         var byHand = Assert.IsType<EngineView>(Fallback().Engine);
 
-        Assert.Equal(@"~\.gatto\llama\b13418\", fetches.Into);   //the view is screen words, so the folder under the user's own reads as ~
+        Assert.Equal(OsPath.Of(@"~\.gatto\llama\b13418\"), fetches.Into);   //the view is screen words, so the folder under the user's own reads as ~
         Assert.Equal(fetches.Into, byHand.Into);
         Assert.Equal(fetches.ZipName, byHand.ZipName);
     }
@@ -268,7 +268,7 @@ public class EngineFetchTests
     {
         var flow = new SetupFlow(new FakeSetupProbes
         {
-            Llama = @"C:\llama\llama-cli.exe",
+            Llama = OsPath.Of(@"C:\llama\llama-cli.exe"),
             Asset = Pick,
             Offer = new EngineFetchOffer(Into, new EnginePair(Asset, null)),
             Verify = _ => new ProbeResult(ProbeShape.KnownSibling, "d", SiblingName: "llama-cli.exe"),
@@ -291,7 +291,7 @@ public class EngineFetchTests
     [Fact]
     public void FETCH_IT_NOW_DOWNLOADS_THE_ASSET_THE_SCREEN_NAMED()
     {
-        var probes = Probes(Asset, fetch: _ => new EngineFetch(@"C:\e\llama-server.exe", null));
+        var probes = Probes(Asset, fetch: _ => new EngineFetch(OsPath.Of(@"C:\e\llama-server.exe"), null));
         var flow = new SetupFlow(probes);
         flow.StartPastOpening();
 
@@ -314,7 +314,7 @@ public class EngineFetchTests
             Asset = Pick,
             Offer = new EngineFetchOffer(Into, new EnginePair(Asset, null)),
             BlockUntilCancelled = true,
-            Fetch = _ => new EngineFetch(@"C:\e\llama-server.exe", null),
+            Fetch = _ => new EngineFetch(OsPath.Of(@"C:\e\llama-server.exe"), null),
             Verify = _ => new ProbeResult(ProbeShape.ClassicServer, "d", Build: Pin),
         };
         var flow = new SetupFlow(probes);
@@ -332,7 +332,7 @@ public class EngineFetchTests
     [Fact]
     public void BACK_FROM_PAST_A_FINISHED_FETCH_NEVER_LANDS_ON_THE_WATCH()
     {
-        var (flow, arrived) = Fetch(_ => new EngineFetch(@"C:\e\llama-server.exe", null));
+        var (flow, arrived) = Fetch(_ => new EngineFetch(OsPath.Of(@"C:\e\llama-server.exe"), null));
         Assert.Equal(SetupFlow.FetchedKey, Assert.IsType<SetupScreen.Choice>(arrived).Key);
         flow.Answer(SetupFlow.FetchedNext);
 
@@ -438,10 +438,10 @@ public class EngineFetchTests
     [Fact]
     public void A_FETCHED_ENGINE_IS_WRITTEN_ONLY_AFTER_IT_ANSWERS()
     {
-        var (flow, screen) = Fetch(_ => new EngineFetch(@"C:\e\llama-server.exe", null));
+        var (flow, screen) = Fetch(_ => new EngineFetch(OsPath.Of(@"C:\e\llama-server.exe"), null));
 
         Assert.Equal(SetupFlow.FetchedKey, Assert.IsType<SetupScreen.Choice>(screen).Key);
-        Assert.Equal(@"C:\e\llama-server.exe", flow.Writes.LlamaServer);
+        Assert.Equal(OsPath.Of(@"C:\e\llama-server.exe"), flow.Writes.LlamaServer);
     }
 
     //an arrival is checked before it is launched, so a sibling program is refused by name and the config stays unwritten
@@ -453,7 +453,7 @@ public class EngineFetchTests
             Llama = null,
             Asset = Pick,
             Offer = new EngineFetchOffer(Into, new EnginePair(Asset, null)),
-            Fetch = _ => new EngineFetch(@"C:\e\llama-cli.exe", null),
+            Fetch = _ => new EngineFetch(OsPath.Of(@"C:\e\llama-cli.exe"), null),
             Verify = _ => new ProbeResult(ProbeShape.KnownSibling, "d", SiblingName: "llama-cli.exe"),
         };
         var flow = new SetupFlow(probes);
@@ -516,7 +516,7 @@ public class EngineFetchTests
     {
         var fetched = new List<string>();
         var flow = new SetupFlow(Probes(Asset,
-            fetch: pair => { fetched.Add(pair.Server.ZipName); return new EngineFetch(@"C:\e", null); }));
+            fetch: pair => { fetched.Add(pair.Server.ZipName); return new EngineFetch(OsPath.Of(@"C:\e"), null); }));
         flow.StartPastOpening();
 
         //a door answer says it is one, so a key-shaped string is refused rather than read as a path
@@ -547,7 +547,7 @@ public class EngineFetchTests
 
     private static SetupScreen.Choice Arrived() =>
         Assert.IsType<SetupScreen.Choice>(
-            Fetch(_ => new EngineFetch(@"C:\e\llama-server.exe", null)).Screen);
+            Fetch(_ => new EngineFetch(OsPath.Of(@"C:\e\llama-server.exe"), null)).Screen);
 
     private static string RowText(SetupScreen.Choice c) =>
         string.Join("\n", EngineFetchView.Rows(c.Engine!.Value, 100, glyphs: GlyphSet.Unicode).Select(r => r.Text));

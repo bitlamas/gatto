@@ -104,10 +104,10 @@ public class UpdateDownloadTests : IDisposable
     {
         var dir = Directory.CreateDirectory(UpdateDownload.Dir(_home)).FullName;
         var final = Path.Combine(dir, "gatto-0.4.2-win-x64.zip");
-        await File.WriteAllTextAsync(final, "a stale artifact from an earlier run");
-
-        //no sharing, so the delete-then-move at the end of FetchAsync cannot succeed
-        using var hold = new FileStream(final, FileMode.Open, FileAccess.Read, FileShare.None);
+        //the delete-then-move at the end of FetchAsync cannot succeed over a file held with no sharing, nor over a folder where an open file can be replaced
+        if (OperatingSystem.IsWindows()) await File.WriteAllTextAsync(final, "a stale artifact from an earlier run");
+        else Directory.CreateDirectory(final);
+        using var hold = OperatingSystem.IsWindows() ? new FileStream(final, FileMode.Open, FileAccess.Read, FileShare.None) : null;
         using var http = new HttpClient(new PausingHandler(64 * 1024, 32 * 1024, TimeSpan.Zero));
 
         await Assert.ThrowsAnyAsync<Exception>(() => UpdateDownload.FetchAsync(

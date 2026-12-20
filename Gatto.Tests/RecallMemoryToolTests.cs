@@ -339,7 +339,24 @@ public class RecallMemoryToolTests : IDisposable
         Assert.DoesNotContain(hits, h => h.GetProperty("session").GetString() == lockedPath);
     }
 
-    [Fact]
+    [LinuxFact]
+    public async Task A_MEMORY_FILE_THAT_CANNOT_BE_READ_DOES_NOT_DISCARD_OTHER_HITS()
+    {
+        if (Environment.IsPrivilegedProcess) return;   //a superuser reads any file
+        var memDir = Directory.CreateDirectory(Path.Combine(Proj, ".gatto", "memory")).FullName;
+        var goodPath = Path.Combine(memDir, "good.md");
+        var deniedPath = Path.Combine(memDir, "denied.md");
+        File.WriteAllText(goodPath, "widget lives here\n");
+        File.WriteAllText(deniedPath, "widget lives here too\n");
+        File.SetUnixFileMode(deniedPath, UnixFileMode.None);
+
+        var hits = ParseHits((await new RecallMemoryTool().ExecuteAsync(Args("""{"query":"widget"}"""), Ctx, default)).Text);
+
+        Assert.Contains(hits, h => h.GetProperty("session").GetString() == goodPath);
+        Assert.DoesNotContain(hits, h => h.GetProperty("session").GetString() == deniedPath);
+    }
+
+    [WindowsFact]
     [SupportedOSPlatform("windows")]
     public async Task MemoryFileAclDenied_DoesNotDiscardOtherHits()
     {

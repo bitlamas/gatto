@@ -229,7 +229,7 @@ public class CommandCorpusTests : IDisposable
         var facts = new List<Gatto.Cli.Setup.SetupRow>
         {
             Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("fetched", $"llama-b10076-bin-win-vulkan-x64.zip {dot} digest matched"),
-            Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("into", @"C:\Users\you\.gatto\llama\b10076\"),
+            Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("into", OsPath.Of(@"C:\Users\you\.gatto\llama\b10076\")),
             Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("model", $"{CorpusFacts.ModelId} {dot} ~23.8 GB"),
             Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("checked", "llama-server.exe ran, and it is the path gatto wrote to its config"),
         };
@@ -248,7 +248,7 @@ public class CommandCorpusTests : IDisposable
         var facts = new List<Gatto.Cli.Setup.SetupRow>
         {
             Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("fetched", $"llama-b10076-bin-win-vulkan-x64.zip {dot} digest matched"),
-            Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("into", @"C:\Users\you\.gatto\llama\b10076\"),
+            Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("into", OsPath.Of(@"C:\Users\you\.gatto\llama\b10076\")),
             Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("model", $"{CorpusFacts.ModelId} {dot} ~23.8 GB"),
             Gatto.Cli.Setup.SetupFlow.SummaryFacts.Row("checked", "llama-server.exe ran, and it is the path gatto wrote to its config"),
         };

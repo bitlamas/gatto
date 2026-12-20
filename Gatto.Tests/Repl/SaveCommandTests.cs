@@ -52,7 +52,7 @@ public class SaveCommandTests : IDisposable
     public void THE_FILE_HOLDS_THE_LAST_REPLY_AS_UTF8_WITH_NO_BYTE_ORDER_MARK()
     {
         var convo = Answered();
-        var line = ReplOn(convo).HandleSave(@"notes\answer.md");
+        var line = ReplOn(convo).HandleSave(Path.Combine("notes", "answer.md"));
 
         var full = Path.Combine(Cwd, "notes", "answer.md");
         var expected = Encoding.UTF8.GetBytes(Gatto.Repl.Repl.LastTextExchange(convo)!.Value.Assistant);
@@ -77,7 +77,7 @@ public class SaveCommandTests : IDisposable
         var convo = new Conversation("sys");
         convo.AddAssistant("an opening line the role file wrote");
 
-        Assert.Equal("nothing to save", ReplOn(convo).HandleSave(@"sub\answer.md").Text);
+        Assert.Equal("nothing to save", ReplOn(convo).HandleSave(Path.Combine("sub", "answer.md")).Text);
         Assert.False(Directory.Exists(Path.Combine(Cwd, "sub")));
     }
 
@@ -86,7 +86,7 @@ public class SaveCommandTests : IDisposable
     [InlineData(false)]
     public void A_PATH_UNDER_THE_HOME_IS_REFUSED_AND_CREATES_NOTHING(bool throughDotDot)
     {
-        var typed = throughDotDot ? @"..\home\sub\answer.md" : Path.Combine(Home, "sub", "answer.md");
+        var typed = throughDotDot ? Path.Combine("..", "home", "sub", "answer.md") : Path.Combine(Home, "sub", "answer.md");
 
         Assert.Equal(Gatto.Repl.Repl.SaveIntoHome, ReplOn(Answered()).HandleSave(typed).Text);
         Assert.False(Directory.Exists(Path.Combine(Home, "sub")));
@@ -104,23 +104,26 @@ public class SaveCommandTests : IDisposable
     [Fact]
     public void A_TILDE_PATH_RESOLVES_UNDER_THE_USERS_FOLDER()
     {
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x.md"), ToolArgs.Resolve(Cwd, @"~\x.md"));
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x.md"), ToolArgs.Resolve(Cwd, Path.Combine("~", "x.md")));
     }
 
     [Fact]
     public void A_PARENT_THAT_DOES_NOT_EXIST_IS_CREATED()
     {
-        ReplOn(Answered()).HandleSave(@"deep\er\answer.md");
+        ReplOn(Answered()).HandleSave(Path.Combine("deep", "er", "answer.md"));
 
         Assert.Equal(Reply, File.ReadAllText(Path.Combine(Cwd, "deep", "er", "answer.md")));
     }
 
+    [WindowsFact]
+    public void A_NAME_WINDOWS_CANNOT_HOLD_SAYS_NOT_SAVED() => A_PATH_THAT_CANNOT_BE_WRITTEN_SAYS_NOT_SAVED_AND_NOT_EXISTS("bad<name.md");
+
     [Theory]
-    [InlineData("bad<name.md")]
     [InlineData("adir")]
     [InlineData(@"afile\answer.md")]
     public void A_PATH_THAT_CANNOT_BE_WRITTEN_SAYS_NOT_SAVED_AND_NOT_EXISTS(string typed)
     {
+        typed = OsPath.Of(typed);
         Directory.CreateDirectory(Path.Combine(Cwd, "adir"));
         File.WriteAllText(Path.Combine(Cwd, "afile"), "x");
 
@@ -133,11 +136,14 @@ public class SaveCommandTests : IDisposable
     [Theory]
     [InlineData(@"C:\work\project", "project-20261119-202141.md")]
     [InlineData(@"C:\work\project\", "project-20261119-202141.md")]
-    [InlineData(@"C:\", "20261119-202141.md")]
     public void A_BARE_SAVE_NAMES_THE_FILE_AFTER_THE_FOLDER_AND_THE_TIME(string cwd, string name)
     {
-        Assert.Equal(name, Gatto.Repl.Repl.BareSaveName(cwd, new DateTime(2026, 11, 19, 20, 21, 41)));
+        Assert.Equal(name, Gatto.Repl.Repl.BareSaveName(OsPath.Of(cwd), new DateTime(2026, 11, 19, 20, 21, 41)));
     }
+
+    [Fact]
+    public void A_BARE_SAVE_AT_THE_ROOT_IS_NAMED_AFTER_THE_TIME_ALONE() =>
+        Assert.Equal("20261119-202141.md", Gatto.Repl.Repl.BareSaveName(OperatingSystem.IsWindows() ? @"C:\" : "/", new DateTime(2026, 11, 19, 20, 21, 41)));
 
     [Fact]
     public void A_BARE_SAVE_WRITES_THAT_NAME_IN_THE_WORKING_FOLDER()

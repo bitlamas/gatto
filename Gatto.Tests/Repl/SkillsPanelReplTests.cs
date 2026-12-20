@@ -32,15 +32,15 @@ public sealed class SkillsPanelReplTests : IDisposable
     private static readonly DateTime Start = new(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
 
     private static Skill S(string name, SkillPlace place, int minutes, IReadOnlyList<string>? keys = null) =>
-        new(name, "does " + name, "a body of some length", $@"C:\h\skills\{name}\SKILL.md", $@"C:\h\skills\{name}", place, Start.AddMinutes(minutes), keys ?? [], false);
+        new(name, "does " + name, "a body of some length", OsPath.Of($@"C:\h\skills\{name}\SKILL.md"), OsPath.Of($@"C:\h\skills\{name}"), place, Start.AddMinutes(minutes), keys ?? [], false);
 
     private static readonly SkillSet Found = new(
         [S("deploy", SkillPlace.Home, 0, ["allowed-tools", "model"]), S("lint", SkillPlace.Project, 1)],
-        [new NotSkill(@"C:\p\.claude\skills\deploy", SkillPlace.ClaudeProject, @"same name as C:\h\skills\deploy\SKILL.md"),
-         new NotSkill(@"C:\h\skills\broken", SkillPlace.Home, "not read: the frontmatter does not parse"),
-         new NotSkill(@"C:\h\skills\empty", SkillPlace.Home, "not read: SKILL.md is empty")]);
+        [new NotSkill(OsPath.Of(@"C:\p\.claude\skills\deploy"), SkillPlace.ClaudeProject, @"same name as C:\h\skills\deploy\SKILL.md"),
+         new NotSkill(OsPath.Of(@"C:\h\skills\broken"), SkillPlace.Home, "not read: the frontmatter does not parse"),
+         new NotSkill(OsPath.Of(@"C:\h\skills\empty"), SkillPlace.Home, "not read: SKILL.md is empty")]);
 
-    private static readonly IReadOnlyList<SkillRow> OnlyDeploy = [new("deploy", "does deploy", @"C:\h\skills\deploy\SKILL.md")];
+    private static readonly IReadOnlyList<SkillRow> OnlyDeploy = [new("deploy", "does deploy", OsPath.Of(@"C:\h\skills\deploy\SKILL.md"))];
 
     private RichReplHarness Harness(SkillSet set, IReadOnlyList<SkillRow>? listed = null, bool listOn = true) =>
         new(_cwd, listSkills: () => set, listedSkills: () => listed ?? OnlyDeploy, skillsList: listOn);
@@ -74,13 +74,13 @@ public sealed class SkillsPanelReplTests : IDisposable
         await Shows(h, s => s.Contains(@"same name as C:\h\skills\deploy\SKILL.md") && s.Contains("claude project"), "the losing folder never showed the path that won");
         await Shows(h, s => s.Contains("not read: the frontmatter does not parse") && s.Contains("not read: SKILL.md is empty"), "an unread folder never showed its reason");
 
-        await Shows(h, s => s.Contains("skills · 2 found") && s.Contains(@"listed") && s.Contains(@"C:\h\skills\deploy\SKILL.md") && s.Contains("not acted on: allowed-tools, model")
+        await Shows(h, s => s.Contains("skills · 2 found") && s.Contains(@"listed") && s.Contains(OsPath.Of(@"C:\h\skills\deploy\SKILL.md")) && s.Contains("not acted on: allowed-tools, model")
             && s.Contains("Enter compose   Esc close"), "a skill Enter composes never showed its label, file and keys under the list");
         await Press(h, Down);
         await Shows(h, s => s.Contains("not listed, over the budget"), "a skill the list left out never said so");
         await Press(h, Down);
         await Press(h, EnterKey);
-        await Shows(h, s => s.Contains(@"C:\p\.claude\skills\deploy") && s.Contains("Esc back"), "the losing folder's detail never opened on Enter");
+        await Shows(h, s => s.Contains(OsPath.Of(@"C:\p\.claude\skills\deploy")) && s.Contains("Esc back"), "the losing folder's detail never opened on Enter");
         await Press(h, Esc);
         await Press(h, Esc);
         await Release(h);
@@ -114,7 +114,7 @@ public sealed class SkillsPanelReplTests : IDisposable
     [Fact]
     public async Task A_SKILL_NAMED_AS_A_COMMAND_SAYS_IT_IS_NOT_INVOKED()
     {
-        var h = Harness(new SkillSet([S("help", SkillPlace.Home, 0)], []), listed: [new("help", "does help", @"C:\h\skills\help\SKILL.md")]);
+        var h = Harness(new SkillSet([S("help", SkillPlace.Home, 0)], []), listed: [new("help", "does help", OsPath.Of(@"C:\h\skills\help\SKILL.md"))]);
         var run = h.RunAsync(60_000);
 
         h.Keys.Line("/skills");

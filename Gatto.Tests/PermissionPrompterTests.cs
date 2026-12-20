@@ -115,6 +115,16 @@ public class RichPermissionPrompterTests
         Assert.Equal(OsPath.Of(@"D:\other\place\*"), PermissionPromptText.FormatOffer(r, cwd: OsPath.Of(@"C:\proj")));
     }
 
+    //a folder whose name differs by case alone is another folder, so what is approved is named whole
+    [LinuxFact]
+    public void A_FOLDER_OF_ANOTHER_CASE_IS_NEVER_SHOWN_AS_THE_PROJECT()
+    {
+        Assert.Equal("/srv/PROJ/*", PermissionPromptText.FormatOffer(WriteRequest with { GrantOffer = "/srv/PROJ" }, cwd: "/srv/proj"));
+        Assert.Equal("/srv/PROJ/sub/*", PermissionPromptText.FormatOffer(WriteRequest with { GrantOffer = "/srv/PROJ/sub" }, cwd: "/srv/proj"));
+        var (title, _, _) = PromptTitles.For(new PermissionRequest("write_file", "/srv/PROJ/a.cs (+2 lines)", null), null, "/srv/proj");
+        Assert.Equal("/srv/PROJ/a.cs", title.Code);
+    }
+
     [Fact]
     public void FormatOffer_ShellPrefix_IsUntouchedByTheCwd()
     {

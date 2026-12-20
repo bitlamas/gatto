@@ -62,7 +62,7 @@ public sealed class WorkSetRunTests : IDisposable
         Set-Content -Path booked.txt -Value $made.id
         """;
 
-    [Fact]
+    [WindowsFact]
     public async Task EVERY_TURN_DONE_AND_EVERY_FILE_KEPT()
     {
         Know(Seed);
@@ -105,7 +105,7 @@ public sealed class WorkSetRunTests : IDisposable
     }
 
     //no grader's file stands where a task could read it while the run goes on
-    [Fact]
+    [WindowsFact]
     public async Task THE_ANSWERS_ARE_WRITTEN_AFTER_THE_LAST_TASK()
     {
         Know(Seed);
@@ -117,7 +117,7 @@ public sealed class WorkSetRunTests : IDisposable
     }
 
     //the drawn values decide: what does every turn of one seed does none of another
-    [Fact]
+    [WindowsFact]
     public async Task THE_ANSWERS_OF_ONE_SEED_DO_NO_TURN_OF_ANOTHER()
     {
         Know(Seed);
@@ -138,7 +138,7 @@ public sealed class WorkSetRunTests : IDisposable
     }
 
     //a withheld run leaves out what a model would need, in the brief and in the folder
-    [Fact]
+    [WindowsFact]
     public async Task WITHHELD_VALUES_ARE_NOWHERE_A_MODEL_READS()
     {
         foreach (var task in WorkSet.One)
@@ -169,7 +169,7 @@ public sealed class WorkSetRunTests : IDisposable
     }
 
     //however the turn ended, nothing of gatto's still listens after it
-    [Theory]
+    [WindowsTheory]
     [InlineData(false, nameof(WorkOutcome.Failed))]
     [InlineData(true, nameof(WorkOutcome.Stopped))]
     public async Task THE_SERVICE_CLOSES_AFTER_A_STOP_AND_A_FAILURE(bool stops, string outcome)
@@ -192,7 +192,7 @@ public sealed class WorkSetRunTests : IDisposable
     }
 
     //the call of the preflight that did not arrive costs the service's task and no other
-    [Fact]
+    [WindowsFact]
     public async Task A_SERVICE_THE_SHELL_CANT_REACH_LEAVES_ITS_TASK_OUT()
     {
         _rig.Says("The claims are read.");

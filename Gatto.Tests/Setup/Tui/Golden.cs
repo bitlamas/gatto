@@ -25,6 +25,9 @@ internal static class Golden
         return Path.Combine(d!.FullName, "Gatto.Tests", "Setup", "Tui", "Goldens");
     }
 
+    //a golden by its file name, in this system's path spelling
+    public static string[] Rows(string file) => [.. File.ReadAllLines(Path.Combine(Dir, file)).Select(OsPath.Folded)];
+
     //one screen by generator, name and width, so a caller cannot ask for a width the corpus does not hold
     public static IReadOnlyList<string> Load(string generator, string screen, int width)
     {
@@ -32,7 +35,7 @@ internal static class Golden
         Assert.True(File.Exists(path),
             $"no golden for {generator}/{screen} at {width}: expected {Path.GetFileName(path)}. "
             + "A screen with no golden cannot be rendered by a task - add it to the corpus first.");
-        return Gatto.Tests.Census.SourceTree.Read(path).TrimEnd('\n').Split('\n');
+        return OsPath.Folded(Gatto.Tests.Census.SourceTree.Read(path)).TrimEnd('\n').Split('\n');
     }
 
     //the panel rows, found between the first rule and the last, since hard-coded indices would make an oracle from the answer it checks
@@ -66,7 +69,7 @@ internal static class Golden
             File.WriteAllText(written, string.Join("\n", [.. lines.Take(start), .. Body(rendered), .. lines.Skip(start + count)]) + "\n");
             Assert.Fail($"GATTO_BLESS_GOLDENS wrote {written}, so read its diff in git and run again without the variable");
         }
-        Assert.Equal(Body(File.ReadAllLines(Path.Combine(Dir, file))), Body(rendered));
+        Assert.Equal(Body(Rows(file)), Body([.. rendered.Select(OsPath.Folded)]));
     }
 
     //where the body sits: the row after the title's blank, up to the keys row
@@ -119,7 +122,7 @@ internal static class Golden
             Assert.Fail($"GATTO_BLESS_GOLDENS wrote {written}, so read its diff in git and run again without the variable");
         }
 
-        var diff = Diff(Load(generator, screen, width), actual);
+        var diff = Diff(Load(generator, screen, width), [.. actual.Select(OsPath.Folded)]);
         Assert.True(diff is null, $"{generator}-{screen}-{width}.txt\n{diff}");
     }
 }

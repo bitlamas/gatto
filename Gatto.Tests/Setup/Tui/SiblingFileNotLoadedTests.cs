@@ -11,9 +11,9 @@ namespace Gatto.Tests.Setup.Tui;
 //two files of one model are one row, and only the path tells which of them the server holds, so the row takes that file and wears the loaded mark
 public class SiblingFileNotLoadedTests
 {
-    private const string Folder = @"C:\weights\gemma-4-e4b";
-    private const string Quarter = Folder + @"\gemma-4-e4b-Q4_K_M.gguf";
-    private const string Eighth = Folder + @"\gemma-4-e4b-Q8_0.gguf";
+    private static readonly string Folder = OsPath.Of(@"C:\weights\gemma-4-e4b");
+    private static readonly string Quarter = Path.Combine(Folder, "gemma-4-e4b-Q4_K_M.gguf");
+    private static readonly string Eighth = Path.Combine(Folder, "gemma-4-e4b-Q8_0.gguf");
     private const string Id = "gemma-4-e4b";
 
     private static FoundModel OnDisk(string path) =>

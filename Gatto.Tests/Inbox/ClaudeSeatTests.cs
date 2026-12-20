@@ -107,8 +107,8 @@ public sealed class ClaudeSeatTests : IDisposable
     [Fact]
     public void THE_INBOX_SITS_UNDER_THE_PROJECT_MAILBOX_AND_SHOWS_FROM_THE_PROJECT()
     {
-        var inbox = ClaudeSeat.Inbox(@"C:\proj", "tail-5-5");
-        Assert.Equal(Path.Combine(@"C:\proj", ".gatto", "mailbox", "claude", "tail-5-5"), inbox);
-        Assert.Equal(Path.Combine(".gatto", "mailbox", "claude", "tail-5-5"), ClaudeSeat.Shown(inbox, @"C:\proj"));
+        var inbox = ClaudeSeat.Inbox(OsPath.Of(@"C:\proj"), "tail-5-5");
+        Assert.Equal(Path.Combine(OsPath.Of(@"C:\proj"), ".gatto", "mailbox", "claude", "tail-5-5"), inbox);
+        Assert.Equal(Path.Combine(".gatto", "mailbox", "claude", "tail-5-5"), ClaudeSeat.Shown(inbox, OsPath.Of(@"C:\proj")));
     }
 }

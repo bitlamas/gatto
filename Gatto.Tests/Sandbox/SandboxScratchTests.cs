@@ -49,7 +49,7 @@ public sealed class SandboxScratchTests : IDisposable
             JsonSerializer.SerializeToElement(new { command }),
             new Ctx(Work, Home, state), CancellationToken.None);
 
-    [Fact]
+    [WindowsFact]
     public async Task A_WRITE_IN_WORK_AND_TMP_SUCCEEDS_AND_OUTER_IS_REFUSED()
     {
         var state = Scratch();
@@ -73,7 +73,7 @@ public sealed class SandboxScratchTests : IDisposable
         Assert.False(File.Exists(Path.Combine(Outer, "out.txt")));
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_GIT_FOLDER_OUTSIDE_THE_ROOT_LEAVES_PROJECT_AND_ROOTS_ALONE()
     {
         Directory.CreateDirectory(Path.Combine(Outer, ".git"));
@@ -85,7 +85,7 @@ public sealed class SandboxScratchTests : IDisposable
         Assert.DoesNotContain(";;;LW)", SandboxGrants.Label(Outer), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public void TEMP_IS_THE_ROOT_TMP_FOLDER()
     {
         var state = Scratch();
@@ -94,7 +94,7 @@ public sealed class SandboxScratchTests : IDisposable
         Assert.True(Directory.Exists(state.Temp));
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_PLANT_REFUSAL_LEAVES_THE_STATE_OFF_AND_SAYS_SO()
     {
         Directory.CreateDirectory(Work);
@@ -107,7 +107,7 @@ public sealed class SandboxScratchTests : IDisposable
         Assert.Empty(Directory.GetFiles(_root, SandboxGrants.FailedFile, SearchOption.AllDirectories));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_BACKGROUND_PROCESS_THE_CHILD_STARTS_IS_GONE_AFTER_DISPOSE()
     {
         var state = Scratch();
@@ -124,7 +124,7 @@ public sealed class SandboxScratchTests : IDisposable
         Assert.True(background.WaitForExit(Waits.Bound), "the background process outlived the closed job");
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task DISPOSE_LEAVES_THE_FOLDER_AND_TAKES_THE_LABELS()
     {
         var state = Scratch();
@@ -138,7 +138,7 @@ public sealed class SandboxScratchTests : IDisposable
             Assert.DoesNotContain(";;;LW)", SandboxGrants.Label(path), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public void HAS_RESIDUE_IS_FALSE_AND_REMOVE_RESIDUE_NULL_BEFORE_AND_AFTER()
     {
         var state = Scratch();
@@ -214,7 +214,7 @@ public sealed class SandboxScratchTests : IDisposable
         Assert.Equal(["GATTO_HOME", SandboxLaunch.CommandVariable, "GATTO_TEST_KEY", "gatto_test_lower", "MY_GATTO_X"], Names(scratch: false));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRATCH_CHILD_DOES_NOT_READ_WHERE_GATTOS_HOME_IS()
     {
         var state = Scratch();
@@ -230,7 +230,7 @@ public sealed class SandboxScratchTests : IDisposable
     }
 
     //what a run drew is in gatto's memory while the model acts, and listing a process's modules takes the right to read its memory
-    [Fact]
+    [WindowsFact]
     public async Task A_SCRATCH_CHILD_CANNOT_OPEN_GATTOS_MEMORY()
     {
         var state = Scratch();
@@ -243,7 +243,7 @@ public sealed class SandboxScratchTests : IDisposable
         Assert.Equal("open", unheld.Text.Trim());
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_CHILD_KEY_REACHES_THE_CHILD_AND_A_POWERSHELL_IT_STARTS()
     {
         var state = Scratch(new Dictionary<string, string> { ["GATTO_TEST_KEY"] = "v1" });
@@ -254,7 +254,7 @@ public sealed class SandboxScratchTests : IDisposable
         Assert.Equal(["v1", "v1"], lines);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_BYPASS_IN_CHILD_ENVIRONMENT_RUNS_A_SCRIPT_FILE()
     {
         var state = Scratch(new Dictionary<string, string> { ["PSExecutionPolicyPreference"] = "Bypass" });
@@ -272,7 +272,7 @@ public sealed class SandboxScratchTests : IDisposable
         Assert.Contains("scratch line", outText, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_STATE_WITHOUT_CHILD_ENVIRONMENT_REFUSES_THE_SCRIPT()
     {
         var state = Scratch();

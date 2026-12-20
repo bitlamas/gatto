@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using Gatto.Cli.Inbox;
 
 namespace Gatto.Tests.Inbox;
@@ -172,13 +173,16 @@ public sealed class InboxStateTests : IDisposable
         Assert.Null(State.ReadSession(_sid));
     }
 
-    [Fact]
+    [HeldFact]
     public void A_DELETE_THE_FILE_SYSTEM_REFUSES_THROWS()
     {
         var arm = new InboxState.Arm("tail-5-5", Path.Combine(_home, "inbox-seat"), _sid, new InboxState.Proc(1, 1));
         State.WriteArm(arm);
-        using (new FileStream(Directory.GetFiles(StateDir, "*.armed").Single(), FileMode.Open, FileAccess.Read, FileShare.Read))
-            Assert.ThrowsAny<IOException>(() => State.DeleteArm(arm));
+        using (new Held(Directory.GetFiles(StateDir, "*.armed").Single()))
+        {
+            if (OperatingSystem.IsWindows()) Assert.ThrowsAny<IOException>(() => State.DeleteArm(arm));
+            else Assert.Throws<UnauthorizedAccessException>(() => State.DeleteArm(arm));
+        }
         Assert.NotNull(State.ArmFor(arm.Inbox));
     }
 

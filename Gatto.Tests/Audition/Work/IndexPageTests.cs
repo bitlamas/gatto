@@ -68,7 +68,7 @@ public sealed class IndexPageTests : IDisposable
         Assert.Contains("&lt;script&gt;x&lt;/script&gt;", page, StringComparison.Ordinal);
         var link = System.Net.WebUtility.HtmlDecode(Regex.Match(page, "href=\"([^\"]*)\"").Groups[1].Value);
         //a browser opens a file address, and a bare path would keep every escape as it stands
-        var opened = new Uri(new Uri("file:///" + _root.Replace('\\', '/') + "/index.html"), link);
+        var opened = new Uri(new Uri("file:///" + _root.Replace('\\', '/').TrimStart('/') + "/index.html"), link);
         Assert.Equal(Path.Combine(_root, folder, "report.html"), opened.LocalPath);
         Assert.Equal("", opened.Fragment);
     }

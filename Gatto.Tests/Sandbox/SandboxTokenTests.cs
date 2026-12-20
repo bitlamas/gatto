@@ -6,7 +6,7 @@ namespace Gatto.Tests.Sandbox;
 [SupportedOSPlatform("windows")]
 public sealed class SandboxTokenTests
 {
-    [Fact]
+    [WindowsFact]
     public void THE_TOKEN_IS_LOW_INTEGRITY_UNRESTRICTED_AND_OTHERWISE_THE_PROCESS_TOKEN()
     {
         using var token = SandboxToken.Create();

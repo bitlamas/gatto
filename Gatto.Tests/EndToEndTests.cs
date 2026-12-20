@@ -680,7 +680,7 @@ public class EndToEndTests : IDisposable
     }
 
     //the command a shell child runs to report what it was told about its session
-    private const string EchoSession = "Write-Output \"$env:GATTO_SESSION_ID $env:GATTO_SESSION_START\"";
+    private static readonly string EchoSession = OsShell.Of("Write-Output \"$env:GATTO_SESSION_ID $env:GATTO_SESSION_START\"", "echo \"$GATTO_SESSION_ID $GATTO_SESSION_START\"");
 
     private string[] SessionFiles() =>
         [.. Directory.GetFiles(Path.Combine(_home, "sessions"), "*.jsonl")
@@ -728,7 +728,7 @@ public class EndToEndTests : IDisposable
         File.WriteAllText(grants, JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["project"] = Gatto.Core.Home.ProjectKey.PathOf(_cwd),
-            ["shell_prefixes"] = new[] { "Write-Output" },
+            ["shell_prefixes"] = new[] { OsShell.Of("Write-Output", "echo") },
             ["tools"] = new[] { "run_agent" },
         }));
     }
@@ -759,7 +759,7 @@ public class EndToEndTests : IDisposable
         Configure(server);
         var stderr = new StringWriter();
         Console.SetError(stderr);
-        server.Enqueue(Calls("shell", new { command = "Write-Output 'from the flag'", background = true }));
+        server.Enqueue(Calls("shell", new { command = OsShell.Say("from the flag"), background = true }));
         server.Enqueue(Says("done"));
 
         Assert.Equal(0, await GattoApp.RunAsync(new[] { "-p", "start it" }));

@@ -43,11 +43,16 @@ public sealed class WatchDispatchTests : IDisposable
         });
 
         Assert.Equal(Inbox, folder);
-        Assert.True(h.Saw("⟆ inbox open: …\\project\\inbox"), h.Written());
+        Assert.True(h.Saw("⟆ inbox open: " + OsPath.Of("…\\project\\inbox")), h.Written());
         Assert.False(h.Saw("inbox open: ~"), h.Written());
     }
 
-    [Fact]
+    [LinuxFact]
+    public void A_FOLDER_UNDER_THE_USERS_OWN_READS_AS_A_TILDE() =>
+        Assert.Equal("~/mail/in", Gatto.Repl.Repl.ShownFrom(_cwd, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "mail", "in"), "…"));
+
+    //the temp folder is under the user's own on Windows alone
+    [WindowsFact]
     public async Task AN_INBOX_OUTSIDE_THE_PROJECT_READS_THE_PROFILE_AS_A_TILDE()
     {
         var elsewhere = Path.Combine(_home, "elsewhere");
@@ -69,7 +74,7 @@ public sealed class WatchDispatchTests : IDisposable
     public void A_FOLDER_INSIDE_THE_PROJECT_READS_FROM_ITS_NAME(string relative, string shown)
     {
         var cwd = Path.Combine(Path.GetTempPath(), "proj");
-        Assert.Equal(shown.Replace('\\', Path.DirectorySeparatorChar), Gatto.Repl.Repl.ShownFrom(cwd, Path.GetFullPath(Path.Combine(cwd, relative)), "…"));
+        Assert.Equal(shown.Replace('\\', Path.DirectorySeparatorChar), Gatto.Repl.Repl.ShownFrom(cwd, Path.GetFullPath(Path.Combine(cwd, OsPath.Of(relative))), "…"));
     }
 
     [Fact]
@@ -88,7 +93,7 @@ public sealed class WatchDispatchTests : IDisposable
     public async Task THE_ANSWERS_ARE_ONE_LINE_EACH_AND_A_BARE_INBOX_PRINTS_THE_FOLDER_IT_OPENED()
     {
         var h = new RichReplHarness(_cwd, width: 400);
-        h.Keys.Line("/inbox off").Line("/inbox inbox").Line("/inbox").Line("/inbox off").Line("/inbox bad|name").Line("/quit");
+        h.Keys.Line("/inbox off").Line("/inbox inbox").Line("/inbox").Line("/inbox off").Line("/inbox " + (OperatingSystem.IsWindows() ? "bad|name" : new string('n', 300))).Line("/quit");
         await h.RunAsync();
 
         var text = h.Written();

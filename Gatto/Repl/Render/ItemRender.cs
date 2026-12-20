@@ -688,7 +688,7 @@ public static class ItemRender
     //the one path-shortening rule for every surface that shows a file path, so no second copy of it appears
     public static string RelativePath(string path, string? cwd = null) => Relativize(path, cwd ?? SafeCwd());
 
-    //a path under the working directory renders relative to it, and anything else stays absolute. the match ignores case, and the result is display only
+    //a path under the working directory renders relative to it, and anything else stays absolute. the case is matched as the system matches it, since a prompt shows this path to the person who approves it
     private static string Relativize(string path, string cwd)
     {
         if (cwd.Length == 0) return path;
@@ -699,7 +699,7 @@ public static class ItemRender
             var root = Path.GetFullPath(cwd);
             if (root.Length == 0) return path;
             if (root[^1] != Path.DirectorySeparatorChar) root += Path.DirectorySeparatorChar;
-            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full[root.Length..] : path;
+            return full.StartsWith(root, Gatto.Core.PathCase.Comparison) ? full[root.Length..] : path;
         }
         catch (Exception) { return path; }   //an unparseable path is still worth showing verbatim
     }

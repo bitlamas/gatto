@@ -61,7 +61,19 @@ public class InputFrameTests
         //a folder whose name only starts with the profile's name is not under the profile, so it must not read as ~
         var sibling = new StatusInfo(@"C:\Users\user2\projects", "qwen3.6-35b", "coder", new CtxState(), @"C:\Users\user");
         var visible = StripSgr(InputFrame.BuildStatusLine(sibling, 200, T, glyphs: GlyphSet.Unicode));
-        Assert.StartsWith(@"  …\user2\projects · qwen3.6-35b", visible, StringComparison.Ordinal);
+        Assert.StartsWith("  " + OsPath.Of(@"…\user2\projects") + " · qwen3.6-35b", visible, StringComparison.Ordinal);
+    }
+
+    [LinuxTheory]
+    [InlineData("/srv/app", "/srv/app")]
+    [InlineData("/srv", "/srv")]
+    [InlineData("/", "/")]
+    [InlineData("/srv/app/web", "…/app/web")]
+    [InlineData("/home/USER/app", "…/USER/app")]
+    public void Status_folder_near_the_root_is_whole(string cwd, string shown)
+    {
+        var s = new StatusInfo(cwd, "qwen3.6-35b", "coder", new CtxState(), "/home/user");
+        Assert.StartsWith("  " + shown + " · qwen3.6-35b", StripSgr(InputFrame.BuildStatusLine(s, 200, T, glyphs: GlyphSet.Unicode)), StringComparison.Ordinal);
     }
 
     //the folder shows its last two segments, ~ when they reach home, and the ellipsis for what is above them
@@ -74,7 +86,8 @@ public class InputFrameTests
     [InlineData(@"D:\work\a\b", "…\\a\\b")]
     public void Status_folder_is_its_last_two_segments(string cwd, string shown)
     {
-        var s = new StatusInfo(cwd, "qwen3.6-35b", "coder", new CtxState(), @"C:\Users\user");
+        (cwd, shown) = (OsPath.Of(cwd), OsPath.Of(shown));
+        var s = new StatusInfo(cwd, "qwen3.6-35b", "coder", new CtxState(), OsPath.Of(@"C:\Users\user"));
         Assert.StartsWith("  " + shown + " · qwen3.6-35b", StripSgr(InputFrame.BuildStatusLine(s, 200, T, glyphs: GlyphSet.Unicode)), StringComparison.Ordinal);
         Assert.StartsWith("  " + shown.Replace("…", "...") + " ", StripSgr(InputFrame.BuildStatusLine(s, 200, T, glyphs: GlyphSet.Ascii)), StringComparison.Ordinal);
     }
@@ -274,7 +287,7 @@ public class InputFrameTests
         //a cwd too long for the footer keeps the ellipsis, the separator and the last segment, so the row stays one line
         var s = Status() with { Cwd = @"C:\Users\user\" + string.Join(@"\", Enumerable.Repeat("deep", 30)) };
         var visible = StripSgr(InputFrame.BuildStatusLine(s, width: 60, T, glyphs: GlyphSet.Unicode));
-        Assert.Contains(GlyphSet.Unicode.Ellipsis + @"\deep", visible);
+        Assert.Contains(GlyphSet.Unicode.Ellipsis + OsPath.Of(@"\deep"), visible);
         Assert.True(UnicodeWidth.Of(visible) <= 60, $"footer {UnicodeWidth.Of(visible)} > 60 — must be one row");
     }
 
@@ -353,14 +366,14 @@ public class InputFrameTests
 
         //at full width the footer shows the folder's last two segments, the effort, tokens and ctx with its count
         var full = StripSgr(InputFrame.BuildStatusLine(s, width: 120, T, glyphs: GlyphSet.Unicode));
-        Assert.Contains(@"…\terra 月球\cc-usage-monitor", full);
+        Assert.Contains(OsPath.Of(@"…\terra 月球\cc-usage-monitor"), full);
         Assert.Contains("qwen3.6-35b (medium)", full);
         Assert.Contains("↑ 2.3k ↓ 222", full);
         Assert.Contains("ctx 26% (260)", full);
 
         //at 52 the branch and the tokens are gone, the effort and the percent stay, the folder shows the ruled short form, and the row fits exactly
         var narrow = StripSgr(InputFrame.BuildStatusLine(s, width: 52, T, glyphs: GlyphSet.Unicode));
-        Assert.Equal("  " + GlyphSet.Unicode.Ellipsis + @"\cc-usage-… · qwen3.6-35b (medium) · ctx 26%", narrow);
+        Assert.Equal("  " + GlyphSet.Unicode.Ellipsis + OsPath.Of(@"\cc-usage-…") + " · qwen3.6-35b (medium) · ctx 26%", narrow);
     }
 
     [Theory]

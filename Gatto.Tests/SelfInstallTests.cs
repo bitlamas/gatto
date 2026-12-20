@@ -72,7 +72,7 @@ public class SelfInstallTests : IDisposable
         Assert.Equal("old build", File.ReadAllText(SelfInstall.ExeIn(into) + ".old-1"));
     }
 
-    [Fact]
+    [WindowsFact]
     public void THE_SWEEP_REMOVES_EVERY_FREE_ASIDE_and_leaves_a_held_one_and_a_bare_old()
     {
         var into = Path.Combine(_dir, "install");
@@ -209,6 +209,22 @@ public class SelfInstallTests : IDisposable
     //a home with no .local/share yet once turned the folder into a relative path
     [Fact]
     public void THE_INSTALL_FOLDER_IS_A_FULL_PATH() => Assert.True(Path.IsPathRooted(SelfInstall.DefaultDir()));
+
+    //an open file can be deleted here, so the sweep leaves only the names that are not an aside
+    [LinuxFact]
+    public void THE_SWEEP_REMOVES_EVERY_ASIDE_AND_LEAVES_A_BARE_OLD()
+    {
+        var into = Path.Combine(_dir, "install");
+        foreach (var v in new[] { "v1", "v2", "v3" }) Assert.Null(SelfInstall.Apply(MakeExe(v), into));
+        var exe = SelfInstall.ExeIn(into);
+        File.WriteAllText(exe + ".old", "from the old scheme");
+        File.WriteAllText(exe + ".old-x", "not a numbered aside");
+        File.WriteAllText(exe + ".old-7", "a numbered aside");
+
+        SelfInstall.SweepOld(into);
+
+        Assert.Equal([exe, exe + ".old", exe + ".old-x"], Directory.GetFiles(into).Where(f => f.StartsWith(exe, StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+    }
 
     //no helper waits for the exit on Linux, and the folder is gone when the deed returns
     [LinuxFact]

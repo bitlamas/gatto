@@ -51,12 +51,12 @@ public sealed class SessionBaselineRecordTests : IDisposable
     [Fact]
     public void Both_writers_write_the_same_system_record()
     {
-        var store = new SessionStore(_home, @"C:\proj");
+        var store = new SessionStore(_home, OsPath.Of(@"C:\proj"));
         var convo = new Conversation("sys", baseline: Baseline(Full()));
         convo.AddUser("u");
         store.Save(convo);
         var saved = File.ReadAllLines(store.CurrentPath!)[0];
-        var built = TranscriptStore.BuildLines(new TranscriptModel("generalist"), convo, @"C:\proj", store.Identity)[0];
+        var built = TranscriptStore.BuildLines(new TranscriptModel("generalist"), convo, OsPath.Of(@"C:\proj"), store.Identity)[0];
         Assert.Equal(saved, built);
         Assert.Contains("\"baseline\":", saved, StringComparison.Ordinal);
         Assert.Contains($"\"session_id\":\"{store.Identity.IdText}\"", saved, StringComparison.Ordinal);

@@ -2213,7 +2213,7 @@ ew.gguf", model.GgufPath);
         var flow = new SetupFlow(new FakeProbes
         {
             Llama = @"C:\llama\llama-server.exe",
-            Found = [Model(@"D:\models\qwen.gguf"), Model(@"D:\models\gemma.gguf")],
+            Found = [Model(OsPath.Of(@"D:\models\qwen.gguf")), Model(OsPath.Of(@"D:\models\gemma.gguf"))],
         });
         var choice = Assert.IsType<SetupScreen.Choice>(flow.StartPastEngine());
 
@@ -2230,13 +2230,13 @@ ew.gguf", model.GgufPath);
         var flow = new SetupFlow(new FakeProbes
         {
             Llama = @"C:\llama\llama-server.exe",
-            Found = [Model(@"D:\models\qwen.gguf", 8_589_934_592)],
+            Found = [Model(OsPath.Of(@"D:\models\qwen.gguf"), 8_589_934_592)],
         });
         var choice = Assert.IsType<SetupScreen.Choice>(flow.StartPastEngine());
 
         var row = choice.Options[0];
         Assert.Contains("GB", row.Description!, StringComparison.Ordinal);
-        Assert.Contains(@"D:\models", row.Description!, StringComparison.Ordinal);
+        Assert.Contains(OsPath.Of(@"D:\models"), row.Description!, StringComparison.Ordinal);
         foreach (var vendor in new[] { "qwen ", "alibaba", "google", "meta", "mistral ai" })
             Assert.DoesNotContain(vendor, choice.Question, StringComparison.OrdinalIgnoreCase);
     }
@@ -2287,9 +2287,9 @@ ew.gguf", model.GgufPath);
         var flow = new SetupFlow(probes);
         flow.StartPastEngine();
 
-        flow.AnswerSettled(ShelfControls.TypedAnswer("  \"D:/weights\"  "));
+        flow.AnswerSettled(ShelfControls.TypedAnswer($"  \"{(OperatingSystem.IsWindows() ? "D:/weights" : "/d/weights")}\"  "));
 
-        Assert.Equal(@"D:\weights", probes.ScanRoots[^1]);
+        Assert.Equal(OsPath.Of(@"D:\weights"), probes.ScanRoots[^1]);
     }
 
     [Fact]
@@ -2491,8 +2491,8 @@ ew.gguf", model.GgufPath);
             GraphicsKind: noCard ? GpuKind.None : unified ? GpuKind.Integrated : GpuKind.Discrete,
             GraphicsMemoryBytes: noCard ? null : unified ? 17179869184UL : 8589934592UL),
         Llama = @"C:\llama\llama-server.exe",
-        Found = [new Gatto.Core.Acquire.FoundModel(@"D:\m\qwen.gguf", 4_000_000_000, null)],
-        Projector = (@"D:\m\mmproj-qwen-f16.gguf", 1_100_000_000),
+        Found = [new Gatto.Core.Acquire.FoundModel(OsPath.Of(@"D:\m\qwen.gguf"), 4_000_000_000, null)],
+        Projector = (OsPath.Of(@"D:\m\mmproj-qwen-f16.gguf"), 1_100_000_000),
         Pair = priced ? Places(alone, paired) : null,
         Context = context,
         PairContext = pairContext,
@@ -2524,7 +2524,7 @@ ew.gguf", model.GgufPath);
         flow.AnswerSettled("0");
         flow.AnswerSettled(SetupFlow.Yes);
 
-        Assert.Equal(@"D:\m\mmproj-qwen-f16.gguf", flow.Writes.Projector);
+        Assert.Equal(OsPath.Of(@"D:\m\mmproj-qwen-f16.gguf"), flow.Writes.Projector);
     }
 
     [Fact]
@@ -2649,7 +2649,7 @@ ew.gguf", model.GgufPath);
             flow.AnswerSettled("0");
             flow.AnswerSettled(key);
 
-            Assert.Equal(@"D:\m\mmproj-qwen-f16.gguf", flow.Writes.Projector);
+            Assert.Equal(OsPath.Of(@"D:\m\mmproj-qwen-f16.gguf"), flow.Writes.Projector);
             return (flow.Writes.CreateModel!.Context, flow.Writes.ProjectorInMemory);
         }
     }

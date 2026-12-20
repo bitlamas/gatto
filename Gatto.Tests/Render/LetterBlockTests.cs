@@ -53,15 +53,18 @@ public sealed class LetterBlockTests
         Assert.Equal(["from: someone", "plain notes"], l.Body);
     }
 
+    [Fact]
+    public void A_LETTER_AT_THE_ROOT_IS_ITS_NAME_ALONE() =>
+        Assert.Equal("a.md", LetterText.ShortPath(OperatingSystem.IsWindows() ? "C:\\a.md" : "/a.md"));
+
     [Theory]
     [InlineData("C:\\work\\.gatto\\mailbox\\qwen3.8-flash-next\\a.md", "qwen3.8-flash-next\\a.md")]
     [InlineData("C:\\work\\.gatto\\mailbox\\system\\planner\\a.md", "system\\planner\\a.md")]
     [InlineData("D:\\notes\\inbox\\a.md", "inbox\\a.md")]
-    [InlineData("C:\\a.md", "a.md")]
     public void THE_HEAD_NAMES_THE_PATH_FROM_THE_MAILBOX_ROOT(string path, string shown)
     {
-        Assert.Equal(shown, LetterText.ShortPath(path));
-        Assert.Equal("inbox: " + shown, LetterText.Head(path));
+        Assert.Equal(OsPath.Of(shown), LetterText.ShortPath(OsPath.Of(path)));
+        Assert.Equal("inbox: " + OsPath.Of(shown), LetterText.Head(OsPath.Of(path)));
     }
 
     [Fact]
@@ -69,7 +72,7 @@ public sealed class LetterBlockTests
     {
         var rows = Plain(LetterItem.From(Record()), 80);
         Assert.Equal([
-            "⟆ inbox: qwen3.8-flash-next\\2026-10-28-planner-ask.md",
+            "⟆ inbox: " + OsPath.Of("qwen3.8-flash-next\\2026-10-28-planner-ask.md"),
             "  from: seat/planner/5b6a8a37 · re: the build · kind: letter",
             "  line one",
             "  ⎿ … 4 more · click to expand",
@@ -123,7 +126,7 @@ public sealed class LetterBlockTests
     {
         var item = LetterItem.From(new ChatMessage("user", Path + "\n\n<!-- letter:x -->\nto: t\nfrom: a\ndate: d\nre: b\nkind: letter\n\nhi\n<!-- /letter -->\n", Watch: Path));
         Assert.False(item.Opens(80));
-        Assert.Equal(["⟆ inbox: qwen3.8-flash-next\\2026-10-28-planner-ask.md", "  from: a · re: b · kind: letter", "  hi"], Plain(item, 80));
+        Assert.Equal(["⟆ inbox: " + OsPath.Of("qwen3.8-flash-next\\2026-10-28-planner-ask.md"), "  from: a · re: b · kind: letter", "  hi"], Plain(item, 80));
     }
 
     [Fact]
@@ -154,7 +157,7 @@ public sealed class LetterBlockTests
         var q = new DispatchQueue(10);
         q.EnqueueWatch(Path + "\n\n" + File);
         var view = Assert.Single(q.Texts());
-        Assert.Equal(("inbox: qwen3.8-flash-next\\2026-10-28-planner-ask.md", true), (view.Text, view.Task));
+        Assert.Equal(("inbox: " + OsPath.Of("qwen3.8-flash-next\\2026-10-28-planner-ask.md"), true), (view.Text, view.Task));
     }
 
     [Fact]

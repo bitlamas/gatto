@@ -22,7 +22,7 @@ public sealed class SandboxGrantsTests : IDisposable
     private static Action<string> Counting(List<string> calls, Action<string>? then = null) =>
         f => { calls.Add(f); then?.Invoke(f); };
 
-    [Fact]
+    [WindowsFact]
     public void A_PLANT_LEAVES_ONE_INHERITABLE_LOW_LABEL_A_NEW_FILE_TAKES_IT_AND_A_SECOND_PLANT_WRITES_NOTHING()
     {
         var folder = Folder("project");
@@ -39,7 +39,7 @@ public sealed class SandboxGrantsTests : IDisposable
     }
 
     //the root call takes every inherited label, the walk takes an explicit low one, and an explicit label above low is the user's and stays
-    [Fact]
+    [WindowsFact]
     public void THE_UNPLANT_LEAVES_NO_LOW_LABEL_AND_KEEPS_AN_EXPLICIT_MEDIUM_ONE()
     {
         var folder = Folder("project");
@@ -67,7 +67,7 @@ public sealed class SandboxGrantsTests : IDisposable
     }
 
     //a root still holding the label at launch is a killed session's, removed and said once, and a clean machine is neither touched nor created
-    [Fact]
+    [WindowsFact]
     public void A_LABEL_LEFT_AT_LAUNCH_IS_REMOVED_ONCE_AND_A_CLEAN_LAUNCH_TOUCHES_NOTHING()
     {
         var project = Folder("project");
@@ -89,7 +89,7 @@ public sealed class SandboxGrantsTests : IDisposable
     }
 
     //the shared roots hold a live label while another gatto with the mode on runs, so a launch then clears only its own roots
-    [Fact]
+    [WindowsFact]
     public void A_LAUNCH_WHILE_ANOTHER_SANDBOXED_GATTO_RUNS_LEAVES_THE_SHARED_LABELS()
     {
         var project = Folder("project");
@@ -114,7 +114,7 @@ public sealed class SandboxGrantsTests : IDisposable
     }
 
     //a close while another sandboxed gatto runs takes only its own labels, and the last one to close takes the shared ones
-    [Fact]
+    [WindowsFact]
     public void A_CLOSE_WHILE_ANOTHER_SANDBOXED_GATTO_RUNS_LEAVES_THE_SHARED_LABELS()
     {
         var project = Folder("project");
@@ -143,7 +143,7 @@ public sealed class SandboxGrantsTests : IDisposable
         Assert.Equal(0, p.ExitCode);
     }
 
-    [Fact]
+    [WindowsFact]
     public void AN_INHERITED_LABEL_IS_NOT_THE_GRANT_AND_THE_SUBFOLDER_IS_PLANTED()
     {
         var folder = Folder("project");
@@ -155,7 +155,7 @@ public sealed class SandboxGrantsTests : IDisposable
         Assert.True(SandboxGrants.Holds(sub));
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_FAILED_PLANT_NAMES_THE_FOLDER_IS_LISTED_AND_IS_PLANTED_AGAIN_UNTIL_IT_COMPLETES()
     {
         var folder = Folder("locked");
@@ -176,7 +176,7 @@ public sealed class SandboxGrantsTests : IDisposable
     }
 
     //a label write needs WRITE_OWNER, and the label reaches every descendant, so one that refuses it fails the plant
-    [Fact]
+    [WindowsFact]
     public void A_DESCENDANT_THAT_REFUSES_THE_LABEL_FAILS_THE_PLANT_AND_LISTS_THE_FOLDER()
     {
         var folder = Folder("project");

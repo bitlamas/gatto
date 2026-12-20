@@ -10,7 +10,7 @@ public class ProcessErrorModeTests
     [DllImport("kernel32.dll")] private static extern uint GetErrorMode();
 
     //start at 0x2 and expect 0x3, so the test tells an OR from an overwrite or a deleted call
-    [Fact]
+    [WindowsFact]
     public void The_missing_dll_bit_is_ADDED_to_whatever_was_inherited()
     {
         var original = GetErrorMode();

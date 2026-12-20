@@ -16,7 +16,7 @@ public sealed class ShellOutputTests : IDisposable
     [Fact]
     public async Task Stdout_only_parses_to_stdout_lines()
     {
-        var o = ShellOutput.Parse((await Run("'one'; 'two'")).Text);
+        var o = ShellOutput.Parse((await Run(OsShell.Of("'one'; 'two'", "echo one; echo two"))).Text);
         Assert.Equal(new[] { "one", "two" }, o.Stdout);
         Assert.Empty(o.Stderr);
         Assert.Empty(o.Harness);
@@ -25,8 +25,9 @@ public sealed class ShellOutputTests : IDisposable
     [Fact]
     public async Task Stdout_and_stderr_split_at_the_marker_line()
     {
-        var r = await Run("'out'; [Console]::Error.WriteLine('err one'); [Console]::Error.WriteLine('err two'); exit 1");
-        Assert.Contains("\r\n" + ShellTool.StderrMarker + "\r\n", r.Text, StringComparison.Ordinal);
+        var r = await Run(OsShell.Of("'out'; [Console]::Error.WriteLine('err one'); [Console]::Error.WriteLine('err two'); exit 1",
+            "echo out; echo 'err one' >&2; echo 'err two' >&2; exit 1"));
+        Assert.Contains(Environment.NewLine + ShellTool.StderrMarker + Environment.NewLine, r.Text, StringComparison.Ordinal);
         var o = ShellOutput.Parse(r.Text);
         Assert.Equal(new[] { "out" }, o.Stdout);
         Assert.Equal(new[] { "err one", "err two" }, o.Stderr);
@@ -103,7 +104,7 @@ public sealed class ShellOutputTests : IDisposable
     }
 
     //a long path makes this machine's PowerShell wrap the record's id line, and the row still names the message
-    [Fact]
+    [WindowsFact]
     public async Task A_real_wrapped_PowerShell_error_gives_its_message_line()
     {
         var o = ShellOutput.Parse((await Run("Get-ChildItem C:\\no_such_dir_for_gatto_tests\\" + new string('w', 90) + "\\.git")).Text);
@@ -111,7 +112,7 @@ public sealed class ShellOutputTests : IDisposable
     }
 
     //the same through the real tool, so the record lines are the ones this machine's PowerShell writes
-    [Fact]
+    [WindowsFact]
     public async Task A_real_PowerShell_error_gives_its_message_line()
     {
         var o = ShellOutput.Parse((await Run("Get-Item C:\\no_such_dir_for_gatto_tests\\x")).Text);
@@ -121,10 +122,17 @@ public sealed class ShellOutputTests : IDisposable
         Assert.Equal(o.ErrorLine.Trim(), o.ErrorLine);
     }
 
+    [LinuxFact]
+    public async Task A_real_command_error_gives_its_message_line()
+    {
+        var o = ShellOutput.Parse((await Run("echo before >&2; cat /no_such_dir_for_gatto_tests/x")).Text);
+        Assert.StartsWith("cat: ", o.ErrorLine, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Stderr_only_leaves_a_blank_stdout()
     {
-        var o = ShellOutput.Parse((await Run("[Console]::Error.WriteLine('boom'); exit 2")).Text);
+        var o = ShellOutput.Parse((await Run(OsShell.Of("[Console]::Error.WriteLine('boom'); exit 2", "echo boom >&2; exit 2"))).Text);
         Assert.True(o.StdoutBlank);
         Assert.Equal(new[] { "boom" }, o.Stderr);
     }
@@ -132,7 +140,7 @@ public sealed class ShellOutputTests : IDisposable
     [Fact]
     public async Task A_non_ascii_line_survives_the_round_trip()
     {
-        var o = ShellOutput.Parse((await Run("'caf' + [char]0xE9")).Text);
+        var o = ShellOutput.Parse((await Run(OsShell.Of("'caf' + [char]0xE9", "printf 'caf\\xc3\\xa9\\n'"))).Text);
         Assert.Equal("caf\u00e9", o.Stdout.Single());
     }
 

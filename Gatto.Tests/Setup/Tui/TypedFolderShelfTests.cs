@@ -11,15 +11,15 @@ namespace Gatto.Tests.Setup.Tui;
 //a typed folder's shelf holds that folder's models only. an empty folder showed the ambient models because the rows came from a merged sweep
 public class TypedFolderShelfTests
 {
-    private const string Typed = @"C:\models";
+    private static readonly string Typed = OsPath.Of(@"C:\models");
 
     private static FoundModel At(string path) => new(path, 4_000_000_000, null);
 
-    private static readonly FoundModel Weights = At(@"C:\home\weights\one\one-Q4_K_M.gguf");
-    private static readonly FoundModel Downloads = At(@"C:\dl\two-Q4_K_M.gguf");
+    private static readonly FoundModel Weights = At(OsPath.Of(@"C:\home\weights\one\one-Q4_K_M.gguf"));
+    private static readonly FoundModel Downloads = At(OsPath.Of(@"C:\dl\two-Q4_K_M.gguf"));
     //a sibling folder whose name starts with the typed one, which a string prefix test takes
-    private static readonly FoundModel Sibling = At(@"C:\models-old\old-Q4_K_M.gguf");
-    private static readonly FoundModel Inside = At(@"C:\models\sub\three-Q4_K_M.gguf");
+    private static readonly FoundModel Sibling = At(OsPath.Of(@"C:\models-old\old-Q4_K_M.gguf"));
+    private static readonly FoundModel Inside = At(OsPath.Of(@"C:\models\sub\three-Q4_K_M.gguf"));
 
     private static ModelRow HubRow() => ShelfRows.Of(
         "unsloth/gemma-4-26B-A4B-it", "unsloth",
@@ -29,9 +29,9 @@ public class TypedFolderShelfTests
 
     private static FakeSetupProbes Probes(bool hub, params FoundModel[] found) => new()
     {
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         Rows = hub ? [HubRow()] : [],
-        Roots = [@"C:\home\weights", @"C:\dl", Typed],
+        Roots = [OsPath.Of(@"C:\home\weights"), OsPath.Of(@"C:\dl"), Typed],
         Found = [.. found],
     };
 
@@ -66,9 +66,9 @@ public class TypedFolderShelfTests
         flow.StartAtModelSegment();
 
         var shelf = Assert.IsType<SetupScreen.Choice>(
-            flow.Answer(ShelfControls.TypedAnswer(@"C:\models\sub\thre-Q4_K_M.gguf")));
+            flow.Answer(ShelfControls.TypedAnswer(OsPath.Of(@"C:\models\sub\thre-Q4_K_M.gguf"))));
 
-        Assert.Equal(@"C:\models\sub", shelf.Shelf!.Folder);
+        Assert.Equal(OsPath.Of(@"C:\models\sub"), shelf.Shelf!.Folder);
         Assert.Equal(["three-Q4_K_M.gguf"], FileRows(shelf));
     }
 
@@ -86,7 +86,7 @@ public class TypedFolderShelfTests
         Assert.Empty(shelf.Shelf.Rows);
         Assert.Contains("no models in that folder, gatto looked in:", block, StringComparison.Ordinal);
         Assert.Contains(Typed, block, StringComparison.Ordinal);
-        Assert.DoesNotContain(@"C:\home\weights", block, StringComparison.Ordinal);
+        Assert.DoesNotContain(OsPath.Of(@"C:\home\weights"), block, StringComparison.Ordinal);
         Assert.DoesNotContain("on this machine", block, StringComparison.Ordinal);
         Assert.Equal("type a folder path…", shelf.Door);
     }
@@ -127,7 +127,7 @@ public class TypedFolderShelfTests
     [Fact]
     public void THE_WATCH_S_LANDED_PATH_HAS_NO_STALE_FOLDER()
     {
-        var landed = At(@"D:\dl\other-Q4_K_M.gguf");
+        var landed = At(OsPath.Of(@"D:\dl\other-Q4_K_M.gguf"));
         var flow = new SetupFlow(Probes(hub: true, Weights, Inside, landed));
         Assert.Equal(ShelfSource.Local, Assert.IsType<SetupScreen.Choice>(flow.StartAtModelSegment()).Shelf!.Source);
         Assert.Single(FileRows(Typing(flow)));
@@ -135,7 +135,7 @@ public class TypedFolderShelfTests
         flow.Answer("0");
         flow.Answer(SetupFlow.Elsewhere);
 
-        var shelf = Assert.IsType<SetupScreen.Choice>(flow.Answer(ShelfControls.TypedAnswer(@"D:\dl")));
+        var shelf = Assert.IsType<SetupScreen.Choice>(flow.Answer(ShelfControls.TypedAnswer(OsPath.Of(@"D:\dl"))));
 
         Assert.Equal(SetupFlow.DiscoveredKey, shelf.Key);
         Assert.Null(shelf.Shelf!.Folder);
@@ -172,8 +172,8 @@ public class TypedFolderShelfTests
             Assert.True(rows.Any(r => r.Contains("no models in that folder, gatto looked in:", StringComparison.Ordinal)),
                 $"at {width} the empty sentence is missing:\n{frame}");
             Assert.True(rows.Any(r => r.Trim() == Typed), $"at {width} no row is the typed folder:\n{frame}");
-            Assert.DoesNotContain(rows, r => r.Contains(@"C:\home\weights", StringComparison.Ordinal)
-                                             || r.Contains(@"C:\dl", StringComparison.Ordinal));
+            Assert.DoesNotContain(rows, r => r.Contains(OsPath.Of(@"C:\home\weights"), StringComparison.Ordinal)
+                                             || r.Contains(OsPath.Of(@"C:\dl"), StringComparison.Ordinal));
             Assert.All(rows, r => Assert.True(UnicodeWidth.Of(r) <= width, $"at {width} a row is wider: [{r}]"));
         }
     }
@@ -205,8 +205,8 @@ public class TypedFolderShelfTests
         var flow = new SetupFlow(Probes(hub: false, Weights, Downloads));
         flow.StartAtModelSegment();
         Typing(flow);
-        var second = Assert.IsType<SetupScreen.Choice>(flow.Answer(ShelfControls.TypedAnswer(@"C:\elsewhere")));
-        Assert.Contains(@"C:\elsewhere", string.Join("\n", second.Shelf!.Empty ?? []), StringComparison.Ordinal);
+        var second = Assert.IsType<SetupScreen.Choice>(flow.Answer(ShelfControls.TypedAnswer(OsPath.Of(@"C:\elsewhere"))));
+        Assert.Contains(OsPath.Of(@"C:\elsewhere"), string.Join("\n", second.Shelf!.Empty ?? []), StringComparison.Ordinal);
 
         var home = Assert.IsType<SetupScreen.Choice>(flow.Answer(SetupFlow.BackKey));
 

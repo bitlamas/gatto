@@ -109,7 +109,7 @@ public class TraceRequestTests : IDisposable
     {
         var client = new FakeChatClient();
         client.EnqueueTurn(
-            new StreamEvent.ToolCallReady(new ToolCall("c1", "shell", "{\"command\":\"Write-Output hi\"}")),
+            new StreamEvent.ToolCallReady(new ToolCall("c1", "shell", JsonSerializer.Serialize(new { command = OsShell.Say("hi") }))),
             new StreamEvent.Finished("tool_calls", null, null));
         client.EnqueueTurn(new StreamEvent.TextDelta("done"), new StreamEvent.Finished("stop", null, null));
         var reg = new ToolRegistry();

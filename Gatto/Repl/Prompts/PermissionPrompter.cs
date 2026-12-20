@@ -40,10 +40,10 @@ internal static class PermissionPromptText
             var name = Path.GetFileName(root);
             if (name.Length == 0) return dir;   //a drive root has no name to prefix the display with
             var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
-            if (string.Equals(full, root, StringComparison.OrdinalIgnoreCase)) return name;
+            if (string.Equals(full, root, Gatto.Core.PathCase.Comparison)) return name;
             var rel = ItemRender.RelativePath(full, root);
             //the call returns the input unchanged for a path outside the root
-            return string.Equals(rel, full, StringComparison.OrdinalIgnoreCase) ? dir : Path.Combine(name, rel);
+            return string.Equals(rel, full, Gatto.Core.PathCase.Comparison) ? dir : Path.Combine(name, rel);
         }
         catch (Exception) { return dir; }
     }

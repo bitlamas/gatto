@@ -28,7 +28,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
     private static Task Forever(CancellationToken ct) => Task.Delay(Timeout.Infinite, ct);
 
     //how each first turn ends, then: its outcome, its check, its line, the sentence on its files, the turn after it, the next task, the run
-    [Theory]
+    [WindowsTheory]
     [InlineData("answer", nameof(WorkOutcome.Done), true, null, null, nameof(WorkOutcome.Done), nameof(WorkOutcome.Done), nameof(RunEnd.Completed))]
     [InlineData("tokens", nameof(WorkOutcome.Cut), true, null, "the files it left: the task's check holds", nameof(WorkOutcome.NotAsked), nameof(WorkOutcome.Done), nameof(RunEnd.Completed))]
     [InlineData("stall", nameof(WorkOutcome.Cut), true, null, "the files it left: the task's check holds", nameof(WorkOutcome.NotAsked), nameof(WorkOutcome.Done), nameof(RunEnd.Completed))]
@@ -101,7 +101,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Empty(_rig.Left);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_CUT_TURN_WHOSE_FILES_ARE_WRONG_SAYS_WHAT_THE_CHECK_FOUND()
     {
         _rig.Model.EnqueueTurn(Text(40));
@@ -115,7 +115,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
     }
 
     //both are over at once, and what the user did is what happened
-    [Fact]
+    [WindowsFact]
     public async Task A_STOP_IN_A_TURN_THE_WATCHDOG_ALSO_CUTS_IS_A_STOP()
     {
         using var stop = new CancellationTokenSource();
@@ -129,7 +129,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
     }
 
     //the answer stood when the user pressed the key, but the check had not read the files
-    [Fact]
+    [WindowsFact]
     public async Task A_STOP_WHILE_THE_CHECK_READS_LEAVES_THE_TURN_UNCHECKED()
     {
         using var stop = new CancellationTokenSource();
@@ -140,7 +140,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Equal(RunEnd.Stopped, run.Record.End);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task NO_CHECK_READS_THE_FILES_OF_A_STOPPED_TURN()
     {
         using var stop = new CancellationTokenSource();
@@ -153,7 +153,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
     }
 
     //what the check found stands, and the key ends the run after it
-    [Fact]
+    [WindowsFact]
     public async Task A_STOP_ONCE_THE_CHECK_HAS_READ_KEEPS_WHAT_IT_FOUND()
     {
         using var stop = new CancellationTokenSource();
@@ -164,7 +164,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Equal(RunEnd.Stopped, run.Record.End);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_CHECK_THAT_BREAKS_FAILS_ITS_TURN_AND_THE_RUN_GOES_ON()
     {
         _rig.Says("It is done.");
@@ -190,7 +190,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
     private static Func<string, SandboxState> RefusedAt(string id) => root =>
         Path.GetFileName(root) == id ? SandboxState.ForScratchPlantedBy(root, _ => throw new SandboxPlantException(root, new IOException("the volume keeps no label"))) : SandboxState.ForScratch(root);
 
-    [Fact]
+    [WindowsFact]
     public async Task A_LATER_TASK_THE_SANDBOX_REFUSES_DOES_NOT_RUN_AND_THE_REST_DO()
     {
         _rig.Says("It is done.");
@@ -207,7 +207,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Empty(_rig.Left);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_FIRST_TASK_THE_SANDBOX_REFUSES_REFUSES_THE_RUN()
     {
         var refused = await Assert.ThrowsAsync<GattoConfigException>(() => _rig.Run([new StubTask("A1"), new StubTask("A2")], scratch: RefusedAt("A1")));
@@ -218,7 +218,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Empty(_rig.Left);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_LATER_TASK_WHOSE_FILES_CANT_BE_WRITTEN_DOES_NOT_RUN()
     {
         _rig.Says("It is done.");
@@ -228,7 +228,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Equal("the disk is full", run.Record.Turns[1].Line);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_FIRST_TASK_WHOSE_FILES_CANT_BE_WRITTEN_REFUSES_THE_RUN()
     {
         var refused = await Assert.ThrowsAsync<GattoConfigException>(() => _rig.Run([new StubTask("A1") { OnArrange = () => throw new IOException("the disk is full.") }, new StubTask("A2")]));
@@ -237,7 +237,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Empty(_rig.Left);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_SECOND_TURNS_MEASURES_AND_CHECK_HOLD_ITS_OWN_ROUNDS_ALONE()
     {
         _rig.Calls(WorkRig.Write("a.txt", "x"), WorkRig.Write("b.txt", "x"));
@@ -261,7 +261,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
     }
 
     //every block of text here is longer than the reading's floor, and the cap ends each round inside one
-    [Fact]
+    [WindowsFact]
     public async Task REASONING_THAT_GOES_ROUND_INTO_THE_CAP_IS_READ()
     {
         _rig.Model.EnqueueTurn([.. Enumerable.Repeat("tambus and again. ", 400).Select(t => new StreamEvent.ReasoningDelta(t))]);
@@ -277,7 +277,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Contains("tambus and again.", File.ReadAllText(Path.Combine(run.Folder, turn.Transcript!)), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_CALL_THAT_NEVER_CLOSES_IS_READ_AND_NAMED()
     {
         _rig.Model.EnqueueTurn([new StreamEvent.ToolCallDelta("write_file", "{\"content\":\""), .. Enumerable.Repeat("kelmor 12;", 400).Select(t => new StreamEvent.ToolCallDelta("write_file", t))]);
@@ -292,7 +292,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.DoesNotContain("kelmor", File.ReadAllText(Path.Combine(run.Folder, turn.Transcript!)), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_CUT_CALL_IS_NO_ERROR_OF_A_TOOL()
     {
         _rig.Calls(WorkRig.Shell("Start-Sleep -Seconds 60"), WorkRig.Write("a.txt", "x"));
@@ -300,7 +300,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Empty(Assert.Single(run.Record.Turns).Measures!.Errors);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_WRITE_THAT_FAILS_LOSES_NO_TURN()
     {
         _rig.Says("It is done.");
@@ -318,7 +318,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.NotNull(RunRecord.Read(run.Folder));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_LIST_ALONE_FAILING_LEAVES_THE_RUN_WHOLE()
     {
         _rig.Says("It is done.");
@@ -329,7 +329,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.True(File.Exists(Path.Combine(run.Folder, ReportPage.FileName)));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_SHELL_IS_HELD_BY_THE_SANDBOX_AND_A_FILE_TOOL_BY_ITS_PATH()
     {
         var outside = Path.Combine(_rig.Home, "left.txt");
@@ -355,7 +355,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.False(File.Exists(outside));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_PROGRAM_THE_MODEL_LEFT_RUNNING_ENDS_WITH_ITS_TASK()
     {
         _rig.Calls(WorkRig.Shell("$left = Start-Process ping -ArgumentList '-n', '600', '127.0.0.1' -WindowStyle Hidden -PassThru; Set-Content pid.txt $left.Id"));
@@ -371,7 +371,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         using (left) Assert.True(left!.WaitForExit(Waits.Bound));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task WHAT_A_HOME_HOLDS_CHANGES_NOTHING_THE_MODEL_READS()
     {
         using var other = new WorkRig();
@@ -391,7 +391,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
         Assert.Equal(["read_file", "write_file", "edit_file", "glob", "grep", "shell"], _rig.Model.Requests[0].Tools!.Select(t => t.Name));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_LEVEL_ASKED_FOR_IS_SENT_AND_KEPT()
     {
         _rig.Says("It is done.");
@@ -402,7 +402,7 @@ public sealed class WorkRunnerFlowTests : IDisposable
     }
 
     //a path can hold a space and come through a link, and a run reads both as any other
-    [Fact]
+    [WindowsFact]
     public async Task A_SPACE_AND_A_LINK_IN_THE_PATHS_CHANGE_NOTHING()
     {
         using var rig = new WorkRig("a home", "a scratch");

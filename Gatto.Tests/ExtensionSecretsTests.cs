@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using System.Runtime.Versioning;
 using System.Text;
 using Gatto.Core;
@@ -150,14 +151,14 @@ public sealed class ExtensionSecretsTests : IDisposable
         Assert.Equal("real-seal-value", New(new DpapiSeal()).Get("t"));
     }
 
-    [Fact]
+    [HeldFact]
     public void A_held_target_throws_could_not_write_and_keeps_the_old_file()
     {
         var s = New(new FakeSeal());
         s.Set("t", "old");
         var before = File.ReadAllBytes(s.Path);
 
-        using (new FileStream(s.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new Held(s.Path))
         {
             var ex = Assert.Throws<GattoConfigException>(() => s.Set("t", "new"));
             Assert.StartsWith($"could not write {s.Path}: ", ex.Message);

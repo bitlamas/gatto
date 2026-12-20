@@ -20,6 +20,7 @@ internal static class TestTempRoot
         Root = Directory.CreateDirectory(Path.Combine(system, Prefix + Environment.ProcessId)).FullName;
         Environment.SetEnvironmentVariable("TMP", Root);
         Environment.SetEnvironmentVariable("TEMP", Root);
+        if (!OperatingSystem.IsWindows()) Environment.SetEnvironmentVariable("TMPDIR", Root);
         //a launch looks for labels on the NuGet folders and the sandbox temp parent, so the run gives it its own and the machine's are never read or unplanted
         Gatto.Cli.GattoApp.SandboxFoldersDefault = (Path.Combine(Root, "sandbox-nuget"), Path.Combine(Root, "sandbox-http-cache"), Path.Combine(Root, "sandbox-tmp"));
         //a launch reads the other harness's skills from the user's folder, so the run gives it an empty one and the machine's is never read

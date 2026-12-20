@@ -54,7 +54,7 @@ public sealed class WorkRunnerTests : IDisposable
         public void Ended(IReadOnlyList<TurnRecord> turns, int at) { }
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task THE_SET_IS_ASKED_THE_WAY_A_SESSION_ASKS()
     {
         File.WriteAllBytes(Path.Combine(_home.Home, ServedHome.Weights), SpecialTokenEscapeTests.Vocab(["hello", "<think>"], [1, 4]));
@@ -96,7 +96,7 @@ public sealed class WorkRunnerTests : IDisposable
         Assert.Matches(@"^\d{4}-\d\d-\d\d-\d{6}-slow-model$", Path.GetFileName(run.Folder));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SERVER_THAT_DIES_IN_A_TURN_ENDS_THE_RUN_WITH_ITS_LAST_LINES()
     {
         await using var server = new FakeOpenAiServer();
@@ -111,7 +111,7 @@ public sealed class WorkRunnerTests : IDisposable
         Assert.True(File.Exists(Path.Combine(run.Folder, ReportPage.FileName)));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_SERVER_THAT_DIES_WHILE_LOADING_LEAVES_NO_RUN()
     {
         await using var server = new FakeOpenAiServer();
@@ -123,7 +123,7 @@ public sealed class WorkRunnerTests : IDisposable
         NothingIsLeft();
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_START_THAT_IS_REFUSED_LEAVES_NO_RUN()
     {
         _home.OnSpawn = () => throw new Win32Exception(5);
@@ -132,7 +132,7 @@ public sealed class WorkRunnerTests : IDisposable
         NothingIsLeft();
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_STOP_WHILE_THE_SERVER_LOADS_LEAVES_NO_RUN()
     {
         using var stop = new CancellationTokenSource();
@@ -142,7 +142,7 @@ public sealed class WorkRunnerTests : IDisposable
         NothingIsLeft();
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_MODEL_THIS_MACHINE_DOES_NOT_SERVE_IS_REFUSED()
     {
         var refused = await Assert.ThrowsAsync<GattoConfigException>(() => Run("vintor-3"));
@@ -160,7 +160,7 @@ public sealed class WorkRunnerTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_home.Home, "audition")));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task A_RUN_INSIDE_A_SESSION_IS_REFUSED()
     {
         Environment.SetEnvironmentVariable(SessionIdentity.IdVariable, "lorvane");
@@ -171,7 +171,7 @@ public sealed class WorkRunnerTests : IDisposable
     }
 
     //found out before a file is hashed or a server starts
-    [Fact]
+    [WindowsFact]
     public async Task A_MACHINE_THAT_CANT_RUN_THE_TASKS_IS_REFUSED_BEFORE_ITS_SERVER()
     {
         var refused = await Assert.ThrowsAsync<GattoConfigException>(() => Run(scratch: root => SandboxState.ForScratchPlantedBy(root, _ => throw new SandboxPlantException(root, new IOException("the volume keeps no label")))));

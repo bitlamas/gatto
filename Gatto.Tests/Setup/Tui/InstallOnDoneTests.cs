@@ -17,12 +17,12 @@ public class InstallOnDoneTests
         //legacy is a parameter like the install state, since the aside is about the window and needs a frame of its own
         LegacyConsole = legacy,
         Running = running ?? Gatto.Core.GattoVersion.String,
-        Llama = @"C:\llama\llama-server.exe",
+        Llama = OsPath.Of(@"C:\llama\llama-server.exe"),
         ActiveFile = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
         Install = install,
         Installed = installed,
         //the frames name this directory in every arm, so the fixture must set it instead of the fake's default
-        InstalledDir = @"C:\Users\you\AppData\Local\Programs\gatto\",
+        InstalledDir = OsPath.Of(@"C:\Users\you\AppData\Local\Programs\gatto\"),
         //another model holds the server in the held arm, so nothing is asked of this one
         HeldBy = held,
         Audition = new AuditionCheck(
@@ -87,7 +87,7 @@ public class InstallOnDoneTests
         var row = Assert.IsType<SetupScreen.Choice>(flow.Emitted[^1]).BodyRows!
             .Single(r => r.Text.StartsWith("gatto ", StringComparison.Ordinal));
 
-        Assert.Contains(@"~\AppData\Local\Programs\gatto\", row.Text, StringComparison.Ordinal);
+        Assert.Contains(OsPath.Of(@"~\AppData\Local\Programs\gatto\"), row.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("installed at  ", row.Text, StringComparison.Ordinal);
     }
 
@@ -195,7 +195,7 @@ public class InstallOnDoneTests
     public void THE_ADD_ROAD_STATES_THE_INSTALL_IT_NEVER_ASKED_ABOUT()
     {
         var probes = Machine(InstallState.Installed);
-        probes.Found = [new(@"C:\m\gemma-4-26B-A4B-it-UD-Q4_K_M.gguf", 5, null)];
+        probes.Found = [new(OsPath.Of(@"C:\m\gemma-4-26B-A4B-it-UD-Q4_K_M.gguf"), 5, null)];
         var flow = new SetupFlow(probes);
         flow.StartAtModelSegment();
         flow.Answer("0");

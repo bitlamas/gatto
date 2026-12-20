@@ -590,14 +590,23 @@ public class RoleFileTests : IDisposable
     [InlineData(@"..\x")]
     [InlineData(@"a\..\b")]
     [InlineData("a/../b")]
+    [InlineData("../x")]
+    [InlineData("/x")]
+    [InlineData(@"~\x")]
+    [InlineData("~/x")]
+    public void A_WRITE_DIR_THAT_LEAVES_THE_WORKING_FOLDER_FAILS_THE_LOAD(string value) => FailsTheLoad(value);
+
+    //elsewhere each of these is the name of one folder inside the working folder
+    [WindowsTheory]
     [InlineData(@"C:\x")]
     [InlineData(@"\x")]
     [InlineData("C:x")]
     [InlineData(@"\\server\share")]
-    [InlineData(@"~\x")]
     [InlineData("a:b")]
     [InlineData("a*b")]
-    public void A_WRITE_DIR_THAT_LEAVES_THE_WORKING_FOLDER_FAILS_THE_LOAD(string value)
+    public void A_WRITE_DIR_ON_A_DRIVE_OR_WITH_A_LETTER_NO_FOLDER_HOLDS_FAILS_THE_LOAD(string value) => FailsTheLoad(value);
+
+    private void FailsTheLoad(string value)
     {
         var raw = JsonSerializer.Serialize(value);
         Write("notes", $"{{ \"write_dir\": {raw} }}");

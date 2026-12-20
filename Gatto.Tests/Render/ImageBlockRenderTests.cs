@@ -17,13 +17,13 @@ public sealed class ImageBlockRenderTests
 
     private static ChatMessage Record() =>
         new Conversation(null).ImageRecord("images read this round: a.png (70 bytes), b.png (2 KB); already shown: c.png",
-            [new ImageRef(@"C:\proj\a.png", 70, "aa", "image/png"), new ImageRef(@"C:\proj\b.png", 2048, "bb", "image/png")], "read_file");
+            [new ImageRef(OsPath.Of(@"C:\proj\a.png"), 70, "aa", "image/png"), new ImageRef(OsPath.Of(@"C:\proj\b.png"), 2048, "bb", "image/png")], "read_file");
 
     private static (StreamRenderer R, TranscriptModel M) Rich()
     {
         var s = new RecordingSurface { Width = 80, Height = 0 };
         var gate = new object();
-        var status = new StatusInfo(@"C:\proj", "qwen", "coder", new CtxState(), @"C:\Users\x");
+        var status = new StatusInfo(OsPath.Of(@"C:\proj"), "qwen", "coder", new CtxState(), OsPath.Of(@"C:\Users\x"));
         var painter = new ChromePainter(s, T, gate) { Frame = new InputFrame(s, T, "coder", status, glyphs: GlyphSet.Unicode), RoleForTint = "coder" };
         var r = new StreamRenderer(painter, s, T, "coder", new ChromeTicker(painter, gate), gate, model: painter.Model, convoTail: () => null);
         return (r, painter.Model);
@@ -108,7 +108,7 @@ public sealed class ImageBlockRenderTests
     [Fact]
     public async Task CONTEXT_S_USER_ROW_CARRIES_ITS_TYPED_PICTURES()
     {
-        var sent = new List<ChatMessage> { new("system", "sys"), new("user", "look", Images: [new ImageRef(@"C:\proj\t.png", 70, "tt", "image/png")]) };
+        var sent = new List<ChatMessage> { new("system", "sys"), new("user", "look", Images: [new ImageRef(OsPath.Of(@"C:\proj\t.png"), 70, "tt", "image/png")]) };
         var figures = await ContextCount.BuildAsync(new ContextInputs("m", "sys", [], [], [],
             new RequestShape([], null, null, ReasoningHistory.All, LastSent: sent), 65_536, null, 1.0, null, null), null, default);
 
@@ -149,7 +149,7 @@ public sealed class ImageRecordPlainTests : IDisposable
     }
 
     private static ChatMessage Record() =>
-        new Conversation(null).ImageRecord("images read this round: a.png (70 bytes)", [new ImageRef(@"C:\proj\a.png", 70, "aa", "image/png")], "read_file");
+        new Conversation(null).ImageRecord("images read this round: a.png (70 bytes)", [new ImageRef(OsPath.Of(@"C:\proj\a.png"), 70, "aa", "image/png")], "read_file");
 
     [Fact]
     public void THE_PLAIN_RENDERER_PRINTS_THE_LINE_LIVE()

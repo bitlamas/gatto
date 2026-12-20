@@ -1,3 +1,4 @@
+using Gatto.Tests.Support;
 using System.Text;
 using System.Text.Json;
 using Gatto.Cli.Inbox;
@@ -236,13 +237,13 @@ public sealed class InboxCommandTests : IDisposable
         Assert.Equal($"inbox open: {Rel}, already open in this session", _out.ToString().TrimEnd());
     }
 
-    [Fact]
+    [HeldFact]
     public async Task AN_ARM_THE_FILE_SYSTEM_WILL_NOT_DELETE_REFUSES_OFF_WITH_EXIT_ONE()
     {
         Seed(inbox: Inbox);
         State.WriteArm(new InboxState.Arm(Seat, Inbox, _sid, Claude));
         var armFile = Directory.GetFiles(Path.Combine(_home, "claude"), "*.armed").Single();
-        using (new FileStream(armFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new Held(armFile))
             Assert.Equal(1, await InboxCommand.RunAsync("off", Io(Env(_sid, 4242, _proj))));
 
         Assert.StartsWith("inbox not closed: ", _out.ToString(), StringComparison.Ordinal);

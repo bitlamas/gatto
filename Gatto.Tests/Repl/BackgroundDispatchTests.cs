@@ -86,13 +86,14 @@ public sealed class BackgroundDispatchTests : IDisposable
     }
 
     private string WaitFile(string name) =>
-        $"while (-not (Test-Path '{Path.Combine(_cwd, name)}')) {{ Start-Sleep -Milliseconds 50 }}";
+        OsShell.Of($"while (-not (Test-Path '{Path.Combine(_cwd, name)}')) {{ Start-Sleep -Milliseconds 50 }}",
+            $"while [ ! -e '{Path.Combine(_cwd, name)}' ]; do sleep 0.05; done");
 
     [Fact]
     public async Task AN_END_WHILE_IDLE_STARTS_A_TURN_THAT_HOLDS_ONE_RECORD_AND_ATTACHES_NOTHING()
     {
         var h = Harness();
-        StartsInTheBackground(h.Client, "Write-Output 'bg done [Image #1]'");
+        StartsInTheBackground(h.Client, OsShell.Say("bg done [Image #1]"));
         Says(h.Client, "seen it");
         var sent = SentUsers(h);
         h.Keys.Line("go");
@@ -113,7 +114,7 @@ public sealed class BackgroundDispatchTests : IDisposable
     public async Task AN_END_DURING_A_TURN_WAITS_IN_THE_QUEUE_UNDER_THE_SYSTEM_MARKER_AND_JOINS_AFTER()
     {
         var h = Harness();
-        var args = JsonSerializer.Serialize(new { command = "Write-Output 'quick'", background = true });
+        var args = JsonSerializer.Serialize(new { command = OsShell.Say("quick"), background = true });
         h.Client.EnqueueTurn(new StreamEvent.ToolCallReady(new ToolCall("c1", "shell", args)), new StreamEvent.Finished("tool_calls", null));
         Says(h.Client, "still talking");
         Says(h.Client, "seen it");
@@ -141,8 +142,8 @@ public sealed class BackgroundDispatchTests : IDisposable
     {
         var chrome = new Gatto.Repl.Render.Chrome.ChromeHandle();
         var h = Harness(chrome: chrome);
-        var bg = JsonSerializer.Serialize(new { command = "Write-Output 'quick'", background = true });
-        var fg = JsonSerializer.Serialize(new { command = "Write-Output 'more'" });
+        var bg = JsonSerializer.Serialize(new { command = OsShell.Say("quick"), background = true });
+        var fg = JsonSerializer.Serialize(new { command = OsShell.Say("more") });
         h.Client.EnqueueTurn(new StreamEvent.ToolCallReady(new ToolCall("c1", "shell", bg)), new StreamEvent.Finished("tool_calls", null));
         h.Client.EnqueueTurn(new StreamEvent.ToolCallReady(new ToolCall("c2", "shell", fg)), new StreamEvent.Finished("tool_calls", null));
         Says(h.Client, "seen it");
@@ -168,7 +169,7 @@ public sealed class BackgroundDispatchTests : IDisposable
     public async Task A_PASTE_PENDING_WHEN_AN_END_ARRIVES_STAYS_FOR_THE_NEXT_TYPED_MESSAGE()
     {
         var h = Harness(new OnePng());
-        StartsInTheBackground(h.Client, WaitFile("go.txt") + "; Write-Output 'done'");
+        StartsInTheBackground(h.Client, WaitFile("go.txt") + "; " + OsShell.Say("done"));
         Says(h.Client, "seen it");
         Says(h.Client, "a picture");
         h.Keys.Line("go");
@@ -195,7 +196,7 @@ public sealed class BackgroundDispatchTests : IDisposable
     {
         var chrome = new Gatto.Repl.Render.Chrome.ChromeHandle();
         var h = Harness(chrome: chrome);
-        StartsInTheBackground(h.Client, "Write-Output 'bg done'");
+        StartsInTheBackground(h.Client, OsShell.Say("bg done"));
         h.Client.EnqueueThrow(new GattoConnectionException("the server went away"));
         Says(h.Client, "seen it");
         Says(h.Client, "next answered");
@@ -224,7 +225,7 @@ public sealed class BackgroundDispatchTests : IDisposable
     {
         var chrome = new Gatto.Repl.Render.Chrome.ChromeHandle();
         var h = Harness(chrome: chrome);
-        StartsInTheBackground(h.Client, "Write-Output 'bg done'");
+        StartsInTheBackground(h.Client, OsShell.Say("bg done"));
         h.Client.EnqueueThrow(new GattoConnectionException("the server went away"));
         Says(h.Client, "seen it");
         Says(h.Client, "next answered");
@@ -248,7 +249,7 @@ public sealed class BackgroundDispatchTests : IDisposable
     public async Task ESC_STOPS_AN_END_S_TURN_AND_THE_RECORD_STAYS_IN_THE_CONVERSATION()
     {
         var h = Harness();
-        StartsInTheBackground(h.Client, "Write-Output 'bg done'");
+        StartsInTheBackground(h.Client, OsShell.Say("bg done"));
         Says(h.Client, "unreached");
         //the third request, the end's turn, presses Esc and holds until the Esc cancels it. a consumed Esc releases no later key, so the run ends on its condition
         h.Client.HoldNextTurn = _ =>
@@ -276,7 +277,7 @@ public sealed class BackgroundDispatchTests : IDisposable
     public async Task NEW_ENDS_THE_RUNNING_TASKS_SAYS_SO_AND_A_LATE_END_NEVER_REACHES_THE_NEW_CONVERSATION()
     {
         var h = Harness();
-        StartsInTheBackground(h.Client, "Start-Sleep -Seconds 120");
+        StartsInTheBackground(h.Client, OsShell.Sleep(120));
         var late = new TaskCompletionSource<BackgroundEnd>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var run = h.RunAsync(30_000);
@@ -301,7 +302,7 @@ public sealed class BackgroundDispatchTests : IDisposable
     public async Task QUIT_ENDS_THE_RUNNING_TASKS_AND_THE_SESSION_END_COUNTS_THEM()
     {
         var h = Harness();
-        StartsInTheBackground(h.Client, "Start-Sleep -Seconds 120");
+        StartsInTheBackground(h.Client, OsShell.Sleep(120));
         h.Keys.Line("go");
 
         var run = h.RunAsync(30_000);
@@ -336,8 +337,8 @@ public sealed class BackgroundDispatchTests : IDisposable
     {
         var chrome = new Gatto.Repl.Render.Chrome.ChromeHandle();
         var h = Harness(chrome: chrome);
-        var sleeper = JsonSerializer.Serialize(new { command = "Start-Sleep -Seconds 120", background = true });
-        var quick = JsonSerializer.Serialize(new { command = "Write-Output 'quick'", background = true });
+        var sleeper = JsonSerializer.Serialize(new { command = OsShell.Sleep(120), background = true });
+        var quick = JsonSerializer.Serialize(new { command = OsShell.Say("quick"), background = true });
         h.Client.EnqueueTurn(new StreamEvent.ToolCallReady(new ToolCall("c1", "shell", sleeper)), new StreamEvent.ToolCallReady(new ToolCall("c2", "shell", quick)),
             new StreamEvent.Finished("tool_calls", null));
         Says(h.Client, "started");
@@ -349,7 +350,7 @@ public sealed class BackgroundDispatchTests : IDisposable
             {
                 await h.UntilAsync(() => QueueHoldsAnEnd(chrome), Waits.Bound);
                 h.Keys.Line("/tasks");
-                listed = await h.UntilAsync(() => h.ScreenText().Contains($"2  ended {GlyphSet.Unicode.Dot} exit 0, waiting for the model  Write-Output 'quick'")
+                listed = await h.UntilAsync(() => h.ScreenText().Contains($"2  ended {GlyphSet.Unicode.Dot} exit 0, waiting for the model  {OsShell.Say("quick")}")
                     && h.ScreenText().Contains("1  running "), Waits.Bound);
                 h.Keys.Key(Esc);   //the panel is modal, so it closes before the session goes on
                 await ReleaseAfterPanel(h);
@@ -372,7 +373,7 @@ public sealed class BackgroundDispatchTests : IDisposable
     public async Task TASKS_DURING_A_TURN_OPENS_THE_PANEL_AND_X_ENDS_A_TASK_AT_ONCE()
     {
         var h = Harness();
-        StartsInTheBackground(h.Client, "Start-Sleep -Seconds 120");
+        StartsInTheBackground(h.Client, OsShell.Sleep(120));
         Says(h.Client, "second turn");
         Says(h.Client, "seen the kill");
         var listed = false;
@@ -421,7 +422,7 @@ public sealed class BackgroundDispatchTests : IDisposable
     public async Task KILL_AT_REST_ENDS_THE_TASK_AND_AN_UNKNOWN_NUMBER_SAYS_SO()
     {
         var h = Harness();
-        StartsInTheBackground(h.Client, "Start-Sleep -Seconds 120");
+        StartsInTheBackground(h.Client, OsShell.Sleep(120));
         Says(h.Client, "seen the kill");
 
         var run = h.RunAsync(30_000);

@@ -605,8 +605,8 @@ public sealed class RunAgentToolTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => hooks.EmitToolCallAsync(WriteTo("a.md")));
         Assert.Empty(ran);
 
-        await hooks.EmitToolCallAsync(WriteTo(@"research\a.md"));
-        var result = await hooks.EmitToolResultAsync(WriteTo(@"research\a.md") with { Result = new ToolResult("ok") });
+        await hooks.EmitToolCallAsync(WriteTo(Path.Combine("research", "a.md")));
+        var result = await hooks.EmitToolResultAsync(WriteTo(Path.Combine("research", "a.md")) with { Result = new ToolResult("ok") });
 
         Assert.Equal(["undo call", "undo result"], ran);
         Assert.Equal("ok", result.Text);
@@ -629,7 +629,7 @@ public sealed class RunAgentToolTests : IDisposable
         var seat = new SeatBound(null, "research");
 
         Assert.Equal("this role writes only under research", await ChildRefusal(seat, Role(), "a.md"));
-        Assert.Null(await ChildRefusal(seat, Role(), @"research\a.md"));
+        Assert.Null(await ChildRefusal(seat, Role(), Path.Combine("research", "a.md")));
     }
 
     [Fact]
@@ -639,7 +639,7 @@ public sealed class RunAgentToolTests : IDisposable
 
         Assert.Equal("this role writes only under own", await ChildRefusal(new SeatBound(null), called, "a.md"));
         Assert.Equal("this role writes only under own", await ChildRefusal(null, called, "a.md"));
-        Assert.Null(await ChildRefusal(null, called, @"own\a.md"));
+        Assert.Null(await ChildRefusal(null, called, Path.Combine("own", "a.md")));
     }
 
     [Fact]

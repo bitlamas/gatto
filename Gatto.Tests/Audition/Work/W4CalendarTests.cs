@@ -167,7 +167,7 @@ public sealed class W4CalendarTests : IDisposable
     }
 
     //the guide's own three lines, with the names filled in and nothing else changed, in the shell and the sandbox a model's calls run in
-    [Fact]
+    [WindowsFact]
     public async Task THE_GUIDES_LINES_RUN_AS_THEY_STAND()
     {
         using var scratch = new ScratchTask();

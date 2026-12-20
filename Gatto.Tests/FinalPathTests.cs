@@ -51,7 +51,7 @@ public sealed class FinalPathTests : IDisposable
             FinalPath.OnDisk(Path.Combine(link, "new", "deeper", "f.txt")), ignoreCase: true);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_STREAM_ON_A_FILE_REACHED_THROUGH_A_JUNCTION_IS_THE_FILE()
     {
         var real = Dir("real");
@@ -75,6 +75,7 @@ public sealed class FinalPathTests : IDisposable
     [FileLinkFact]
     public void A_STREAM_ON_A_FILE_LINK_IS_THE_TARGET()
     {
+        if (!OperatingSystem.IsWindows()) return;   //a colon is a letter of the name elsewhere
         var real = Dir("real");
         File.WriteAllText(Path.Combine(real, "x.txt"), "x");
         var link = Links.FileLink(Path.Combine(_root, "l.txt"), Path.Combine(real, "x.txt"));
@@ -129,7 +130,7 @@ public sealed class FinalPathTests : IDisposable
     public void A_FILE_LINK_WHOSE_TARGET_IS_MISSING_IS_UNOPENED() =>
         Assert.True(FinalPath.Unopened(Links.FileLink(Path.Combine(_root, "dead.txt"), Path.Combine(_root, "notyet.txt"))));
 
-    [Fact]
+    [WindowsFact]
     public void AN_ENTRY_THAT_OPENS_AND_NAMES_NO_FINAL_PATH_IS_NOT_UNOPENED_AND_ONE_WHOSE_OPEN_FAILS_IS()
     {
         var real = Dir("real");
@@ -159,14 +160,14 @@ public sealed class FinalPathTests : IDisposable
         Assert.Equal(Path.Combine(real, tail, "f.txt"), FinalPath.OnDisk(through), ignoreCase: true);
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData(@"\\.\pipe\gatto-final-none")]
     [InlineData(@"\\.\COM1")]
     [InlineData(@"\\?\GLOBALROOT\Device\Null")]
     public void A_PIPE_OR_A_DEVICE_ANSWERS_NULL(string path) => Assert.Null(FinalPath.OnDisk(path));
 
     //an open of a share connects to its host, which a check that runs before anyone is asked must never do. the addresses are documentation ranges, so an open would wait out a connection
-    [Theory]
+    [WindowsTheory]
     [InlineData(@"\\192.0.2.1\share\file.txt")]
     [InlineData(@"\\?\UNC\198.51.100.7\share\file.txt")]
     [InlineData(@"\\203.0.113.9@443\DavWWWRoot\file.txt")]
@@ -214,7 +215,8 @@ public sealed class ShortNameFactAttribute : FactAttribute
 {
     public ShortNameFactAttribute()
     {
-        if (!Links.HasShortNames()) Skip = "the temp volume makes no 8.3 short names";
+        if (!OperatingSystem.IsWindows()) Skip = OsFacts.Windows;
+        else if (!Links.HasShortNames()) Skip = "the temp volume makes no 8.3 short names";
     }
 }
 
@@ -223,6 +225,7 @@ public sealed class FreeLetterFactAttribute : FactAttribute
 {
     public FreeLetterFactAttribute()
     {
+        if (!OperatingSystem.IsWindows()) { Skip = OsFacts.Windows; return; }
         var used = new HashSet<char>(DriveInfo.GetDrives().Select(d => char.ToUpperInvariant(d.Name[0])));
         if (!Enumerable.Range('D', 23).Any(c => !used.Contains((char)c))) Skip = "no drive letter is free for subst";
     }

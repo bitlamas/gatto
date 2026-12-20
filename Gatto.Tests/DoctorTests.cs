@@ -797,7 +797,7 @@ public class DoctorTests : IDisposable
 
         var line = Line(output, "roles:");
         Assert.Equal(passes, !line.Contains("does not exist", StringComparison.Ordinal));
-        if (!passes) Assert.Contains("default_role names 'ghost', and roles\\ghost.json does not exist", line, StringComparison.Ordinal);
+        if (!passes) Assert.Contains($"default_role names 'ghost', and {Path.Combine("roles", "ghost.json")} does not exist", line, StringComparison.Ordinal);
     }
 
     [Fact]

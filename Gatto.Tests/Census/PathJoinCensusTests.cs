@@ -32,7 +32,6 @@ public class PathJoinCensusTests
         ("Gatto/Cli/Inbox/InboxCommand.cs", @"var (moved, row) = Archive.Move(path, ""claude/"" + seat + ""/"" + entry.SessionId[..8], entry.SessionId, DateTimeOffset.Now);"),   //a read-by line, which a letter writes with slashes
         ("Gatto/Cli/LlamaFetch.cs", @"var prefix = from.Length == 0 ? """" : from + ""/"";"),   //a zip entry name, which uses a slash by format
         ("Gatto/Cli/Setup/SetupFlow.ModelFetch.cs", @"private static string HubLabel(string repoId) => ""huggingface.co/"" + repoId;"),   //a label shown
-        ("Gatto/Cli/Setup/Shelves/Pane.cs", @"var tail = $""{g.Ellipsis}\\"" + string.Join('\\', segs[i..]);"),   //a cut path shown in a row
         ("Gatto/Core/Acquire/HubClient.cs", @"var repoId = parts[0] + ""/"" + parts[1];"),   //a repo id
         ("Gatto/Core/Acquire/HubClient.cs", @"var named = string.Join('/', parts.Skip(4));"),   //a file inside a repo
         ("Gatto/Core/Loop/AgentLoop.cs", @"if (answeredOn > 0) observer.OnAside($""server hiccup, replied on retry {answeredOn}/{triedOf}"");"),   //a count over a total
