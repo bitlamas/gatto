@@ -3,7 +3,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Gatto.Repl;
 
-//whether a program still has a letter open for writing. Windows refuses the read then, and Linux has to be asked
+//whether a program still has a letter open for writing. on Windows the read is refused then, and Linux has to be asked
 internal static class OpenWriter
 {
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(2);

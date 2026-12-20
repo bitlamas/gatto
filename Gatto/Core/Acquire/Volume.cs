@@ -1,6 +1,6 @@
 namespace Gatto.Core.Acquire;
 
-//the disk a path is on. Windows says it in the path's root, and elsewhere every path has the root / and the mounts say it
+//the disk a path is on. the path's root says it on Windows, and elsewhere every path has the root / and the mounts say it
 internal static class Volume
 {
     public static string? Of(string path)

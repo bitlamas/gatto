@@ -161,7 +161,7 @@ internal static class UninstallCommand
     {
         try
         {
-            //Linux lets a running program's file go, so no helper has to wait for the exit
+            //a running program's file can be deleted on Linux, so no helper has to wait for the exit
             if (!OperatingSystem.IsWindows())
             {
                 Directory.Delete(installDir, recursive: true);

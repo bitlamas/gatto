@@ -90,11 +90,11 @@ internal static partial class PosixCommandText
     [GeneratedRegex(@"(?:^|[\s""'=({,:;|&<>`/\\@]|(?<=(?:^|\s)-[A-Za-z]+))\.\.(?:$|[\s""'`/;|&<>(){},:])")]
     private static partial Regex DotDot();
 
-    //a tilde where a path can start, a user's name after it or not. =~ as a word of its own compares
+    //a tilde where a path can start, a user's name after it or not. as a word of its own, =~ compares
     [GeneratedRegex(@"(?:^|[\s""'({,:;|&<>`]|(?<!\s)=|=(?=~\S))~")]
     private static partial Regex Tilde();
 
-    //where bash reads a command's name, past the words and assignments that can come before it. \; is an argument
+    //where bash reads a command's name, past the words and assignments that can come before it. an escaped separator is an argument
     private const string Start = @"(?:^|(?<!\\)[\n;|&()`]|(?<!\$)\{)\s*(?:(?:then|do|else|elif|if|while|until|!|command|builtin|exec|time|sudo|nohup|[A-Za-z_]\w*=[^\s;|&]*)\s+)*";
 
     //a command with no argument left, a redirect or a comment aside

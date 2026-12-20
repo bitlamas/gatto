@@ -297,7 +297,7 @@ public sealed partial class Repl
         }
     }
 
-    //a model id or a role name as a folder of the /inbox address, each character a Windows path cannot hold, a cloud id's slash or colon, turned into a hyphen, so the address is one on every system
+    //a model id or a role name as a folder of the /inbox address. each character a Windows path cannot hold, such as a cloud id's slash or colon, turns into a hyphen on every system
     internal static string MailboxName(string segment) =>
         string.Concat(segment.Select(c => c < ' ' || "\"<>|:*?\\/".Contains(c) ? '-' : c));
 

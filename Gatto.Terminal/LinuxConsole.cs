@@ -116,7 +116,7 @@ public sealed class LinuxConsole : IConsoleInputReader, IConsoleInputWriter, ICo
         }
     }
 
-    //a kill or a hangup runs no exit hook in .NET 10, and the shell would inherit a raw terminal that types mouse reports. Exit runs the hooks that put it back
+    //a kill or a hangup runs no exit hook in .NET 10, and the shell would inherit a raw terminal that types mouse reports. an ordinary exit runs the hooks that put it back
     private void LeaveCleanlyOnTerm() => _ends ??= [LeaveOn(PosixSignal.SIGTERM, 15), LeaveOn(PosixSignal.SIGHUP, 1)];
 
     private static PosixSignalRegistration LeaveOn(PosixSignal which, int number) => PosixSignalRegistration.Create(which, signal =>

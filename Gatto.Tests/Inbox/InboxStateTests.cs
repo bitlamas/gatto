@@ -114,7 +114,7 @@ public sealed class InboxStateTests : IDisposable
         var start = OperatingSystem.IsWindows()
             ? new System.Diagnostics.ProcessStartInfo("powershell.exe",
                 $"-NoProfile -Command \"$f=[IO.File]::Open('{path}','OpenOrCreate','ReadWrite','None'); Start-Sleep 60\"")
-            : new System.Diagnostics.ProcessStartInfo("flock", ["-F", path, "sleep", "60"]);   //-F holds the lock in the process the kill ends
+            : new System.Diagnostics.ProcessStartInfo("flock", ["-F", path, "sleep", "60"]);   //the flag holds the lock in the process the kill ends
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         var child = System.Diagnostics.Process.Start(start)!;

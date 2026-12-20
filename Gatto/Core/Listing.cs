@@ -1,6 +1,6 @@
 namespace Gatto.Core;
 
-//a folder's entries in name order. Windows gives them so, and Linux gives them in whatever order the disk holds
+//a folder's entries in name order, as Windows gives them. on Linux they come in whatever order the disk holds
 internal static class Listing
 {
     private static readonly EnumerationOptions AnyCase = new()
