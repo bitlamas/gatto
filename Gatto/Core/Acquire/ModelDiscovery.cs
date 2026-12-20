@@ -58,13 +58,27 @@ internal static class ModelDiscovery
 
         var dir = System.IO.Path.GetDirectoryName(path) ?? "";
         var found = new List<string>();
+        var onDisk = OnDisk(dir);
         for (var i = 1; i <= 99999; i++)
         {
-            var candidate = System.IO.Path.Combine(dir, shard.FileNameFor(i));
-            if (!File.Exists(candidate)) break;      //stop at the first gap, shard sets are contiguous from 00001
+            if (onDisk(shard.FileNameFor(i)) is not { } candidate) break;      //stop at the first gap, shard sets are contiguous from 00001
             found.Add(candidate);
         }
         return found.Count > 0 ? found : [path];
+    }
+
+    //finds a file by name in one folder, null when it is not there. a disk that minds the case is listed once for a shard named .GGUF, which the built name spells .gguf
+    private static Func<string, string?> OnDisk(string dir)
+    {
+        var listed = new Lazy<Dictionary<string, string>>(() =>
+        {
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try { foreach (var f in Listing.Gguf(dir)) names.TryAdd(System.IO.Path.GetFileName(f), f); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }   //an unreadable folder holds nothing to find
+            return names;
+        });
+        return name => System.IO.Path.Combine(dir, name) is var exact && File.Exists(exact) ? exact
+            : OperatingSystem.IsWindows() ? null : listed.Value.GetValueOrDefault(name);
     }
 
     //the bytes of the model a path belongs to, summed over its shard set. null rather than zero when nothing is readable, so a missing file gets no size clause
@@ -178,10 +192,10 @@ internal static class ModelDiscovery
 
         var dir = System.IO.Path.GetDirectoryName(path) ?? "";
         var missing = new List<string>();
+        var onDisk = OnDisk(dir);
         for (var i = 1; i <= shard.Count; i++)
         {
-            var expected = System.IO.Path.Combine(dir, shard.FileNameFor(i));
-            if (!File.Exists(expected)) missing.Add(expected);
+            if (onDisk(shard.FileNameFor(i)) is null) missing.Add(System.IO.Path.Combine(dir, shard.FileNameFor(i)));
         }
         return missing;
     }

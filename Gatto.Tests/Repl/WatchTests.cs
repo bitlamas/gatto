@@ -474,4 +474,28 @@ public sealed class WatchTests : IDisposable
         Assert.Equal(0, w.Count);
         Assert.Equal(Watch.K, w.Budget());
     }
+
+    //another program's plain write takes no lock on Linux, so the letter waits until that program closes it
+    [LinuxFact]
+    public async Task A_LETTER_A_SHELL_IS_STILL_WRITING_ARRIVES_WHOLE()
+    {
+        Arm();
+        var path = Path.Combine(Folder, "slow.md");
+        using var writer = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/bash", ["-c", "exec 3>\"$1\"; echo first >&3; sleep 1.5; echo second >&3", "bash", path]) { UseShellExecute = false })!;
+        await Task.Delay(900);
+        Assert.Empty(Got());
+        WaitFor(1);
+        Assert.Equal(path + "\n\nfirst\nsecond\n", Assert.Single(Got()));
+        await writer.WaitForExitAsync();
+    }
+
+    [LinuxFact]
+    public void AN_UPPER_CASE_ENDING_AND_TWO_NAMES_THAT_DIFFER_IN_CASE_ARE_LETTERS()
+    {
+        Arm();
+        Letter("x.MD", "one");
+        Letter("a.md", "two");
+        Letter("A.md", "three");
+        WaitFor(3);
+    }
 }
