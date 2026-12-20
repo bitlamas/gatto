@@ -4,7 +4,7 @@ using Gatto.Core.Tools;
 
 namespace Gatto.Tests;
 
-//ShellToolTests over bash, each running the real shell
+//the bash twin of ShellToolTests, each running the real shell
 public sealed class ShellToolBashTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("gatto-bash-").FullName;
@@ -30,6 +30,27 @@ public sealed class ShellToolBashTests : IDisposable
     {
         Assert.Equal("terra 月球 café", (await Run("cat; echo 'terra 月球 café'")).Text);
         Assert.Equal("61c3a9e697a5", (await Run("printf 'aé日' | od -An -tx1 | tr -d ' \\n'")).Text);
+    }
+
+    //a password asked for on gatto's terminal would go unseen and the typed keys would become a message, so there is no terminal to ask on
+    [LinuxFact]
+    public async Task A_COMMAND_HAS_A_SESSION_OF_ITS_OWN_AND_NO_TERMINAL()
+    {
+        Assert.Equal("own", (await Run("read -r -a s < /proc/$$/stat; [ \"${s[5]}\" = $$ ] && echo own || echo \"${s[5]} is not $$\"")).Text);
+        var r = await Run("read -r x < /dev/tty");
+        Assert.True(r.IsError);
+        Assert.Contains("/dev/tty", r.Text, StringComparison.Ordinal);
+    }
+
+    [LinuxFact]
+    public async Task WHAT_STILL_RUNS_ENDS_WHEN_GATTO_DOES()
+    {
+        using var child = Process.Start(new ProcessStartInfo("/bin/bash", ["-c", "sleep 60; true"]) { UseShellExecute = false })!;
+        ShellChildren.Add(child);
+        ShellChildren.EndAll();
+        using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await child.WaitForExitAsync(bound.Token);
+        Assert.NotEqual(0, child.ExitCode);
     }
 
     //the user's startup files and BASH_ENV would make a command mean something else on this machine

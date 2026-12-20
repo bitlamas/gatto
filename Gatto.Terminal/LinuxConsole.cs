@@ -23,7 +23,7 @@ public sealed class LinuxConsole : IConsoleInputReader, IConsoleInputWriter, ICo
     private readonly byte[] _bytes = new byte[4096];
     private readonly int _wake = eventfd(0, EfdCloexec | EfdNonblock);
     private byte[]? _saved;   //the terminal as it was before raw mode, null while raw mode is off
-    private PosixSignalRegistration? _term;
+    private PosixSignalRegistration[]? _ends;
     private bool _keysOnly;
     private bool _closed;
 
@@ -116,11 +116,13 @@ public sealed class LinuxConsole : IConsoleInputReader, IConsoleInputWriter, ICo
         }
     }
 
-    //a kill runs no exit hook in .NET 10, and the shell would inherit a raw terminal that types mouse reports. Exit runs the hooks that put it back
-    private void LeaveCleanlyOnTerm() => _term ??= PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal =>
+    //a kill or a hangup runs no exit hook in .NET 10, and the shell would inherit a raw terminal that types mouse reports. Exit runs the hooks that put it back
+    private void LeaveCleanlyOnTerm() => _ends ??= [LeaveOn(PosixSignal.SIGTERM, 15), LeaveOn(PosixSignal.SIGHUP, 1)];
+
+    private static PosixSignalRegistration LeaveOn(PosixSignal which, int number) => PosixSignalRegistration.Create(which, signal =>
     {
         signal.Cancel = true;
-        ThreadPool.QueueUserWorkItem(_ => Environment.Exit(128 + 15));
+        ThreadPool.QueueUserWorkItem(_ => Environment.Exit(128 + number));
     });
 
     private static void Say(string s)
@@ -129,7 +131,7 @@ public sealed class LinuxConsole : IConsoleInputReader, IConsoleInputWriter, ICo
         catch (Exception) { }   //a terminal that is gone needs no mode
     }
 
-    //.NET resets the terminal around a child that shares it, and Ctrl+C would then kill gatto instead of reaching it
+    //the runtime resets the terminal around a child that shares it, and Ctrl+C would then kill gatto instead of reaching it
     private void KeepRaw()
     {
         if (_saved is null && !_keysOnly) return;
@@ -169,7 +171,7 @@ public sealed class LinuxConsole : IConsoleInputReader, IConsoleInputWriter, ICo
     //the termios layout of linux on x64 and arm64: four 32-bit flag words, the line byte, then the control characters
     private const int TermiosRoom = 128, IflagAt = 0, LflagAt = 12, CcAt = 17, VTime = 5, VMin = 6;
     private const int TcsaNow = 0, TcsaFlush = 2;
-    //BRKINT, ISTRIP, INLCR, IGNCR, ICRNL and IXON, then ISIG, ICANON, ECHO and IEXTEN
+    //the bits of BRKINT, ISTRIP, INLCR, IGNCR, ICRNL and IXON, then ISIG, ICANON, ECHO and IEXTEN
     private const uint CookedInput = 0x0002 | 0x0020 | 0x0040 | 0x0080 | 0x0100 | 0x0400;
     private const uint Isig = 0x0001;
     private const uint CookedLocal = Isig | 0x0002 | 0x0008 | 0x8000;

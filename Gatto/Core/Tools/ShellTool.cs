@@ -116,7 +116,11 @@ public sealed class ShellTool : ITool
             var launch = Gatto.Core.Sandbox.SandboxLaunch.Start(box, startInfo, PowerShellUtf8.WithPrelude(command, sandbox: true));
             return new Started(launch.Process, launch.Stdout, launch.Stderr, launch, launch.JobHandle, box.Project ?? ctx.Cwd, box.Roots, box.Scratch);
         }
+        //a question such as sudo's for a password would go unseen, and the keys typed to it would reach gatto as a message
+        if (!OwnSession.Wrap(startInfo))
+            throw new InvalidOperationException("commands need the setsid program, which the util-linux package has");
         var proc = Process.Start(startInfo)!;
+        if (OperatingSystem.IsLinux()) ShellChildren.Add(proc);
         //stdin is closed at once, so a command that waits for input gets an EOF
         proc.StandardInput.Close();
         return new Started(proc, proc.StandardOutput, proc.StandardError, null, null, null, null);
