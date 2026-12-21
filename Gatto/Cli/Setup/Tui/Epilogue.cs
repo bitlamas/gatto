@@ -120,7 +120,7 @@ internal static class Epilogue
         //the install question
         Install,
 
-        //the weekly update check, asked last
+        //the daily update check, asked last
         Updates,
     }
 
@@ -181,7 +181,7 @@ internal static class Epilogue
         string.Join(", and ", unreached.Select(q => q switch
         {
             LeaveQuestion.Install => "installing gatto",
-            _ => "the weekly update check",
+            _ => "the daily update check",
         }));
 
     //the rows of one render, in order

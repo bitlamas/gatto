@@ -134,7 +134,7 @@ public class PrompterSetupSurfaceTests
                 AuditionOutcome.Failed, new AuditionFacts("Q4_K_M", "greedy", "off", 42.5, 2, 5)));
             //the scripted answers pick a row, run the failing check, take the model anyway, and give consent
             var prompter = new FakePrompter(
-                FirstRowLabel, "Yes, check it", "Use it anyway", "Yes, check weekly");
+                FirstRowLabel, "Yes, check it", "Use it anyway", "Yes, check daily");
             var sink = new StringWriter();
 
             SetupRunner.Run(new SetupFlow(probes), new PrompterSetupSurface(prompter, sink),
@@ -214,7 +214,7 @@ public class PrompterSetupSurfaceTests
         {
             var sink = new StringWriter();
             //a leftover answer from a removed step shifts every later answer, the script must match the screens as they stand
-            var prompter = new FakePrompter(FirstRowLabel, "Yes, check it", "Yes, check weekly");
+            var prompter = new FakePrompter(FirstRowLabel, "Yes, check it", "Yes, check daily");
             var surface = new PrompterSetupSurface(prompter, sink);
 
             SetupRunner.Run(new SetupFlow(InSessionProbes(home)), surface, out var added, home,
@@ -301,7 +301,7 @@ public class PrompterSetupSurfaceTests
         try
         {
             var sink = new StringWriter();
-            var prompter = new FakePrompter(FirstRowLabel, "Yes, check it", "Use it anyway", "Yes, check weekly");
+            var prompter = new FakePrompter(FirstRowLabel, "Yes, check it", "Use it anyway", "Yes, check daily");
             var surface = new PrompterSetupSurface(prompter, sink);
 
             SetupRunner.Run(

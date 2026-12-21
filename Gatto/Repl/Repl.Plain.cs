@@ -24,6 +24,7 @@ public sealed partial class Repl
         Console.WriteLine("(/quit to exit, /new to reset, Ctrl+C aborts a turn)");
         //the note the rich banner carries at its edge, a line of its own here, where no row can be taken back
         if (memoryAside is not null) Console.WriteLine($"{_glyphs.Notice} " + memoryAside.Text);
+        if (updateNotice is { } update) Console.WriteLine($"{_glyphs.Notice} " + update.Text);
         if (cloudNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + cloudNotice);
         if (servedNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + servedNotice);
         foreach (var w in LaunchWarningsNow()) Console.WriteLine($"{_glyphs.Notice} " + TermText.Sanitize(w));   //an extension's error text reaches this list, so strip it like OnWarning does
@@ -73,6 +74,7 @@ public sealed partial class Repl
             if (firstLine && line.Length > 0 && line[0] == (char)0xFEFF) line = line[1..];
             firstLine = false;
             if (line.Trim().Length == 0) continue;
+            if (!Console.IsInputRedirected) Typed();   //a piped line was written by a program, so only a terminal's line counts the update note as seen
 
             line = SlashAliases.Resolve(line);
             //both faces call this gate before the command chain and before the send, so a mistyped command is refused in one place

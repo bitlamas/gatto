@@ -723,25 +723,48 @@ public sealed record CommandEchoItem(IReadOnlyList<string> LogicalRows, ChatMess
     //the cells kept clear between the row's own text and the note
     private const int AsideGap = 2;
 
-    protected override IReadOnlyList<string> RenderBody(int width, Theme theme, GlyphSet? glyphs) =>
-        DimText is { } text
-            ? SoftWrap.Wrap(TermText.Sanitize(text), width, width).Select(s => theme.Paint(s.Text, Theme.Dim)).ToList()
-            : Context is { } figures
-                ? [.. Gatto.Repl.Render.ContextReport.Unhung(figures, width, theme, glyphs ?? GlyphSet.Unicode).Select(r => GutterWrap.Hang + r)]
-                : WithAside(ItemRender.Verbatim(LogicalRows, width), width, theme);
-
-    //the wording that fits goes dim at the right edge, and a window too narrow for either leaves the rows as they are
-    private IReadOnlyList<string> WithAside(IReadOnlyList<string> rows, int width, Theme theme)
+    //the wording of the note that fits beside the last row at this width, longest first, null when none does
+    private string? Fitting(IReadOnlyList<string> rows, int width)
     {
-        if (Aside is not { } aside || rows.Count == 0) return rows;
+        if (Aside is not { } aside || rows.Count == 0) return null;
         var used = UnicodeWidth.Of(TermText.StripAnsiForWidth(rows[^1]));
-        var fits = new[] { aside.Text, aside.Short }.FirstOrDefault(t => used + AsideGap + UnicodeWidth.Of(t) <= width);
-        if (fits is null) return rows;
-        return [.. rows.Take(rows.Count - 1), rows[^1] + new string(' ', width - used - UnicodeWidth.Of(fits)) + theme.Paint(fits, Theme.Dim)];
+        return new[] { aside.Text, aside.Short, aside.Least }.FirstOrDefault(t => t is not null && used + AsideGap + UnicodeWidth.Of(t) <= width);
     }
 
-    protected override IReadOnlyList<RowWrap> RowWrapsBody(int width, Theme theme, GlyphSet? glyphs) =>
-        DimText is { } text
-            ? SoftWrap.Wrap(TermText.Sanitize(text), width, width).Select((_, i) => new RowWrap(i > 0, 0)).ToList()
-            : base.RowWrapsBody(width, theme, glyphs);
+    //the blank row and the note's own row under the item, for a note that must be seen and fits no wording, else empty
+    private List<RenderedRow> KeptRows(IReadOnlyList<string> rows, int width, Theme theme, GlyphSet? glyphs) =>
+        Aside is { Keep: true } aside && Fitting(rows, width) is null
+            ? [new RenderedRow("", false), .. ItemRender.SystemRowsTagged(aside.Least ?? aside.Short, theme, width, glyphs, SystemTone.Warn, SystemPlace.Notice)]
+            : [];
+
+    protected override IReadOnlyList<string> RenderBody(int width, Theme theme, GlyphSet? glyphs)
+    {
+        if (DimText is { } text) return SoftWrap.Wrap(TermText.Sanitize(text), width, width).Select(s => theme.Paint(s.Text, Theme.Dim)).ToList();
+        if (Context is { } figures) return [.. Gatto.Repl.Render.ContextReport.Unhung(figures, width, theme, glyphs ?? GlyphSet.Unicode).Select(r => GutterWrap.Hang + r)];
+        var rows = ItemRender.Verbatim(LogicalRows, width);
+        return [.. WithAside(rows, width, theme), .. KeptRows(rows, width, theme, glyphs).Select(r => r.Text)];
+    }
+
+    //the wording that fits goes at the right edge, in the warning colour with its tail dim or else dim. a window too narrow for any leaves the rows alone
+    private IReadOnlyList<string> WithAside(IReadOnlyList<string> rows, int width, Theme theme)
+    {
+        if (Aside is not { } aside || Fitting(rows, width) is not { } fits) return rows;
+        var used = UnicodeWidth.Of(TermText.StripAnsiForWidth(rows[^1]));
+        var tail = fits == aside.Text && aside.Tail.Length > 0 && fits.EndsWith(aside.Tail, StringComparison.Ordinal) ? aside.Tail : "";
+        var painted = aside.Warn
+            ? theme.Paint(fits[..^tail.Length], Theme.Warn) + (tail.Length > 0 ? theme.Paint(tail, Theme.Dim) : "")
+            : theme.Paint(fits, Theme.Dim);
+        return [.. rows.Take(rows.Count - 1), rows[^1] + new string(' ', width - used - UnicodeWidth.Of(fits)) + painted];
+    }
+
+    protected override IReadOnlyList<RowWrap> RowWrapsBody(int width, Theme theme, GlyphSet? glyphs)
+    {
+        if (DimText is { } text) return SoftWrap.Wrap(TermText.Sanitize(text), width, width).Select((_, i) => new RowWrap(i > 0, 0)).ToList();
+        if (Context is not null || Aside is not { Keep: true }) return base.RowWrapsBody(width, theme, glyphs);
+        var rows = ItemRender.Verbatim(LogicalRows, width);
+        var kept = KeptRows(rows, width, theme, glyphs);
+        return kept.Count == 0
+            ? base.RowWrapsBody(width, theme, glyphs)
+            : [.. rows.Select(_ => new RowWrap(false, 0)), .. kept.Select(r => new RowWrap(r.Continuation, r.PrefixCells, r.LeadCells))];
+    }
 }

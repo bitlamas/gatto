@@ -42,9 +42,9 @@ internal static class UpdateConsent
             FooterHint: $"{g.ArrowsKey} choose {g.Dot} Enter confirm {g.Dot} Esc leave",
             BodyRows:
             [
-                //say "you're on", matching the weekly line's phrasing so one fact reads one way
+                //both versions here, where the user decides, while the launch line names only the new one
                 new BodyRow($"gatto {ReleaseVersion.WithV(latest)} is out, you're on {ReleaseVersion.WithV(running)}."),
-                //the release notes sit here rather than in the weekly line, where they are useful at the moment of deciding
+                //the release notes sit here rather than in the launch line, where they are useful at the moment of deciding
                 new BodyRow($"what changed: {notesUrl}"),
             ],
             NoInitialCursor: true,

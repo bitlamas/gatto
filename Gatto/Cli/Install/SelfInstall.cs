@@ -37,7 +37,7 @@ internal static class SelfInstall
 
     public static string ExeIn(string dir) => Path.Combine(dir, ExeName);
 
-    //one home for whether gatto is installed, read by the weekly line, doctor and gatto update
+    //one home for whether gatto is installed, read by the launch line, doctor and gatto update
     public static bool IsInstalled() => Supported && File.Exists(ExeIn(DefaultDir()));
 
     //the installed copy's version, or null when it can't be read. strip the + tail, as GattoVersion.Compute does

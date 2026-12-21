@@ -284,8 +284,8 @@ public sealed partial class Repl
 
         //the banner is the transcript's first item
         var banner = BannerItem(theme, DisplayRole(), roleAvatar, modelName, versionLine, _glyphs, roleName);
-        banner.Aside = memoryAside;
-        if (memoryAside is not null) _asideBanner = banner;   //the loop's timer takes the note away
+        //the update's note shows first and memory's follows it, the loop's timer moves from one to the next
+        if (resumedFrom is null) ShowAside(banner, updateNotice);
         model.Append(banner);
 
         if (cloudNotice is not null) renderer.CommitSystem(cloudNotice);
@@ -316,7 +316,10 @@ public sealed partial class Repl
             }
             _usageState.SeedFrom(convo.Messages);   //the last reply's cut, so the first request keeps the prefix the server last read
             //the divider goes after the restored transcript so it sits just above the composer, and being transient it never serializes
-            model.Append(new CommandEchoItem(new[] { theme.Paint($"— resumed from {resumedFrom} —", Theme.Dim) }, null) { Transient = true });
+            var divider = new CommandEchoItem(new[] { theme.Paint($"— resumed from {resumedFrom} —", Theme.Dim) }, null) { Transient = true };
+            //a resume draws its transcript under the banner, so the update's note goes on the divider, which stands above the composer
+            ShowAside(divider, updateNotice);
+            model.Append(divider);
             if (resumeLine is not null)
                 model.Append(new CommandEchoItem(Array.Empty<string>(), null) { Transient = true, DimText = resumeLine });
         }
@@ -325,6 +328,7 @@ public sealed partial class Repl
             ReplayTranscript(convo.Messages, renderer, u => renderer.CommitUser(u.Split('\n')), renderer.CommitBackground, renderer.CommitLetter, renderer.CommitImages);
             renderer.EndTurn();
         }
+        ShowAside(banner, memoryAside);
         painter.Repaint();   //first paint, so the banner and empty composer are up before the loop starts
 
         //on the mouse-on path this handler is dormant for Ctrl+C and only catches Ctrl+Break, so don't delete it, the plain path still needs it

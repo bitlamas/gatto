@@ -22,7 +22,7 @@ public class LeaveTests
     {
         Assert.Equal(
             "gatto is set up and pointed at gemma-4-26B-A4B-it. Two questions weren't reached, "
-            + "installing gatto, and the weekly update check, so gatto setup asks them next time. "
+            + "installing gatto, and the daily update check, so gatto setup asks them next time. "
             + "Until then, run it from the file above.",
             Left(Q.Install, Q.Updates));
     }
@@ -33,7 +33,7 @@ public class LeaveTests
     {
         var one = Left(Q.Updates);
 
-        Assert.Contains("One question wasn't reached, the weekly update check, so gatto setup "
+        Assert.Contains("One question wasn't reached, the daily update check, so gatto setup "
             + "asks it next time.", one, StringComparison.Ordinal);
         Assert.DoesNotContain("Two questions", one, StringComparison.Ordinal);
         Assert.DoesNotContain("installing gatto", one, StringComparison.Ordinal);

@@ -47,15 +47,15 @@ public class UpdateCheckTests : IDisposable
     }
 
     [Fact]
-    public void A_FRESH_ANSWER_IS_NOT_ASKED_AGAIN_until_a_week_has_passed()
+    public void A_FRESH_ANSWER_IS_NOT_ASKED_AGAIN_until_a_day_has_passed()
     {
-        var yesterday = new UpdateState(Now.AddDays(-1), "v0.4.1", false);
-        var lastMonth = new UpdateState(Now.AddDays(-30), "v0.4.1", false);
+        var thisMorning = new UpdateState(Now.AddHours(-6), "v0.4.1", false);
+        var lastWeek = new UpdateState(Now.AddDays(-7), "v0.4.1", false);
 
-        Assert.False(UpdateCheck.DueForRepl(true, yesterday, Now));
-        Assert.True(UpdateCheck.DueForRepl(true, lastMonth, Now));
-        //exactly a week is due, the boundary is inclusive
-        Assert.True(UpdateCheck.DueForRepl(true, new UpdateState(Now - UpdateCheck.Weekly, "v0.4.1", false), Now));
+        Assert.False(UpdateCheck.DueForRepl(true, thisMorning, Now));
+        Assert.True(UpdateCheck.DueForRepl(true, lastWeek, Now));
+        //exactly a day is due, the boundary is inclusive
+        Assert.True(UpdateCheck.DueForRepl(true, new UpdateState(Now - UpdateCheck.Daily, "v0.4.1", false), Now));
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public class UpdateCheckTests : IDisposable
         Assert.Null(UpdateCheck.WindowsZip(assets));
     }
 
-    //the weekly line reads the same payload through Parse, a projection of ParseRelease that can't disagree with it
+    //the launch line reads the same payload through Parse, a projection of ParseRelease that can't disagree with it
     [Fact]
     public void THE_OLD_PARSE_IS_THE_NEW_ONE_PROJECTED()
         => Assert.Equal(UpdateCheck.ParseRelease(ReleaseJson(), Now)!.State, UpdateCheck.Parse(ReleaseJson(), Now));
@@ -270,12 +270,229 @@ public class UpdateCheckTests : IDisposable
     {
         var s = new UpdateState(Now, "v0.4.2", false);
 
-        Assert.Equal("gatto v0.4.2 is out (you're on v0.4.1): run gatto update",
-            UpdateCheck.Line(s, "0.4.1", installed: true));
+        Assert.Equal("gatto v0.4.2 is available, run gatto update", UpdateCheck.Line(s, "0.4.1", installed: true));
 
         var notInstalled = UpdateCheck.Line(s, "0.4.1", installed: false)!;
         Assert.DoesNotContain("gatto update", notInstalled);
         Assert.Contains(UpdateCheck.ReleasesPage, notInstalled);
+    }
+
+    //two launches tell of a release, the second with the note, then it rests until the seven days are over
+    [Fact]
+    public void A_RELEASE_IS_SHOWN_TWICE_THEN_RESTS_and_starts_again_after_seven_days()
+    {
+        var s = new UpdateState(Now, "v0.4.2", false);
+        var first = UpdateCheck.Turn(s, null, Now);
+        Assert.Equal(new UpdateTurn(true, false, new UpdateShown("v0.4.2", 1, Now)), first);
+
+        //a second terminal opened a minute later counts as the second launch
+        var second = UpdateCheck.Turn(s, first.Keep, Now.AddMinutes(1));
+        Assert.Equal(new UpdateTurn(true, true, new UpdateShown("v0.4.2", 2, Now.AddMinutes(1))), second);
+
+        Assert.Equal(new UpdateTurn(false, false, null), UpdateCheck.Turn(s, second.Keep, Now.AddDays(6)));
+        var back = second.Keep!.At + UpdateCheck.Rest;
+        Assert.Equal(new UpdateTurn(true, false, new UpdateShown("v0.4.2", 1, back)), UpdateCheck.Turn(s, second.Keep, back));
+    }
+
+    [Fact]
+    public void A_NEWER_RELEASE_ENDS_THE_REST_and_a_security_release_never_rests()
+    {
+        var rested = new UpdateShown("v0.4.2", 2, Now);
+        Assert.Equal(new UpdateTurn(true, false, new UpdateShown("v0.4.3", 1, Now)),
+            UpdateCheck.Turn(new UpdateState(Now, "v0.4.3", false), rested, Now));
+
+        //shown on every launch and never counted, so it carries no note that it will rest
+        Assert.Equal(new UpdateTurn(true, false, null), UpdateCheck.Turn(new UpdateState(Now, "v0.4.2", true), rested, Now));
+    }
+
+    //the daily check rewrites the file, and the count it keeps is what stops the same release being told again
+    [Fact]
+    public void THE_COUNT_OUTLIVES_A_FRESH_CHECK_and_a_file_without_one_starts_it_again()
+    {
+        UpdateCheck.WriteCache(_home, new UpdateState(Now, "v0.4.2", false));
+        UpdateCheck.WriteShown(_home, new UpdateState(Now, "v0.4.2", false), new UpdateShown("v0.4.2", 2, Now));
+        UpdateCheck.WriteCache(_home, new UpdateState(Now.AddDays(1), "v0.4.2", false));
+
+        Assert.Equal(new UpdateShown("v0.4.2", 2, Now), UpdateCheck.ReadShown(_home));
+        Assert.Equal(Now.AddDays(1), UpdateCheck.ReadCache(_home)!.CheckedAt);
+
+        //the file as an older gatto writes it, which this one still reads
+        File.WriteAllText(Path.Combine(_home, UpdateCheck.CacheFile), """{"checked_at":"2026-08-13T12:00:00+00:00","latest":"v0.4.2","security":false}""");
+        Assert.Null(UpdateCheck.ReadShown(_home));
+        Assert.Equal("v0.4.2", UpdateCheck.ReadCache(_home)!.Latest);
+
+        //a count below one would rest the release for good, so it starts again as an unreadable one does
+        foreach (var times in new[] { 0, -3 })
+        {
+            File.WriteAllText(Path.Combine(_home, UpdateCheck.CacheFile), $$$"""{"checked_at":"2026-08-13T12:00:00+00:00","latest":"v0.4.2","security":false,"shown":{"tag":"v0.4.2","times":{{{times}}},"at":"2026-08-13T12:00:00+00:00"}}""");
+            Assert.Null(UpdateCheck.ReadShown(_home));
+        }
+    }
+
+    //a launch counts only when its count runs, which the session does at the first typed line, so the line is told on two typed launches and then rests
+    [Fact]
+    public void ONLY_A_COUNTED_LAUNCH_SPENDS_A_SHOWING_and_the_third_typed_one_says_nothing()
+    {
+        var state = new UpdateState(Now, "v0.4.2", false);
+        UpdateCheck.WriteCache(_home, state);
+        var unseen = Launch(state, Now);
+        var first = Launch(state, Now.AddMinutes(1));
+        first.Count!();
+        var second = Launch(state, Now.AddHours(1));
+        second.Count!();
+        var third = Launch(state, Now.AddHours(2));
+
+        Assert.Equal("v0.4.2 is available, run gatto update", unseen.Notice!.Text);
+        Assert.Equal(unseen.Notice, first.Notice);
+        Assert.EndsWith(UpdateCheck.ReminderNote, second.Notice!.Text, StringComparison.Ordinal);
+        Assert.Null(third.Notice);
+        Assert.Null(third.Count);
+        Assert.Null(Launch(null, Now).Notice);
+        Assert.Null(Launch(new UpdateState(Now, "v0.4.0", false), Now).Notice);
+        Assert.Null(Launch(state with { Security = true }, Now).Count);
+    }
+
+    private (Gatto.Core.Aside? Notice, Action? Count) Launch(UpdateState? state, DateTimeOffset at) =>
+        UpdateCheck.LaunchNotice(_home, state, "0.4.0", installed: true, () => at);
+
+    //two sessions launched before either is typed in: each typed line adds one to what the file says then, so the pair is the two showings
+    [Fact]
+    public void TWO_SESSIONS_TYPED_IN_ARE_TWO_SHOWINGS_whatever_each_saw_at_launch()
+    {
+        var state = new UpdateState(Now, "v0.4.2", false);
+        UpdateCheck.WriteCache(_home, state);
+        var a = Launch(state, Now);
+        var b = Launch(state, Now.AddMinutes(1));
+        a.Count!();
+        b.Count!();
+
+        Assert.Equal(2, UpdateCheck.ReadShown(_home)!.Times);
+        Assert.Null(Launch(state, Now.AddHours(1)).Notice);
+    }
+
+    //a session left open and typed in after two others spent the showings writes nothing, so the rest stands
+    [Fact]
+    public void A_SESSION_LEFT_OPEN_NEVER_UNDOES_A_REST()
+    {
+        var state = new UpdateState(Now, "v0.4.2", false);
+        UpdateCheck.WriteCache(_home, state);
+        var open = Launch(state, Now);
+        Launch(state, Now.AddMinutes(1)).Count!();
+        Launch(state, Now.AddMinutes(2)).Count!();
+        var rested = UpdateCheck.ReadShown(_home);
+        open.Count!();
+
+        Assert.Equal(2, rested!.Times);
+        Assert.Equal(rested, UpdateCheck.ReadShown(_home));
+    }
+
+    //an answer written since the launch names another release, so the launch's count is for a line no longer current and writes nothing
+    [Fact]
+    public void A_NEWER_ANSWER_WRITTEN_SINCE_IS_NOT_WRITTEN_OVER()
+    {
+        var state = new UpdateState(Now, "v0.4.2", false);
+        UpdateCheck.WriteCache(_home, state);
+        var open = Launch(state, Now);
+        var newer = new UpdateState(Now.AddDays(1), "v0.4.3", false);
+        UpdateCheck.WriteCache(_home, newer);
+        open.Count!();
+
+        Assert.Equal(newer, UpdateCheck.ReadCache(_home));
+        Assert.Null(UpdateCheck.ReadShown(_home));
+    }
+
+    private const string Available = "gatto v0.4.2 is available, run gatto update";
+
+    //the banner says gatto, so the note drops the name, and each shorter wording leaves out the part a narrow window can spare first
+    [Fact]
+    public void THE_NOTE_HAS_THREE_WORDINGS_and_the_reminder_is_its_grey_tail()
+    {
+        var state = new UpdateState(Now, "v0.4.2", false);
+        var first = UpdateCheck.Notice(state, Available, note: false);
+        Assert.Equal("v0.4.2 is available, run gatto update", first.Text);
+        Assert.Equal(first.Text, first.Short);
+        Assert.Equal("v0.4.2 is available", first.Least);
+        Assert.Equal("", first.Tail);
+        Assert.True(first.Warn);
+        Assert.False(first.Keep);
+
+        var second = UpdateCheck.Notice(state, Available, note: true);
+        Assert.Equal(second.Short + " " + UpdateCheck.ReminderNote, second.Text);
+        Assert.Equal(" " + UpdateCheck.ReminderNote, second.Tail);
+
+        var security = state with { Security = true };
+        var urgent = UpdateCheck.Notice(security, UpdateCheck.Line(security, "0.4.1", installed: true)!, note: false);
+        Assert.StartsWith("v0.4.2 is available and it's a SECURITY release", urgent.Text, StringComparison.Ordinal);
+        Assert.Equal("v0.4.2 is a SECURITY release", urgent.Least);
+        Assert.True(urgent.Keep);
+    }
+
+    private static string Plain(string row) => System.Text.RegularExpressions.Regex.Replace(row, "\x1b\\[[0-9;]*m", "");
+
+    //the longest wording that fits goes on the banner's own row in the warning colour, the reminder dim, and a window too narrow for any leaves the row alone
+    [Fact]
+    public void THE_NOTE_TAKES_THE_LONGEST_WORDING_THAT_FITS()
+    {
+        var theme = new Gatto.Terminal.Theme(new Gatto.Terminal.TermCaps(true, true));
+        var g = Gatto.Terminal.GlyphSet.Unicode;
+        var banner = new Gatto.Repl.Render.CommandEchoItem(["gatto · fake · v0.4.1"], null) { Transient = true };
+        var alone = banner.Render(30, theme, g);
+        var note = UpdateCheck.Notice(new UpdateState(Now, "v0.4.2", false), Available, note: true);
+        banner.Aside = note;
+
+        var wide = banner.Render(100, theme, g);
+        Assert.Single(wide);
+        Assert.EndsWith(UpdateCheck.ReminderNote, Plain(wide[0]), StringComparison.Ordinal);
+        Assert.Equal(100, Gatto.Terminal.UnicodeWidth.Of(Plain(wide[0])));
+        Assert.Contains(theme.Paint(note.Short, Gatto.Terminal.Theme.Warn), wide[0], StringComparison.Ordinal);
+        Assert.Contains(theme.Paint(note.Tail, Gatto.Terminal.Theme.Dim), wide[0], StringComparison.Ordinal);
+        Assert.EndsWith("run gatto update", Plain(banner.Render(70, theme, g)[0]), StringComparison.Ordinal);
+        Assert.EndsWith("v0.4.2 is available", Plain(banner.Render(50, theme, g)[0]), StringComparison.Ordinal);
+        Assert.Equal(alone, banner.Render(30, theme, g));
+        Assert.Equal(alone.Count, banner.RowWraps(30, theme, g).Count);
+    }
+
+    //a security release never goes unsaid: when no wording fits the row, it takes a row of its own under the banner until its time is up
+    [Fact]
+    public void A_SECURITY_NOTE_TOO_LONG_FOR_THE_ROW_TAKES_ONE_OF_ITS_OWN()
+    {
+        var theme = new Gatto.Terminal.Theme(new Gatto.Terminal.TermCaps(true, true));
+        var g = Gatto.Terminal.GlyphSet.Unicode;
+        var banner = new Gatto.Repl.Render.CommandEchoItem(["gatto · fake · v0.4.1"], null) { Transient = true };
+        var alone = banner.Render(40, theme, g).Count;
+        var security = new UpdateState(Now, "v0.4.2", true);
+        banner.Aside = UpdateCheck.Notice(security, UpdateCheck.Line(security, "0.4.1", installed: true)!, note: false);
+
+        var drawn = banner.Render(40, theme, g);
+        Assert.Equal(alone + 2, drawn.Count);
+        Assert.Equal(drawn.Count, banner.RowWraps(40, theme, g).Count);
+        Assert.Equal("", drawn[^2]);
+        Assert.Contains("v0.4.2 is a SECURITY release", Plain(drawn[^1]), StringComparison.Ordinal);
+
+        banner.Aside = null;
+        Assert.Equal(alone, banner.Render(40, theme, g).Count);
+    }
+
+    //the launch timer takes the showing note away and puts up the next, the update's then memory's, and then finds nothing left
+    [Fact]
+    public void THE_TIMER_SHOWS_THE_UPDATE_THEN_MEMORY_then_nothing()
+    {
+        var banner = new Gatto.Repl.Render.CommandEchoItem(["gatto · fake · v0.4.1"], null);
+        var divider = new Gatto.Repl.Render.CommandEchoItem(["— resumed from an earlier session —"], null);
+        var memory = Gatto.Core.Memory.MemoryIndex.Aside(3, 1)!;
+        divider.Aside = UpdateCheck.Notice(new UpdateState(Now, "v0.4.2", false), Available, note: false);
+        Gatto.Repl.Render.CommandEchoItem? showing = divider;
+        var next = new Queue<(Gatto.Repl.Render.CommandEchoItem, Gatto.Core.Aside)>();
+        next.Enqueue((banner, memory));
+
+        Assert.True(Gatto.Repl.Repl.Advance(ref showing, next));
+        Assert.Null(divider.Aside);
+        Assert.Same(memory, banner.Aside);
+        Assert.Same(banner, showing);
+        Assert.True(Gatto.Repl.Repl.Advance(ref showing, next));
+        Assert.Null(banner.Aside);
+        Assert.Null(showing);
+        Assert.False(Gatto.Repl.Repl.Advance(ref showing, next));
     }
 
     //the fetch keeps the api URL, no line a person reads may show it (all four combinations)

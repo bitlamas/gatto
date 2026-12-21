@@ -370,12 +370,12 @@ internal sealed partial class SetupFlow
         "Should gatto check for updates?",
         [
             //no pre-selection, a highlighted recommendation on a network question pushes the user toward gatto's preference
-            new ChoiceOption(UpdateYes, "Yes, check weekly"),
+            new ChoiceOption(UpdateYes, "Yes, check daily"),
             new ChoiceOption(UpdateNo, "No"),
         ],
         BodyRows:
         [
-            new SetupRow("Once a week, gatto asks GitHub whether a newer release exists. "
+            new SetupRow("Once a day, gatto asks GitHub whether a newer release exists. "
                 + "Nothing about you or your machine is sent."),
             //a blank row separates the two paragraphs, without it they read as one block
             "",

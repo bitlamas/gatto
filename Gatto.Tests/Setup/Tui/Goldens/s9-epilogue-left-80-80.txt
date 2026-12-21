@@ -9,5 +9,5 @@ gatto     not installed, runs from ~\Downloads\gatto\gatto.exe
 config    C:\Users\you\.gatto\gatto.json
 
 gatto is set up and pointed at gemma-4-26B-A4B-it. Two questions weren't
-reached, installing gatto, and the weekly update check, so gatto setup asks
+reached, installing gatto, and the daily update check, so gatto setup asks
 them next time. Until then, run it from the file above.

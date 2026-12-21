@@ -202,6 +202,8 @@ public sealed class RichReplHarness
         Func<Gatto.Core.Skills.SkillSet>? listSkills = null, Func<IReadOnlyList<Gatto.Core.Skills.SkillRow>>? listedSkills = null, bool skillsList = true,
         //what the launch banner says in passing, absent as a launch whose index lists every fact
         Gatto.Core.Aside? memoryAside = null,
+        //the launch's update row, absent as a launch with no newer release to tell
+        Gatto.Core.Aside? updateNotice = null, Action? updateCounted = null,
         bool noTerminal = false)   //a session no person holds the terminal of, absent as one typed at a terminal
     {
         Surface = new VtScreenSurface(width, height);
@@ -220,7 +222,7 @@ public sealed class RichReplHarness
             permissions: permissions,
             //the closure is assigned after construction so it can see the harness. a test sets it to make the recompose warn or count calls.
             recomposeSystem: () => Composed.Text(Recompose?.Invoke() ?? systemPrompt) with { Aside = RecomposeAside },
-            memoryAside: memoryAside,
+            memoryAside: memoryAside, updateNotice: updateNotice, updateCounted: updateCounted,
             wild: wild, persistWild: persistWild, wildPersisted: wildPersisted, wildFromHome: wildFromHome, sandbox: sandbox,
             switchRole: switchRole ?? (_ => new RoleSwitchResult(false, "", null, null, "no roles in the harness")),
             defaultRole: defaultRole,
@@ -276,6 +278,9 @@ public sealed class RichReplHarness
 
     //the session's login wait, as the client's login in place opens and closes it inside a turn
     public void LoginWait(bool open) => _repl.LoginWait(open);
+
+    //what the launch timer does when its time is up, true when a note or a row was still showing
+    public bool DropAside() => _repl.DropAside();
 
     //answers the attach-count question without a terminal. set it to a function of the SelectSpec, and null keeps the real widget.
     public Func<SelectSpec, SelectOutcome>? OnConfirmAttach

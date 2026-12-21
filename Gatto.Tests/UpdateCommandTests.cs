@@ -189,9 +189,9 @@ public class UpdateCommandTests : IDisposable
         Assert.Equal(1, _asks);
     }
 
-    //update_check gates the ambient weekly check only, so a typed update runs with it false
+    //update_check gates the ambient daily check only, so a typed update runs with it false
     [Fact]
-    public async Task A_TYPED_UPDATE_RUNS_EVEN_WITH_THE_WEEKLY_CHECK_REFUSED()
+    public async Task A_TYPED_UPDATE_RUNS_EVEN_WITH_THE_DAILY_CHECK_REFUSED()
     {
         await File.WriteAllTextAsync(Path.Combine(_home, "gatto.json"), """{"update_check": false}""");
         var deeds = new Deeds();

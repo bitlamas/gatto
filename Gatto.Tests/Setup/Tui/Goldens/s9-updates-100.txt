@@ -3,13 +3,13 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   Should gatto check for updates?
 
-  Once a week, gatto asks GitHub whether a newer release exists. Nothing about you or your machine
+  Once a day, gatto asks GitHub whether a newer release exists. Nothing about you or your machine
   is sent.
 
   Say no and gatto never contacts the network on its own. You can change it later with the
   update_check key in gatto.json.
 
-  1. Yes, check weekly
+  1. Yes, check daily
   2. No
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────

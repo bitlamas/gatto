@@ -100,6 +100,8 @@ public sealed partial class Repl(
     Action<string, Action<string>>? openLink = null,   //opens a web address in the user's browser and says through the second argument when it could not
     string? cloudNotice = null,   //said once per home, the first time a session runs on a cloud endpoint
     string? sandboxNotice = null,   //the sandbox line of this launch, on or did not start, which a resume says for itself
+    Gatto.Core.Aside? updateNotice = null,   //a newer release, at the banner's right edge before memory's note
+    Action? updateCounted = null,   //writes the update note's count, run once at the first line a person types
     string? wildNotice = null,   //wild on or forbidden at this launch, which a resume says for itself
     bool inbox = false,   //the home's inbox key: open the seat's inbox at launch and again at /new, the letters present held until the first typed message
     bool inboxPause = false,   //the home's inbox_pause key: every inbox this session opens pauses after K letters with no typed message
@@ -292,21 +294,42 @@ public sealed partial class Repl(
     //arms a one-shot repaint so a transient hint disappears on its own, the paste handler is wired before the loop's hint timer exists
     private Action<int>? _armHintExpiry;
 
-    //the banner whose note is still showing, null once the note is gone
-    private CommandEchoItem? _asideBanner;
+    //the item whose note shows now, the banner or a resume's divider, null once the launch's notes are gone
+    private CommandEchoItem? _asideItem;
 
-    //how long a banner keeps its note
+    //the notes still to show after the one showing, each with its item, in the order they show
+    private readonly Queue<(CommandEchoItem Item, Gatto.Core.Aside Note)> _asidesNext = new();
+
+    //how long each note shows
     private const int AsideMs = 5000;
 
     //starts that count again for a banner drawn after the loop began
     private Action? _armAsideExpiry;
 
-    //takes the note off the banner that still shows one, true when a row changed. the caller holds the gate
-    internal bool DropAside()
+    //the update note's count, taken by the first typed line so it is written once, and a launch nobody types into leaves it unwritten
+    private Action? _updateCounted = updateCounted;
+
+    //runs the count when a person has typed, at most once per session
+    internal void Typed() => Interlocked.Exchange(ref _updateCounted, null)?.Invoke();
+
+    //puts a note on its item now when none shows, else after the ones before it
+    private void ShowAside(CommandEchoItem item, Gatto.Core.Aside? note)
     {
-        if (_asideBanner is not { } banner) return false;
-        banner.Aside = null;
-        _asideBanner = null;
+        if (note is null) return;
+        if (_asideItem is null) { item.Aside = note; _asideItem = item; }
+        else _asidesNext.Enqueue((item, note));
+    }
+
+    //takes the showing note away and puts up the next, true when a row changed. the caller holds the gate
+    internal bool DropAside() => Advance(ref _asideItem, _asidesNext);
+
+    //clears the showing note and shows the next one queued, so the caller arms the timer again while an item still shows
+    internal static bool Advance(ref CommandEchoItem? showing, Queue<(CommandEchoItem Item, Gatto.Core.Aside Note)> next)
+    {
+        if (showing is not { } item) return false;
+        item.Aside = null;
+        showing = null;
+        if (next.TryDequeue(out var n)) { n.Item.Aside = n.Note; showing = n.Item; }
         return true;
     }
 

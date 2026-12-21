@@ -110,10 +110,18 @@ public sealed partial class Repl
         var hintTimer = new System.Threading.Timer(_ => RepaintChrome(), null, Timeout.Infinite, Timeout.Infinite);
         //the timer only wakes the frame, and each hint's own staleness check drops it when RefreshStatus runs
         _armHintExpiry = ms => hintTimer.Change(ms, Timeout.Infinite);
-        //one shot that takes the banner's note away, armed again by each banner that carries one
-        var asideTimer = new System.Threading.Timer(_ => { lock (s.Gate) { if (!stopped && DropAside()) s.Painter.Repaint(); } }, null, Timeout.Infinite, Timeout.Infinite);
+        //one shot that takes the showing note away and puts up the next, armed again by each banner that carries a note
+        var asideTimer = new System.Threading.Timer(_ =>
+        {
+            lock (s.Gate)
+            {
+                if (stopped || !DropAside()) return;
+                s.Painter.Repaint();
+                if (_asideItem is not null) _armAsideExpiry?.Invoke();   //the next note gets its own five seconds
+            }
+        }, null, Timeout.Infinite, Timeout.Infinite);
         _armAsideExpiry = () => asideTimer.Change(AsideMs, Timeout.Infinite);
-        if (_asideBanner is not null) _armAsideExpiry();
+        if (_asideItem is not null) _armAsideExpiry();
         void OnHintChanged()
         {
             RepaintChrome();
@@ -602,6 +610,7 @@ public sealed partial class Repl
         if (entry.End is { } end) return await DispatchBackgroundAsync(entry, end, s, queue, appCt);
         //a letter takes its own arm too, the user did not type it either
         if (entry.Kind == EntryKind.Watch) return await DispatchWatchAsync(entry, s, queue, appCt);
+        Typed();   //a line the user typed, so the update note was seen by someone
         _helpHintLive = false;
         var input = entry.Text;
         //refuses an unknown command above the bracket, and clears the composer instead of handing the text back since a restore races the composer's own paint
@@ -853,8 +862,9 @@ public sealed partial class Repl
                 null, carry);
             lock (s.Gate)
             {
-                _asideBanner = banner.Aside is null ? null : banner;
-                if (_asideBanner is not null) _armAsideExpiry?.Invoke();
+                _asidesNext.Clear();   //the launch's notes went with the old transcript, and a new session says nothing of updates
+                _asideItem = banner.Aside is null ? null : banner;
+                if (_asideItem is not null) _armAsideExpiry?.Invoke();
             }
             //said after the rotation, which would erase it, and never saved, since the tasks were this process's
             if (_endedAtNew > 0) s.Renderer.CommitSystem($"ended {Gatto.Core.Plural.Of(_endedAtNew, "background task")}", transient: true);

@@ -433,6 +433,8 @@ public static class GattoApp
         private List<string> launchWarnings = [];
         private bool sessionOpened;   //once set, the face says the carried warnings and the launch never prints them
         private Gatto.Core.WarningSink warn = null!;
+        private Gatto.Core.Aside? updateNotice;   //this launch's update note, null when it rests or nothing is newer
+        private Action? updateCounted;   //writes the note's count, run by the session at the first typed line
         private IUserPrompter? prompter;
         private bool canAsk;
         private SessionStore sessions = null!;
@@ -1239,9 +1241,8 @@ public static class GattoApp
                         cachedUpdate = fresh;
                     }
                 }
-                //computed from the same install read gatto update makes, so the advice is something the user can act on
-                if (UpdateCheck.Line(cachedUpdate, Gatto.Core.GattoVersion.String, SelfInstall.IsInstalled()) is { } updateLine)
-                    warn.Warn(updateLine);
+                //the count is the session's to write, at the first line a person types
+                (updateNotice, updateCounted) = UpdateCheck.LaunchNotice(home, cachedUpdate, Gatto.Core.GattoVersion.String, SelfInstall.IsInstalled(), () => DateTimeOffset.Now);
             }
 
             //said once at launch and after the context resolution, since before the probe a connect endpoint with no context would warn falsely
@@ -1636,7 +1637,7 @@ public static class GattoApp
                 serverGone: () => state.Model is { } served
                     ? ServeLines.GoneLine(ServeCommand.SessionDead(ManagerFor(home, ServeCommand.ServerBinaryFor(served, config)), state.LaunchBaseUrl, served.Id), glyphs)
                     : null,
-                        autoCompact: config.AutoCompact, permissions: permissions, listTools: listTools, listPolicy: listPolicy, listSkills: () => state.Skills, listedSkills: () => state.LastListedSkills, skillsList: config.SkillsList, commands: commands, memoryAside: MemoryIndex.Aside(launchRes.MemoryShownLines, launchRes.MemoryTruncatedLines), openLink: OperatingSystem.IsLinux() ? BrowserOpen.Open : null, cloudNotice: cloudNotice, sandboxNotice: sandboxLine, wildNotice: wildLaunchNotice, inbox: config.Inbox, inboxPause: config.InboxPause, servedNotice: servedInSession && servedLine is not null ? TermText.Sanitize(ServeNotice.Text(servedLine)) : null, launchWarnings: launchWarnings, cloud: state.Cloud, readUsage: usageMeter.Read, onUsageChanged: repaint => usageMeter.Changed = repaint,piggyback: piggyback, turnAbort: turnAbort,
+                        autoCompact: config.AutoCompact, permissions: permissions, listTools: listTools, listPolicy: listPolicy, listSkills: () => state.Skills, listedSkills: () => state.LastListedSkills, skillsList: config.SkillsList, commands: commands, memoryAside: MemoryIndex.Aside(launchRes.MemoryShownLines, launchRes.MemoryTruncatedLines), openLink: OperatingSystem.IsLinux() ? BrowserOpen.Open : null, cloudNotice: cloudNotice, sandboxNotice: sandboxLine, updateNotice: updateNotice, updateCounted: updateCounted, wildNotice: wildLaunchNotice, inbox: config.Inbox, inboxPause: config.InboxPause, servedNotice: servedInSession && servedLine is not null ? TermText.Sanitize(ServeNotice.Text(servedLine)) : null, launchWarnings: launchWarnings, cloud: state.Cloud, readUsage: usageMeter.Read, onUsageChanged: repaint => usageMeter.Changed = repaint,piggyback: piggyback, turnAbort: turnAbort,
                 //a session with no model talks to a server gatto does not manage, so the notice says that instead of offering a model fix
                 unmanagedNotice: !state.ServedHere() && state.Listed is not { Count: > 0 } && !state.Cloud ? UnmanagedSession.ModelUnavailable(state.LaunchBaseUrl) : null,
                 cloudSwitchHint: unlistedRemote && state.Cloud ? CloudSwitchHint(state.EndpointName) : null,

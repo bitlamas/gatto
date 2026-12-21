@@ -354,6 +354,45 @@ public class OpenAiCompatClientTests
         Assert.IsType<StreamEvent.Truncated>(events[^1]);
     }
 
+    //llama-server sends a failure part way as a chunk of its own, so the cut carries the server's sentence and not only the word truncated
+    [Fact]
+    public async Task An_error_chunk_after_text_ends_the_turn_on_the_servers_sentence()
+    {
+        await using var s = new FakeOpenAiServer();
+        s.Enqueue(new FakeResponse(Frames: new[]
+        {
+            Chunk("{\"content\":\"ok so far\"}"),
+            "data: {\"error\":{\"code\":500,\"message\":\"decode() failed: the device was lost\",\"type\":\"server_error\"}}\n\n",
+        }));
+
+        var events = await Collect(Client(s, "t"), Req());
+
+        Assert.Equal("ok so far", string.Concat(events.OfType<StreamEvent.TextDelta>().Select(t => t.Text)));
+        Assert.Equal("endpoint t: decode() failed: the device was lost", Assert.IsType<StreamEvent.Truncated>(events[^1]).Said);
+        Assert.DoesNotContain(events, e => e is StreamEvent.Finished);
+    }
+
+    //before any text the request failed as a refused one does, and a flat error string and a null error are read as providers send them
+    [Fact]
+    public async Task An_error_chunk_before_text_throws_with_the_sentence_and_a_null_or_empty_error_is_no_failure()
+    {
+        await using var s = new FakeOpenAiServer();
+        s.Enqueue(new FakeResponse(Frames: new[] { "data: {\"error\":\"the model is loading\"}\n\n" }));
+        s.Enqueue(new FakeResponse(Frames: new[]
+        {
+            "data: {\"error\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\"fi\"},\"finish_reason\":null}]}\n\n",
+            "data: {\"error\":{},\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ne\"},\"finish_reason\":\"stop\"}]}\n\n",
+            "data: [DONE]\n\n",
+        }));
+
+        var ex = await Assert.ThrowsAsync<GattoHttpStatusException>(() => Collect(Client(s, "t"), Req()));
+        Assert.Equal("endpoint t: the model is loading", ex.Message);
+
+        var events = await Collect(Client(s, "t"), Req());
+        Assert.Equal("fine", string.Concat(events.OfType<StreamEvent.TextDelta>().Select(t => t.Text)));
+        Assert.DoesNotContain(events, e => e is StreamEvent.Truncated);
+    }
+
     [Fact]
     public async Task Malformed_json_chunk_truncates_instead_of_crashing()
     {

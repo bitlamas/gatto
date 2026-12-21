@@ -34,8 +34,8 @@ internal sealed class ChatWire(bool returnProgress) : IWire
         private readonly SortedDictionary<int, (string Id, string Name, StringBuilder Args)> pending = new();
 
         public bool Ended => FinishReason is not null;
-        public bool Failed => false;
-        public string? FailedPayload => null;
+        public bool Failed { get; private set; }
+        public string? FailedPayload { get; private set; }
         public string? ModelSeen { get; private set; }
         public string? FinishReason { get; private set; }
         public Usage? Usage { get; private set; }
@@ -61,6 +61,13 @@ internal sealed class ChatWire(bool returnProgress) : IWire
             var chunkEvents = new List<StreamEvent>();
             try
             {
+                //a server that fails part way, llama-server among them, sends its error as a chunk, so the turn ends on the server's own sentence
+                if (root.TryGetProperty("error", out var fail)
+                    && (fail.ValueKind == JsonValueKind.Object && fail.EnumerateObject().Any() || fail.ValueKind == JsonValueKind.String && fail.GetString() is { Length: > 0 }))
+                {
+                    Failed = true;
+                    FailedPayload = root.GetRawText();
+                }
                 if (root.TryGetProperty("model", out var sm) && sm.ValueKind == JsonValueKind.String) ModelSeen = sm.GetString();
                 if (root.TryGetProperty("usage", out var u) && u.ValueKind == JsonValueKind.Object)
                 {
