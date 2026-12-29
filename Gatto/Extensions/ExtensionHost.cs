@@ -62,13 +62,14 @@ public static class ExtensionHost
     public static IReadOnlyList<LoadedExtension> LoadAll(string extensionsDir, GattoApi api, Action<string> diagnostic,
         IReadOnlySet<string>? off = null, ExtensionLedger? ledger = null,
         bool writeCache = true,   //false reads a cached DLL and emits none, for a caller that must leave the home as it found it
-        Func<ExtensionSource, bool>? accepts = null)   //null runs every source, for a caller that holds no home to read a yes from
+        Func<ExtensionSource, bool>? accepts = null,   //null runs every source, for a caller that holds no home to read a yes from
+        string? sharedCache = null)   //takes the place of the home's own cache, for a caller with many homes
     {
         var loaded = new List<LoadedExtension>();
         var sources = ExtensionDiscovery.Discover(extensionsDir, diagnostic);
         var extRoot = Path.GetFullPath(extensionsDir);
-        var cacheDir = Path.Combine(extRoot, CacheDirName);
-        if (writeCache) DeleteOrphans(cacheDir, sources);
+        var cacheDir = sharedCache ?? Path.Combine(extRoot, CacheDirName);
+        if (writeCache && sharedCache is null) DeleteOrphans(cacheDir, sources);   //one home's sources say nothing about what another home shares
         if (sources.Count == 0) return loaded;
 
         foreach (var src in sources)

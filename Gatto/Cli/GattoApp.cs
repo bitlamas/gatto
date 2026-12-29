@@ -193,6 +193,9 @@ public static class GattoApp
     //the user folder a launch takes, null in production. a test run sets it so a launch under test reads no skill and spells no home from the machine's
     internal static string? ProfileDefault { get; set; }
 
+    //the folder a launch keeps its compiled extensions in, null in production for the home's own. a test run sets one, since each of its launches starts on an empty home
+    internal static string? CompiledDefault { get; set; }
+
     //the terminal facts a launch takes when no context names its own, null in production. a test run sets them, since the test host's stdin is redirected
     internal static TerminalFacts? TerminalDefault { get; set; }
 
@@ -647,7 +650,7 @@ public static class GattoApp
             turnedOffAtLaunch = acceptance.TurnedOff;
             off.UnionWith(turnedOffAtLaunch);
             loadedExtensions = ExtensionHost.Survivors(
-                ExtensionHost.LoadAll(extensionsDir, extApi, extDiag, off, extLedger, writeCache: !bare, accepts: acceptance.Accepts), reservedTools, config.Endpoints.Keys, extDiag, extLedger);
+                ExtensionHost.LoadAll(extensionsDir, extApi, extDiag, off, extLedger, writeCache: !bare, accepts: acceptance.Accepts, sharedCache: CompiledDefault), reservedTools, config.Endpoints.Keys, extDiag, extLedger);
             //the table every resolution reads: the endpoints of gatto.json plus the ones the surviving extensions contributed
             endpoints = new Dictionary<string, EndpointConfig>(config.Endpoints, StringComparer.Ordinal);
             foreach (var ext in loadedExtensions)

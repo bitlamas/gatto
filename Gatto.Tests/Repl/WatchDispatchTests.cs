@@ -405,18 +405,16 @@ public sealed class WatchDispatchTests : IDisposable
         Says(h.Client, "read it");
         var inbox = Path.Combine(_cwd, folder);
         var written = false;
-        System.Diagnostics.Stopwatch? since = null;
         h.Keys.Line("/inbox " + folder);
-        await h.RunUntilAsync(() =>
+        await h.RunForAsync(() =>
         {
             if (!written && h.Saw("inbox open: "))
             {
                 File.WriteAllText(Path.Combine(inbox, "a.md"), "the letter");
                 written = true;
             }
-            if (since is null && h.Saw("read it")) since = System.Diagnostics.Stopwatch.StartNew();
-            return since is { ElapsedMilliseconds: > 400 };
-        });
+            return h.Saw("read it");
+        }, TimeSpan.FromMilliseconds(400));
 
         Assert.True(File.Exists(Path.Combine(inbox, "a.md")));
         Assert.False(h.Saw("archive: ") || h.Saw("archive failed"), h.Written());

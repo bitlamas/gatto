@@ -24,6 +24,7 @@ internal static class TestTempRoot
         //a launch looks for labels on the NuGet folders and the sandbox temp parent, so the run gives it its own and the machine's are never read or unplanted
         Gatto.Cli.GattoApp.SandboxFoldersDefault = (Path.Combine(Root, "sandbox-nuget"), Path.Combine(Root, "sandbox-http-cache"), Path.Combine(Root, "sandbox-tmp"));
         Gatto.Cli.GattoApp.LoginSealDefault = new OpenSeal();
+        Gatto.Cli.GattoApp.CompiledDefault = Path.Combine(Root, "compiled");   //the shipped extensions compile once a run, not once a launch
         //a launch reads the other harness's skills from the user's folder, so the run gives it an empty one and the machine's is never read
         Gatto.Cli.GattoApp.ProfileDefault = Directory.CreateDirectory(Path.Combine(Root, "profile")).FullName;
         //a launch reads whether a person holds its terminal, and the test host's stdin is redirected, so the run answers for it
