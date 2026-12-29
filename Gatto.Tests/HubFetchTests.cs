@@ -552,6 +552,46 @@ public class HubFetchTests : IDisposable
         Assert.Equal("a.gguf", Assert.Single(record.Members).FileName);
     }
 
+    //the encoder is fetched after the weights and recorded beside them, or a resume brings back a model that can't see
+    [Fact]
+    public async Task THE_RECORD_NAMES_THE_ENCODER_APART_FROM_THE_WEIGHTS()
+    {
+        var a = Payload(500, 1);
+        var eye = Payload(300, 2);
+        var fake = new Fake { Files = { ["a.gguf"] = a, ["mmproj-a.gguf"] = eye } };
+        using var pause = new CancellationTokenSource();
+        await pause.CancelAsync();
+
+        await HubFetch.FetchAsync(Client(fake), "o/m", new HubQuant("a.gguf", a.LongLength, Sha(a)), _dir, null, default,
+            pause: pause.Token, projector: new HubQuant("mmproj-a.gguf", eye.LongLength, Sha(eye)));
+
+        var record = HubFetch.ReadRecord(_dir)!;
+        Assert.Equal("a.gguf", Assert.Single(record.Members).FileName);
+        Assert.Equal("mmproj-a.gguf", Assert.Single(record.Projector!).FileName);
+        Assert.Equal(800, record.Total);
+    }
+
+    //the count on the screen covers every file, so the encoder reads as the last of three rather than as one of one
+    [Fact]
+    public async Task THE_ENCODER_COUNTS_AS_ONE_OF_THE_FILES()
+    {
+        var a = Payload(400, 2);
+        var b = Payload(400, 3);
+        var eye = Payload(300, 4);
+        var fake = new Fake { Files = { ["m-00001-of-00002.gguf"] = a, ["m-00002-of-00002.gguf"] = b, ["mmproj-m.gguf"] = eye } };
+        var ticks = new List<FetchTick>();
+
+        var r = await HubFetch.FetchAsync(Client(fake), "o/m",
+            Set(("m-00001-of-00002.gguf", a), ("m-00002-of-00002.gguf", b)), _dir, new Sink(ticks), default,
+            projector: new HubQuant("mmproj-m.gguf", eye.LongLength, Sha(eye)));
+
+        Assert.Equal(HubFetchOutcome.Arrived, r.Outcome);
+        Assert.Equal(eye, File.ReadAllBytes(Path.Combine(_dir, "mmproj-m.gguf")));
+        Assert.Contains(ticks, t => t.FileName == "m-00001-of-00002.gguf" && t is { Index: 1, Count: 3 });
+        Assert.Contains(ticks, t => t.FileName == "mmproj-m.gguf" && t is { Index: 3, Count: 3 });
+        Assert.Null(HubFetch.ReadRecord(_dir));
+    }
+
     //a stale resume row would fail when pressed, which is worse than no row
     [Fact]
     public async Task AND_THE_RECORD_IS_GONE_ONCE_THE_FETCH_ARRIVES()

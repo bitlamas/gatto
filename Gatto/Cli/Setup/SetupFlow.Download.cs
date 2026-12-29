@@ -1,5 +1,6 @@
 using Gatto.Cli.Setup.Shelves;
 using Gatto.Core.Acquire;
+using Gatto.Core.Models;
 
 namespace Gatto.Cli.Setup;
 
@@ -17,6 +18,18 @@ internal sealed partial class SetupFlow
         if (probes.ModelOffer(row) is { } offer) return ModelConsent(offer);
         _watchCause = WatchCause.NoFingerprint;
         return DownloadScreen(row);
+    }
+
+    //a resume is a pick too. the row holds the fetch's own files, since the arrival, the watch and the model's source all read the picked row
+    private SetupScreen ResumedPick(ModelFetchOffer offer)
+    {
+        var file = new FileRef(offer.RepoId.Split('/')[0], offer.RepoId, offer.Weights.RepoPath);
+        var repo = new RepoFiles(offer.RepoId, [offer.Weights], offer.Projector is { } encoder ? [encoder] : [], 0, 0);
+        Picked = new ModelRow(offer.ModelId, null, 0, null, null, offer.Arch, null, offer.Projector is not null,
+            [new PublisherOffer(file.Publisher, [repo], file, offer.Weights, null, 0)], 0, file, FitRegime.Unknown);
+        _pickedFromLocal = false;
+        _watchMark = "";
+        return ModelConsent(offer);
     }
 
     //the one road onto the browser watch, the cause is set on entry so no call site can forget it

@@ -147,6 +147,52 @@ public class ConsentDoorTests
         Assert.Contains("not enough room", Text(after), StringComparison.Ordinal);
     }
 
+    //the folder gatto suggests is checked like a typed one, and the reason is on the screen before any key
+    [Fact]
+    public void THE_SUGGESTED_FOLDER_WITH_TOO_LITTLE_ROOM_SAYS_SO_AND_DOES_NOT_FETCH()
+    {
+        var probes = Probes(18_000_000_000, free: 15_000_000_000);
+        var (flow, consent) = At(probes);
+
+        Assert.Contains("not enough room", Text(consent), StringComparison.Ordinal);
+
+        var after = Assert.IsType<SetupScreen.Choice>(flow.Answer(SetupFlow.ModelFetchNow));
+
+        Assert.Equal(SetupFlow.ModelConsentKey, after.Key);
+        Assert.Empty(probes.ModelFetched);
+    }
+
+    //a resume needs room for the rest only, so a nearly finished fetch isn't refused for bytes it already has
+    [Fact]
+    public void BYTES_ALREADY_HERE_DO_NOT_NEED_ROOM_AGAIN()
+    {
+        var offer = new ModelFetchOffer(Repo, "gemma-4-26b-a4b-it", Into, Quant(Weights, 18_000_000_000), null);
+        var probes = new FakeSetupProbes
+        {
+            HubOffer = offer,
+            FreeSpace = 5_000_000_000,
+            AlreadyFetched = 15_000_000_000,
+            Rows = [Row(Repo, Quant(Weights, 18_000_000_000))],
+        };
+        var (flow, consent) = At(probes);
+
+        Assert.DoesNotContain("not enough room", Text(consent), StringComparison.Ordinal);
+        Assert.Equal(SetupFlow.ModelFetchingKey,
+            Assert.IsType<SetupScreen.Choice>(flow.Answer(SetupFlow.ModelFetchNow)).Key);
+    }
+
+    //the engine's warning comes before the download it would waste, and the offer to fetch stays
+    [Fact]
+    public void A_MODEL_THE_ENGINE_CANNOT_LOAD_SAYS_SO_BEFORE_THE_FETCH()
+    {
+        var offer = new ModelFetchOffer(Repo, "gemma-4-26b-a4b-it", Into, Quant(Weights, 18_000_000_000), null, Arch: "futurearch");
+        var (_, consent) = At(new FakeSetupProbes { HubOffer = offer, Rows = [Row(Repo, Quant(Weights, 18_000_000_000))] });
+
+        Assert.Contains("can't load this model", Text(consent), StringComparison.Ordinal);
+        Assert.Contains("futurearch", Text(consent), StringComparison.Ordinal);
+        Assert.Equal(SetupFlow.ModelFetchNow, consent.Options[0].Key);
+    }
+
     //a target with room must be accepted, otherwise a refusal that fired on every path would satisfy the refusal tests
     [Fact]
     public void AND_A_TARGET_WITH_ROOM_IS_ACCEPTED()

@@ -388,6 +388,65 @@ public class ModelFetchTests
         Assert.Equal(0, hashed);
     }
 
+    //the shelf lists one model and the paused fetch is another, so an answer read from the shelf's row would be the wrong one
+    private static (SetupFlow Flow, FakeSetupProbes Probes) Resumed(HubFetchResult result, bool pickedBefore)
+    {
+        var probes = new FakeSetupProbes
+        {
+            HubOffer = VisionOffer(),
+            ModelResult = result,
+            Rows = [Row(Repo, Quant(Weights, WeightsBytes))],
+            Paused = [new(SetRepo, "qwen3-next-80b-a3b-instruct", 11 * Gib, (long)(48.5 * Gib), SetInto)],
+            ResumeOfferResult = SetOffer() with { Projector = Quant(Mmproj, MmprojBytes) },
+        };
+        var flow = new SetupFlow(probes);
+        flow.StartAtModelSegment();
+        if (pickedBefore)
+        {
+            flow.AnswerSettled("0");
+            flow.AnswerSettled(SetupFlow.BackKey);
+        }
+        flow.AnswerSettled(SetupFlow.ResumePausedFetch);
+        flow.AnswerSettled(SetupFlow.ModelFetchNow);
+        return (flow, probes);
+    }
+
+    //nobody picked a row on this road, and the arrived file is still the model, with its repo and its listed hash
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_RESUMED_FETCH_THAT_ARRIVES_BECOMES_THE_MODEL(bool pickedBefore)
+    {
+        var (flow, probes) = Resumed(new(HubFetchOutcome.Arrived), pickedBefore);
+        flow.AnswerSettled(SetupFlow.Landed);
+        probes.Found = [new FoundModel(SetInto + Shard1, (long)(48.5 * Gib), null, ShardsPresent: 2)];
+
+        flow.AnswerSettled(SetupFlow.ModelArrivedNext);
+
+        Assert.Equal(SetInto + Shard1, flow.Writes.CreateModel!.GgufPath);
+        Assert.Equal(Sha, flow.Writes.CreateModel.Sha256);
+        Assert.Equal(new(SetRepo, Shard1), flow.Writes.CreateModel.Source);
+    }
+
+    //the Hub can be out of reach on a resume, and the browser watch must name the files of that fetch
+    [Theory]
+    [InlineData("Dropped", false)]
+    [InlineData("Dropped", true)]
+    [InlineData("NoDigest", false)]
+    public void A_RESUMED_FETCH_THAT_CANNOT_RUN_WATCHES_FOR_ITS_OWN_FILES(string ending, bool pickedBefore)
+    {
+        var (flow, _) = Resumed(new(Enum.Parse<HubFetchOutcome>(ending)), pickedBefore);
+
+        var watch = Assert.IsType<SetupScreen.Choice>(flow.AnswerSettled(SetupFlow.Landed));
+
+        Assert.Equal(SetupFlow.DownloadKey, watch.Key);
+        var text = string.Join("\n", watch.BodyRows!.Select(r => r.Text));
+        Assert.Contains(Shard1, text, StringComparison.Ordinal);
+        Assert.Contains(Shard2, text, StringComparison.Ordinal);
+        Assert.Contains(Mmproj, text, StringComparison.Ordinal);
+        Assert.Contains("huggingface.co/" + SetRepo, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(Weights, text, StringComparison.Ordinal);
+    }
 
     //slice B: the two endings that are not arrival
 

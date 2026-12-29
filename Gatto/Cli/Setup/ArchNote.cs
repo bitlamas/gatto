@@ -22,6 +22,14 @@ internal static class ArchNote
 
     public static bool NeedsAnotherBuild(string? arch, SupportedArchitectures set) => set.WillNotLoad(arch);
 
+    //what the consent says before the download, or null when the pinned build loads it. the path is asked for only once the file is here
+    public static SetupRow? FetchRow(string? arch) => FetchRow(arch, Shared.Value);
+
+    public static SetupRow? FetchRow(string? arch, SupportedArchitectures set) =>
+        !set.WillNotLoad(arch) ? null
+            : new SetupRow($"gatto's llama.cpp build ({set.Release}) can't load this model, its architecture is \"{arch}\". "
+                + "It needs a build that can, and gatto asks for its path after the download.", Glyph: RowGlyph.Warn);
+
     //what the scaffold path says when the file on disk needs another build, about what comes next. the rows name this model, so the blast radius is on screen
     public static IReadOnlyList<string> AskRows(string? arch) => AskRows(arch, Shared.Value);
 

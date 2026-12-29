@@ -8,14 +8,14 @@ internal static class EngineSearch
 {
     public static string ExeName => Gatto.Core.Acquire.LlamaSiblings.ServerName;
 
-    //every engine found, each once, in a fixed order: gatto's folder, the configured exe, PATH, the drive. the configured path has no default, so a caller can't leave it out by accident
+    //every engine found, each once, in a fixed order: the configured exe, gatto's folder from its newest build, PATH, the drive. the configured path has no default, so a caller can't leave it out by accident
     public static IReadOnlyList<FoundEngine> Find(
         IEnumerable<string>? pathDirs, string? gattoLlamaRoot, string? driveRoot, string? configured)
     {
         var found = new List<FoundEngine>();
 
         //gatto's own folder is swept first, since the de-duplication keeps the first sighting. an engine that is also on PATH loses its folder name otherwise
-        foreach (var build in Children(gattoLlamaRoot))
+        foreach (var build in Children(gattoLlamaRoot).OrderByDescending(BuildNumber))
             Keep(found, build, System.IO.Path.GetFileName(build));
 
         //the configured path is checked after gatto's own folder, so an engine under that root keeps the folder name of the earlier sighting
@@ -32,8 +32,22 @@ internal static class EngineSearch
                 Keep(found, inner);
         }
 
+        //setup offers the first engine that runs, and a use-it writes it to the config, so the one the config names has to come first
+        var named = found.FindIndex(f => string.Equals(f.Path, configured, Gatto.Core.PathCase.Comparison));
+        if (named > 0)
+        {
+            var engine = found[named];
+            found.RemoveAt(named);
+            found.Insert(0, engine);
+        }
+
         return found;
     }
+
+    //the number in a release folder's name such as b9500, or -1 for a folder named anything else. as text b9500 sorts after b12000
+    private static int BuildNumber(string dir) =>
+        System.IO.Path.GetFileName(dir) is ['b' or 'B', .. var digits]
+        && int.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : -1;
 
     //adds <dir>\llama-server.exe when it is there and not already known. no try/catch, since File.Exists answers false rather than throwing
     private static void Keep(List<FoundEngine> found, string? dir, string? gattoFolder = null)

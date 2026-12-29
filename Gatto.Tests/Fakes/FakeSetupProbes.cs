@@ -149,6 +149,16 @@ internal sealed class FakeSetupProbes : ISetupProbes
 
     public long? FreeSpaceOn(string path) => FreeSpace;
 
+    //the bytes already in the offer's folder, 0 as an offer nobody started
+    public long AlreadyFetched { get; init; }
+
+    public long FetchedBytes(ModelFetchOffer offer) => AlreadyFetched;
+
+    //the model gatto starts with, null as a home that names none
+    public string? DefaultId { get; init; }
+
+    public string? DefaultModelId() => DefaultId;
+
     //the paused list and the resume offer are settable apart, since the row and the effect of a press are separate. deriving one from the other hides a disagreement.
     public IReadOnlyList<ISetupProbes.PausedFetch> Paused { get; init; } = [];
 

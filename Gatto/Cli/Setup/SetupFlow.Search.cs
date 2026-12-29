@@ -786,7 +786,7 @@ internal sealed partial class SetupFlow
         //resuming goes to consent rather than straight to the transfer, the user agrees to the rest of the download. the fetch reads its own .part file
         if (key == ResumePausedFetch && probes.PausedFetches() is [{ } paused, ..]
             && probes.ResumeOffer(paused) is { } resumed)
-            return ModelConsent(resumed);
+            return ResumedPick(resumed);
 
         //m is a toggle, so the flow reads its own state rather than the answer
         if (key == CtlSource) return ToLocalShelf();

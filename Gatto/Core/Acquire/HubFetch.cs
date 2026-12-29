@@ -42,14 +42,15 @@ internal static class HubFetch
     public static async Task<HubFetchResult> FetchAsync(
         HttpClient http, string repoId, HubQuant quant, string destDir,
         IProgress<FetchTick>? progress, CancellationToken ct, TimeSpan? idleDeadline = null,
-        CancellationToken pause = default)
+        CancellationToken pause = default, HubQuant? projector = null)
     {
         Directory.CreateDirectory(destDir);
         //write the record before the first byte, since the repo id, the members and the total live nowhere on disk. without it a partial has no name or URL
-        WriteRecord(destDir, new FetchRecord(repoId, quant.Members,
-            quant.Members.Sum(m => m.Bytes)));
+        var record = new FetchRecord(repoId, quant.Members, projector?.Members);
+        WriteRecord(destDir, record);
 
-        var members = quant.Members;
+        //the weights go first, so a bad quant never spends bandwidth on the encoder
+        var members = record.Files;
         for (var i = 0; i < members.Count; i++)
         {
             var one = await OneAsync(http, repoId, members[i], destDir, i + 1, members.Count,
@@ -175,8 +176,17 @@ internal static class HubFetch
     internal static string PartPath(string destDir, string fileName) =>
         Path.Combine(destDir, fileName) + ".part";
 
-    //the quant's total, since the row it feeds says N of M and M is what the user agreed to download
-    public sealed record FetchRecord(string RepoId, IReadOnlyList<HubFile> Members, long Total);
+    //the weights and the encoder are kept apart, since a resume rebuilds the offer and only one of the two is the model
+    public sealed record FetchRecord(string RepoId, IReadOnlyList<HubFile> Members, IReadOnlyList<HubFile>? Projector = null)
+    {
+        //every file in fetch order
+        [System.Text.Json.Serialization.JsonIgnore]
+        public IReadOnlyList<HubFile> Files => [.. Members, .. Projector ?? []];
+
+        //the whole download, since the row it feeds says N of M and M is what the user agreed to download
+        [System.Text.Json.Serialization.JsonIgnore]
+        public long Total => Files.Sum(f => f.Bytes);
+    }
 
     //the one home for the record's name, for the same reason as PartPath
     internal static string RecordPath(string destDir) =>

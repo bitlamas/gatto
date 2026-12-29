@@ -99,6 +99,7 @@ internal static class Pane
         foreach (var line in Wrap(Name(r), width)) rows.Add(PaintedRow.Of(line, RunInk.Bright));
         if (f.Have != HaveMark.None) rows.Add(HaveRow(r, f, width, g));
         rows.AddRange(FactsLines(r, f, width, g));
+        rows.AddRange(EngineRows(r, width, g));
         //a hub row's file can carry the tested mark, so the hub pane has the tools line too
         rows.AddRange(ToolsRows(r, ToolsLabel, width, g));
         rows.Add(PaintedRow.Of(""));
@@ -157,6 +158,7 @@ internal static class Pane
         //the pane says which architecture this row is, on every row that has one. the family chips group by a fact the table does not show
         if (r.Arch is { Length: > 0 } arch)
             rows.Add(new PaintedRow([new Run("arch      ", RunInk.Dim), new Run(arch)]));
+        rows.AddRange(EngineRows(r, width, g));
 
         //the marks of the row's file with their words, and no line when none applies, since an untested file is not a verdict
         rows.AddRange(ToolsRows(r, ToolsLabel, width, g));
@@ -195,6 +197,10 @@ internal static class Pane
         ]));
         return [.. rows.Select(row => Pad(row, width))];
     }
+
+    //the fit is about memory, so a model that fits and that this build cannot load says so on its own line
+    private static IReadOnlyList<PaintedRow> EngineRows(ModelRow r, int width, GlyphSet g) =>
+        ArchNote.Marker(r) is { } words ? [.. Wrap($"{g.Warn} {words}", width).Select(line => PaintedRow.Of(line, RunInk.Warn))] : [];
 
     //the pick then the model's own window on a local row picked below it, else the window alone under the line's own words
     private static IReadOnlyList<Run> ContextRuns(ModelRow r, long ctx, string bare, RunInk word) =>
@@ -520,6 +526,7 @@ internal static class Pane
         if (r.Arch is { Length: > 0 } foldedArch)
             rows.Add(new PaintedRow([new Run("  "), new Run($"arch {g.Dot} ", RunInk.Dim),
                                      new Run(foldedArch)]));
+        rows.AddRange(EngineRows(r, Math.Max(1, width - 2), g).Select(row => new PaintedRow([new Run("  "), .. row.Runs])));
 
         var shown = FoldFiles(r, f, shape, focused, cursor, g);
         //the shown file answers a press as Enter on it, the label in front of it does not

@@ -1,4 +1,5 @@
 using Gatto.Cli.Setup;
+using Gatto.Tests.Fakes;
 using Gatto.Cli.Setup.Tui;
 
 namespace Gatto.Tests.Setup.Tui;
@@ -146,12 +147,40 @@ public class LeaveTests
             Say(L.PointedAt, "qwen3-8b-instruct", Q.Updates), StringComparison.Ordinal);
     }
 
+    //a leave before the done step adds the model and moves no default, so the sentence names both models
+    [Fact]
+    public void A_DEFAULT_LEFT_ALONE_IS_NAMED_BESIDE_THE_ADDED_MODEL()
+    {
+        var probes = DoneRenderTests.Machine(consent: true, defaultId: "qwen3-8b-instruct");
+
+        Assert.Equal("gemma-4-26B-A4B-it is added, and gatto still starts with qwen3-8b-instruct.", LeftAtTheCheck(probes));
+    }
+
+    //the same leave in a home whose default is the added model keeps the old sentence
+    [Fact]
+    public void A_DEFAULT_THAT_MOVED_IS_STILL_POINTED_AT() =>
+        Assert.StartsWith("gatto is set up and pointed at gemma-4-26B-A4B-it.",
+            LeftAtTheCheck(DoneRenderTests.Machine(consent: true)), StringComparison.Ordinal);
+
+    private static string LeftAtTheCheck(FakeSetupProbes probes)
+    {
+        var flow = new SetupFlow(probes);
+        flow.StartPastEngine();
+        flow.Answer("0");
+        flow.Answer(SetupFlow.ModelFetchNow);
+        flow.Answer(SetupFlow.Landed);
+        flow.Answer(SetupFlow.ModelArrivedNext);
+        while (flow.NeedsWritesApplied) flow.ResumeAfterWrites("gemma-4-26B-A4B-it");
+        return flow.LeaveStep!.Text;
+    }
+
     //no arm may hold an em dash, and every lead is crossed with every question set since one arm is composed separately
     [Theory]
     [InlineData(L.NothingWritten)]
     [InlineData(L.PointedAt)]
     [InlineData(L.SetUp)]
     [InlineData(L.SavedNotPointed)]
+    [InlineData(L.KeptDefault)]
     internal void NO_EM_DASH_ON_ANY_ARM(L lead)
     {
         foreach (var unreached in new Q[][]

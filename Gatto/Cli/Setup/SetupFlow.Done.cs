@@ -612,10 +612,16 @@ internal sealed partial class SetupFlow
         return unreached;
     }
 
+    //the default this run left alone, read from the config. a leave before the done step adds a model and moves no default that was already set
+    private string? KeptDefault =>
+        _modelId is { Length: > 0 } id && probes.DefaultModelId() is { Length: > 0 } set
+        && !string.Equals(id, set, StringComparison.OrdinalIgnoreCase) ? set : null;
+
     //which sentence a leave opens with, from what actually landed
     private Tui.Epilogue.LeaveLead Lead =>
         !_applied ? Tui.Epilogue.LeaveLead.NothingWritten
         : !_defaultLanded ? Tui.Epilogue.LeaveLead.SavedNotPointed
+        : KeptDefault is not null ? Tui.Epilogue.LeaveLead.KeptDefault
         : _modelId is { Length: > 0 } ? Tui.Epilogue.LeaveLead.PointedAt
         //the connect road points at someone else's server, no model to name, the server row above says it already
         : Tui.Epilogue.LeaveLead.SetUp;
@@ -706,17 +712,21 @@ internal sealed partial class SetupFlow
             SummaryFacts.Row("", Shown(System.IO.Path.GetDirectoryName(file.Path) + System.IO.Path.DirectorySeparatorChar)));
     }
 
+    private static bool IsInside(string path, string folder) =>
+        path.StartsWith(System.IO.Path.TrimEndingDirectorySeparator(folder) + System.IO.Path.DirectorySeparatorChar, Gatto.Core.PathCase.Comparison);
+
     //the found road drops the backend word from the engine row, only the truth fills it
     private SetupRow? EngineRow()
     {
-        if (_offer is { } offer)
+        //an offer the user turned down for a typed path is not the engine this run set
+        if (_offer is { } offer && (_llamaPath is not { } set || IsInside(set, offer.Into)))
             return SummaryFacts.Row("engine",
                 $"llama.cpp {Gatto.Roles.Serve.LlamaAssetSteering.PinnedRelease} {Glyphs.Dot} {offer.Pick.BuildName}"
                 + $" {Glyphs.Dot} {Shown(offer.Into)}");
 
         if (_llamaPath is { Length: > 0 } exe && _foundBuild is { Length: > 0 } build)
             return SummaryFacts.Row("engine",
-                $"llama.cpp {build} {Glyphs.Dot} {Shown(System.IO.Path.GetDirectoryName(exe) ?? "")}"
+                $"llama.cpp {Gatto.Roles.Serve.LlamaAssetSteering.ReleaseName(build)} {Glyphs.Dot} {Shown(System.IO.Path.GetDirectoryName(exe) ?? "")}"
                 + System.IO.Path.DirectorySeparatorChar);
 
         return null;
@@ -804,7 +814,7 @@ internal sealed partial class SetupFlow
 
     //the computed leave sentence sits in the next-step slot, it replaces the generic pair instead of adding a row
     internal SetupRow? LeaveStep =>
-        !_addRoad ? Tui.Epilogue.LeaveSentence(Lead, _modelId, UnreachedQuestions())
+        !_addRoad ? Tui.Epilogue.LeaveSentence(Lead, _modelId, UnreachedQuestions(), KeptDefault)
         : _applied ? null
         : new SetupRow(NothingAddedText, Highlight: ["gatto model"]);
 

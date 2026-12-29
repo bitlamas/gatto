@@ -38,6 +38,18 @@ public class ArchNoteTests
         Assert.Empty(ArchNote.AskRows(null, Set("llama")));
     }
 
+    //the consent's row names the build and the architecture, and a model the build loads gets no row
+    [Fact]
+    public void THE_CONSENT_ROW_NAMES_THE_BUILD_AND_THE_ARCH_or_is_absent()
+    {
+        var row = ArchNote.FetchRow("futurearch", Set("llama"))!.Text;
+        Assert.Contains("futurearch", row, StringComparison.Ordinal);
+        Assert.Contains("b10076", row, StringComparison.Ordinal);
+
+        Assert.Null(ArchNote.FetchRow("llama", Set("llama")));
+        Assert.Null(ArchNote.FetchRow(null, Set("llama")));
+    }
+
     [Fact]
     public void AN_EMPTY_SET_MARKS_NOTHING()
     {

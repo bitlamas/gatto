@@ -798,6 +798,8 @@ internal sealed partial class SetupFlow
         //write the exe the probe ran, writing back the folder would store a path that cannot start a server while claiming verification
         var verified = result.Ran ?? path;
         _llamaPath = verified;
+        //the record names the build that just ran rather than the one a screen offered before it
+        _foundBuild = result.Build;
         Writes = Writes with { LlamaServer = verified };
         //keep this narration line, it reports a verification result rather than repeating the answer, and the channel hands it to a face
         _narrate.Add(new SetupScreen.Info("llama.ok", [new SetupRow($"{Glyphs.Ok} That's the one")]));

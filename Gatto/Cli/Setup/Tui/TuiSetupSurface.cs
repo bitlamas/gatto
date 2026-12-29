@@ -498,13 +498,15 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
             if (footerOnly && tag.Kind != HitKind.FooterKey) return (null, null);
             //a target in an area the keys cannot enter does nothing, so a pane press never falls through to answer the row
             if (tag.Area is { } area && !ring.Focus(area)) return (null, null);
+            //a table row's index counts models and the cursor counts options, which a resume row above the table sets one apart
+            var option = tag.Kind == HitKind.Row ? tag.Index + Lead(c) : tag.Index;
             switch (tag.Kind)
             {
-                case HitKind.Row or HitKind.EscapeRow when tag.Index == cursor:
+                case HitKind.Row or HitKind.EscapeRow when option == cursor:
                     return tag.Kind == HitKind.EscapeRow ? (tag.Answer, null) : (null, EnterKey);
                 case HitKind.Row or HitKind.EscapeRow:
                     _chord.Disarm();
-                    cursor = tag.Index;
+                    cursor = option;
                     at = LocalRow(c, cursor, at.OnANewRow());
                     ring = RingFor(c, cursor) ?? ring;
                     return (null, null);
@@ -539,7 +541,7 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
                         .Select(x => x.Tag.Index).DefaultIfEmpty(-1).Min();
                     if (to < 0) return (null, null);
                     _chord.Disarm();
-                    cursor = to;
+                    cursor = to + Lead(c);
                     at = LocalRow(c, cursor, at.OnANewRow());
                     ring = RingFor(c, cursor) ?? ring;
                     return (null, null);
@@ -1416,10 +1418,15 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
         return runs.Count == 0 ? PaintedRow.Of(text, baseInk) : new PaintedRow(runs);
     }
 
+    private static int Lead(SetupScreen.Choice c) => c.Shelf is { } sv ? Shelf.Lead(sv) : 0;
+
+    //the table row under the cursor, -1 on the resume row and with no cursor. every read of the shelf's rows or facts goes through it
+    private static int TableRow(SetupScreen.Choice c, int cursor) => Math.Max(-1, cursor - Lead(c));
+
     //the files the pane lists for the row under the cursor, or none
     private static IReadOnlyList<PaneFile> Files(SetupScreen.Choice c, int cursor) =>
-        c.Shelf is { Facts: { } facts } && cursor >= 0 && cursor < facts.Count
-            ? facts[cursor].Files ?? []
+        c.Shelf is { Facts: { } facts } && TableRow(c, cursor) is >= 0 and var row && row < facts.Count
+            ? facts[row].Files ?? []
             : [];
 
     //true when the shelf's facts sit under the table at this width. ask Shelf.PaneWidth, so the answer can't drift from what draws
@@ -1428,11 +1435,11 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
 
     //the publishers the wide pane lists for the row under the cursor, null where the pane is folded or lists none
     private IReadOnlyList<PanePublisher>? Accordion(SetupScreen.Choice c, int cursor) =>
-        !Folded(c) && c.Shelf is { Facts: { } facts } && cursor >= 0 && cursor < facts.Count
-        && facts[cursor].Publishers is { Count: > 0 } pubs ? pubs : null;
+        !Folded(c) && c.Shelf is { Facts: { } facts } && TableRow(c, cursor) is >= 0 and var row && row < facts.Count
+        && facts[row].Publishers is { Count: > 0 } pubs ? pubs : null;
 
     private static int RowPublisher(SetupScreen.Choice c, int cursor) =>
-        c.Shelf is { } sv && cursor >= 0 && cursor < sv.Rows.Count ? sv.Rows[cursor].RowPublisher : 0;
+        c.Shelf is { } sv && TableRow(c, cursor) is >= 0 and var row && row < sv.Rows.Count ? sv.Rows[row].RowPublisher : 0;
 
     //the next index the arrows may rest on, skipping any option the face does not paint. the cursor can never rest on a row the user cannot see
     private static int? Step(SetupScreen.Choice c, int cursor, int delta)
@@ -1445,7 +1452,7 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
     //the ring after the cursor moved, rebuilt since a row with builds has one more Tab stop. it always opens on the list, the only reachable state
     private FocusRing RingFor(SetupScreen.Choice c, int cursor) =>
         c.Shelf is { } sv
-            ? new FocusRing(Shelf.Regions(sv, Width, cursor, c.Door is not null), Shelf.Opening(sv))
+            ? new FocusRing(Shelf.Regions(sv, Width, TableRow(c, cursor), c.Door is not null), Shelf.Opening(sv))
             : null!;
 
     //the rows the pane may take beside the table: the lines the window allows and the table's own header and more-below line, 0 for an unknown height
@@ -1497,13 +1504,14 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
     private static IReadOnlyList<PaintedRow> Escapes(GlyphSet g, SetupScreen.Choice c, ShelfView shelf,
         int cursor)
     {
-        if (c.Options.Count <= shelf.Rows.Count) return [];
+        var drawn = shelf.Rows.Count + Shelf.Lead(shelf);
+        if (c.Options.Count <= drawn) return [];
         //a shelf that fetched nothing keeps its keys in the door, so no key reaches a row below it. the options stay in c.Options
         if (shelf.NothingFetched) return [];
         //one affordance may not sit in two homes, so the folder door keeps its key and gives up its row. the option stays in c.Options, which d answers
         var door = ShelfControls.OffersFolderDoor(c);
         var rows = new List<PaintedRow> { PaintedRow.Of("") };
-        for (var i = shelf.Rows.Count; i < c.Options.Count; i++)
+        for (var i = drawn; i < c.Options.Count; i++)
             if (!door || !string.Equals(c.Options[i].Key, SetupFlow.Elsewhere, StringComparison.Ordinal))
             {
                 //a press selects the row, and a press on the selected one answers it
@@ -1520,7 +1528,7 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
     //the screen's Tab ring: the strip is a stop only where a done section sits behind it. a watching keys-only screen is the pair that has no back
     private IReadOnlyList<Region> RegionsFor(SetupScreen.Choice c) =>
         //the shelf declares its own ring, which depends on the width, since a folded frame has no pane for Tab to stop at
-        c.Shelf is { } shelf ? Shelf.Regions(shelf, Width, c.NoDefault ? -1 : 0, c.Door is not null)
+        c.Shelf is { } shelf ? Shelf.Regions(shelf, Width, TableRow(c, c.NoDefault ? -1 : 0), c.Door is not null)
         : [
             //the strip is never a Tab stop here, so the ring holds only the list and the door's search region
             Region.List,
@@ -1656,7 +1664,7 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
             .. BodyAbove(c, t, k, width, load),
             //the shelf replaces the option rows, since the models are the options, and its escape rows follow as ordinary options
             .. c.Shelf is { } sv
-                ? [.. ShelfRows(sv, cursor, at, ring, width, allowance, Outside(c, t, k, width, sv, cursor, load),
+                ? [.. ShelfRows(sv, TableRow(c, cursor), Lead(c) > 0 && cursor == 0, at, ring, width, allowance, Outside(c, t, k, width, sv, cursor, load),
                        //a loading shelf's purr sits in the list, timed on the face's clock like every watch
                        sv.Loading && watching is { } loadingMs
                            ? Shelf.LoadingRow(load?.Step ?? "", loadingMs, _glyphs) : (PaintedRow?)null),
@@ -1705,13 +1713,13 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
             : null);
 
     //the shelf through its window, the cursor counted from the window's first row since Shelf.Body reads it so
-    private IReadOnlyList<PaintedRow> ShelfRows(ShelfView sv, int cursor, ShelfCursors at, FocusRing ring, int width,
+    private IReadOnlyList<PaintedRow> ShelfRows(ShelfView sv, int cursor, bool onResume, ShelfCursors at, FocusRing ring, int width,
         int allowance, int outside, PaintedRow? working)
     {
         var wv = Windowed(sv, cursor, allowance, outside);
         return Shelf.Body(wv, cursor < 0 ? cursor : cursor - wv.MoreAbove, at.Chip, at.File,
             ring.Current, width, at.Open, _glyphs, working, shownMs: Math.Max(0, _nowMs() - _shownAtMs),
-            paneRows: PaneRows(allowance, outside));
+            paneRows: PaneRows(allowance, outside), onResume: onResume);
     }
 
     //the body rows above the shelf or the options, composed in one place so the row window can count them
@@ -1760,5 +1768,5 @@ internal sealed class TuiSetupSurface : ISetupSurface, IDisposable
     //the shelf frame's non-model rows, the body above and the escapes below, which the row window pays for with model rows
     private int Outside(SetupScreen.Choice c, FetchTick? t, CheckTick? k, int width, ShelfView sv, int cursor,
         ShelfLoadTick? load = null) =>
-        BodyAbove(c, t, k, width, load).Count + Escapes(_glyphs, c, sv, cursor).Count();
+        BodyAbove(c, t, k, width, load).Count + Lead(c) * Shelf.LeadRows + Escapes(_glyphs, c, sv, cursor).Count();
 }

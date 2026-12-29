@@ -26,7 +26,7 @@ public class DoneRenderTests
     internal static FakeSetupProbes Machine(bool? consent, HardwareSnapshot? snapshot = null,
         bool fetchEngine = false, Gatto.Cli.Install.InstallState install = Gatto.Cli.Install.InstallState.Installed,   //a machine at the done step with consent unanswered, since Installed silences the install question and consent is the first screen
         AuditionCheck? audition = null, bool block = false, string? heldBy = null,
-        ProveOutcome? prove = null)
+        ProveOutcome? prove = null, string? defaultId = null, Func<string, ProbeResult>? verify = null)
     {
         var probes = new FakeSetupProbes
         {
@@ -47,7 +47,8 @@ public class DoneRenderTests
                 : null,
             Verify = fetchEngine
                 ? _ => new ProbeResult(ProbeShape.ClassicServer, "d", Build: Pin)
-                : null,
+                : verify,
+            DefaultId = defaultId,
             ActiveFile = Gguf,
             Config = OsPath.Of(@"C:\Users\you\.gatto\gatto.json"),
             Install = install,

@@ -133,6 +133,9 @@ internal static class Epilogue
         //the llama setup, finished as far as it went: gatto opens with this model
         PointedAt,
 
+        //the model is added, and the default stays on the one that was set before
+        KeptDefault,
+
         //the connect setup: the server row above says what it points at
         SetUp,
 
@@ -142,7 +145,7 @@ internal static class Epilogue
 
     //one sentence computed from what the run did, with the closing clause only for an install question the run never reached
     public static SetupRow LeaveSentence(
-        LeaveLead lead, string? model, IReadOnlyList<LeaveQuestion> unreached)
+        LeaveLead lead, string? model, IReadOnlyList<LeaveQuestion> unreached, string? kept = null)
     {
         //no model and no file yet, so one row says that and points at gatto setup again. no questions clause, since a run that wrote nothing reached none
         if (lead is LeaveLead.NothingWritten)
@@ -152,6 +155,7 @@ internal static class Epilogue
         var text = lead switch
         {
             LeaveLead.PointedAt => $"gatto is set up and pointed at {model}.",
+            LeaveLead.KeptDefault => $"{model} is added, and gatto still starts with {kept}.",
             LeaveLead.SetUp => "gatto is set up.",
             _ => "The model and the llama.cpp path are saved, gatto is not pointed at a model yet.",
         };

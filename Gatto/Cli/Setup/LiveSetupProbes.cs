@@ -962,16 +962,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
             {
                 if (Gatto.Core.Acquire.HubFetch.ReadRecord(dir) is not { } record) continue;
 
-                var done = 0L;
-                var parts = 0;
-                foreach (var m in record.Members)
-                {
-                    var whole = new FileInfo(Path.Combine(dir, m.FileName));
-                    var part = new FileInfo(
-                        Gatto.Core.Acquire.HubFetch.PartPath(dir, m.FileName));
-                    if (whole.Exists) done += whole.Length;
-                    else if (part.Exists) { done += part.Length; parts++; }
-                }
+                var (done, parts) = OnDisk(record.Files, dir);
                 //a record with no part left is a fetch that finished or was cleared, so there is nothing to resume
                 if (parts == 0) continue;
 
@@ -984,16 +975,46 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         catch (Exception) { return []; }
     }
 
+    //the bytes of these files in this folder, and how many of them are still partial
+    private static (long Bytes, int Parts) OnDisk(IReadOnlyList<Gatto.Core.Acquire.HubFile> files, string dir)
+    {
+        var bytes = 0L;
+        var parts = 0;
+        foreach (var f in files)
+        {
+            var whole = new FileInfo(Path.Combine(dir, f.FileName));
+            var part = new FileInfo(Gatto.Core.Acquire.HubFetch.PartPath(dir, f.FileName));
+            if (whole.Exists) bytes += whole.Length;
+            else if (part.Exists) { bytes += part.Length; parts++; }
+        }
+        return (bytes, parts);
+    }
+
+    //0 when the folder can't be read, since an unread partial only makes the room check stricter
+    public long FetchedBytes(Gatto.Cli.Setup.ModelFetchOffer offer)
+    {
+        try { return OnDisk(offer.Files, offer.IntoDir).Bytes; }
+        catch (Exception) { return 0; }
+    }
+
+    //the local endpoint's default, the one setup writes when it adds a model
+    public string? DefaultModelId()
+    {
+        try { return CompanionDefaults.Model(homePath, GattoConfig.Load(homePath), endpoint: "local", owner: null); }
+        catch (GattoConfigException) { return null; }
+    }
+
     //rebuilds the offer from the record, and the members' own hashes mean the resumed fetch verifies as the first one would
     public Gatto.Cli.Setup.ModelFetchOffer? ResumeOffer(ISetupProbes.PausedFetch paused)
     {
-        if (Gatto.Core.Acquire.HubFetch.ReadRecord(paused.Dir) is not { } record) return null;
+        if (Gatto.Core.Acquire.HubFetch.ReadRecord(paused.Dir) is not { Members.Count: > 0 } record) return null;
 
-        var quant = new Gatto.Core.Acquire.HubQuant(
-            record.Members[0].FileName, record.Total, record.Members[0].Sha256,
-            record.Members.Count, record.Members);
         return new Gatto.Cli.Setup.ModelFetchOffer(record.RepoId, paused.ModelId,
-            paused.Dir + Path.DirectorySeparatorChar, quant, null);
+            paused.Dir + Path.DirectorySeparatorChar, Quant(record.Members),
+            record.Projector is { Count: > 0 } encoder ? Quant(encoder) : null);
+
+        static Gatto.Core.Acquire.HubQuant Quant(IReadOnlyList<Gatto.Core.Acquire.HubFile> files) => new(
+            files[0].FileName, files.Sum(f => f.Bytes), files[0].Sha256, files.Count, files, Path: files[0].Path);
     }
 
     //read the free space from the path's root, and answer null when it can't be read, since null is not a refusal
@@ -1027,10 +1048,10 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         var id = Gatto.Core.Models.ModelId.FromRepo(file.RepoId);
         return new(file.RepoId, id,
             ModelLocation.ForModel(homePath, SafeWeightsDir(), id) + Path.DirectorySeparatorChar,
-            weights, encoder);
+            weights, encoder, row.Arch);
     }
 
-    //fetch the weights first and stop there if they fail, so a bad quant never spends bandwidth on the encoder
+    //one fetch for the weights and the encoder, so the record a resume reads names both
     public Gatto.Core.Acquire.HubFetchResult FetchModel(
         Gatto.Cli.Setup.ModelFetchOffer offer,
         IProgress<FetchTick>? progress = null,
@@ -1040,15 +1061,8 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
         //no client timeout here, the caller's token owns the deadline and a client timeout under it would cap the download
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 
-        //pass the pause token to both calls, the encoder would otherwise ignore the key
-        var weights = Gatto.Core.Acquire.HubFetch
-            .FetchAsync(http, offer.RepoId, offer.Weights, offer.IntoDir, progress, ct, pause: pause)
-            .GetAwaiter().GetResult();
-        if (weights.Outcome != Gatto.Core.Acquire.HubFetchOutcome.Arrived || offer.Projector is null)
-            return weights;
-
         return Gatto.Core.Acquire.HubFetch
-            .FetchAsync(http, offer.RepoId, offer.Projector, offer.IntoDir, progress, ct, pause: pause)
+            .FetchAsync(http, offer.RepoId, offer.Weights, offer.IntoDir, progress, ct, pause: pause, projector: offer.Projector)
             .GetAwaiter().GetResult();
     }
 

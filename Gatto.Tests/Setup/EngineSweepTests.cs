@@ -183,6 +183,32 @@ public class EngineSweepTests : IDisposable
         Assert.Equal("laguna-2bd55d0", found.GattoFolder);
     }
 
+    //setup offers the first engine that runs, so the one the config names leads both an older and a newer build
+    [Fact]
+    public void THE_CONFIGURED_ENGINE_LEADS_THE_OTHER_BUILDS()
+    {
+        Engine(Path.Combine("llama", "b11000"));
+        var configured = Engine(Path.Combine("llama", "b12000"));
+        Engine(Path.Combine("llama", "b13000"));
+
+        var found = EngineSearch.Find(null, At("llama"), null, configured: configured);
+
+        Assert.Equal(configured, found[0].Path);
+        Assert.Equal("b12000", found[0].GattoFolder);
+        Assert.Equal(3, found.Count);
+    }
+
+    //b9500 sorts after b12000 as text, so the build number decides. a folder with no number comes last
+    [Fact]
+    public void WITH_NO_CONFIGURED_ENGINE_THE_NEWEST_BUILD_LEADS()
+    {
+        var named = Engine(Path.Combine("llama", "a-fork"));
+        var old = Engine(Path.Combine("llama", "b9500"));
+        var newest = Engine(Path.Combine("llama", "b12000"));
+
+        Assert.Equal([newest, old, named], Paths(EngineSearch.Find(null, At("llama"), null, configured: null)));
+    }
+
     //a configured path that no longer exists is not an engine. every arm passes the same existence check, so a stale entry cannot put a row on a screen.
     [Fact]
     public void A_CONFIGURED_PATH_THAT_IS_GONE_IS_NOT_SWEPT() =>

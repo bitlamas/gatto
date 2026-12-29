@@ -421,10 +421,26 @@ internal static class Shelf
         return runs;
     }
 
+    //the resume row is option 0 above the table, so the models start at option 1 while it is drawn. an empty shelf lists every option below itself
+    internal static int Lead(ShelfView v) => v.Rows.Count > 0 && v.Resume is { Length: > 0 } ? 1 : 0;
+
+    //the resume row's own lines, the row and the blank under it, which the row window pays for
+    internal const int LeadRows = 2;
+
+    private static PaintedRow ResumeLine(string resume, bool marked, bool focused, GlyphSet g)
+    {
+        var tag = new HitTag(HitKind.EscapeRow, Index: 0, Area: Region.List, Answer: SetupFlow.ResumePausedFetch);
+        return marked && focused
+            ? new PaintedRow([new Run(HereOf(g) + resume, RunInk.Accent, tag)]).Banded()
+            : new PaintedRow([new Run(marked ? PickOf(g) : NoMark, RunInk.Dim, tag),
+                new Run(resume, marked ? RunInk.Bright : RunInk.Plain, tag)]);
+    }
+
     //the whole middle of the screen: chips, the table beside its pane, the count line. file is -1 for the row's own publisher, open -1 for none open
     public static IReadOnlyList<PaintedRow> Body(
         ShelfView v, int row, int chip, int file, Region focus, int width, int open = -1,
-        GlyphSet? glyphs = null, PaintedRow? working = null, long? shownMs = null, int paneRows = 0)
+        GlyphSet? glyphs = null, PaintedRow? working = null, long? shownMs = null, int paneRows = 0,
+        bool onResume = false)
     {
         var g = glyphs ?? GlyphSet.Unicode;
         //the facts list must line up with the rows. a copy that sets only Rows keeps the old facts, and the readers below guard the index so a short list goes unnoticed
@@ -460,10 +476,24 @@ internal static class Shelf
             return rows;
         }
 
+        if (Lead(v) > 0)
+        {
+            rows.Add(ResumeLine(v.Resume!, onResume, focus == Region.List, g));
+            rows.Add(PaintedRow.Of(""));
+        }
+
         var table = Table(v, row, focus == Region.List, glyphs);
         var pane = PaneWidth(v, width, g);
 
-        if (pane > 0 && row >= 0 && row < v.Rows.Count)
+        //the resume row has no model to describe, so its pane is blank at the first model's height and the frame does not move
+        if (pane > 0 && onResume)
+        {
+            var height = Pane.Rows(v.Rows[0], v.Facts is { Count: > 0 } first ? first[0] : null, v.Shape, pane, glyphs: glyphs,
+                holdFilesBlock: v.Facts is { } any && any.Any(f => f.Publishers is { Count: > 0 }),
+                maxRows: paneRows > 0 ? Math.Max(paneRows, table.Count) : 0).Count;
+            rows.AddRange(Beside(table, [.. Enumerable.Repeat(PaintedRow.Of(""), height)], LeftWidth(v, g), paneFocused: false, g));
+        }
+        else if (pane > 0 && row >= 0 && row < v.Rows.Count)
         {
             var facts = v.Facts is { } fs && row < fs.Count ? fs[row] : null;
             //the publishers block keeps its height on a shelf where some row has publishers. a shelf with none draws it for no row, so the frame cannot move

@@ -726,6 +726,8 @@ internal sealed partial class SetupFlow(ISetupProbes probes)
         bool Lift,
         //the search, the lit families and the params sort stay live rather than snapshotted. back must show the shelf as the user left it
         string? ModelId, string? LlamaPath, AuditionCheck? Check,
+        //the engine the found screen named. a typed path that fails overwrites it, and a use-it after a step back would then write the failed one
+        string? FoundEngine, string? FoundBuild,
         string? ConnectBaseUrl, int ConnectContext, string? ConnectEndpointName,
         bool ConnectBesideLocal,
         SetupPath Path, WriteSet Writes, FoundModel? Selected, ModelRow? Picked,
@@ -748,7 +750,7 @@ internal sealed partial class SetupFlow(ISetupProbes probes)
 
     private Snapshot Capture(SetupScreen screen) => new(
         _awaiting, _found, _discovered, _scanTyped, _rows, _searchCause, _lift,
-        _modelId, _llamaPath, _check,
+        _modelId, _llamaPath, _check, _foundEngine, _foundBuild,
         _connectBaseUrl, _connectContext, _connectEndpointName, _besideLocal,
         Path, Writes, Selected, Picked, StartReplWhenDone, screen, _controlStep, _lookedUp);
 
@@ -778,6 +780,8 @@ internal sealed partial class SetupFlow(ISetupProbes probes)
         _modelId = s.ModelId;
         _llamaPath = s.LlamaPath;
         _check = s.Check;
+        _foundEngine = s.FoundEngine;
+        _foundBuild = s.FoundBuild;
         _connectBaseUrl = s.ConnectBaseUrl;
         _connectContext = s.ConnectContext;
         _connectEndpointName = s.ConnectEndpointName;

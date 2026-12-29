@@ -22,10 +22,15 @@ internal readonly record struct ModelView(
 //the size arrives already worded so two screens can't disagree about one file, and the encoder flag keeps the wording on the screen
 internal readonly record struct ModelFetchFile(string Name, string Size, bool Encoder = false);
 
-//the offer exists only when gatto can prove what arrives, and the projector is a second quant and a second fetch
+//the offer exists only when gatto can prove what arrives, and the projector is a second quant in the same fetch
 internal sealed record ModelFetchOffer(
     string RepoId, string ModelId, string IntoDir,
-    Gatto.Core.Acquire.HubQuant Weights, Gatto.Core.Acquire.HubQuant? Projector);
+    Gatto.Core.Acquire.HubQuant Weights, Gatto.Core.Acquire.HubQuant? Projector,
+    string? Arch = null)   //the row's architecture, so the consent can say the engine cannot load it. null when the Hub named none
+{
+    //every file in fetch order, the weights first
+    public IReadOnlyList<Gatto.Core.Acquire.HubFile> Files => [.. Weights.Members, .. Projector?.Members ?? []];
+}
 
 //shorten a hash to six and four characters, one spelling so the two screens that show a fingerprint agree
 internal static class Fingerprint

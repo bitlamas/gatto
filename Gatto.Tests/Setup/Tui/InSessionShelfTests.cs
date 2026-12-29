@@ -5,6 +5,8 @@ using Gatto.Core.Hardware;
 using Gatto.Core.Models;
 using Gatto.Cli.Setup.Tui;
 using Gatto.Terminal;
+using Gatto.Terminal.Tests.Fakes;
+using Gatto.Tests.Fakes;
 
 namespace Gatto.Tests.Setup.Tui;
 
@@ -390,6 +392,93 @@ public class InSessionShelfTests
 
         Assert.Equal(SetupFlow.ModelConsentKey,
             Assert.IsType<SetupScreen.Choice>(after).Key);
+    }
+
+    //three models behind a paused fetch, the shelf where one row out of step opens the wrong model
+    private static SetupScreen.Choice PausedShelf(int models = 3)
+    {
+        const long gb = 1_000_000_000;
+        var flow = new SetupFlow(new FakeSetupProbes
+        {
+            Rows = [.. Enumerable.Range(1, models).Select(i => ShelfRows.Of($"unsloth/model-{i}-GGUF", "unsloth",
+                new HubQuant($"model-{i}-Q4_K_M.gguf", i * gb, null), FitRegime.FitsGpu, 32768, false, null, 100, false))],
+            Paused = [Part("unsloth/Qwen3.5-4B-GGUF", 3_200_000_000, 4_700_000_000)],
+        }) { RowBudget = models };
+        return Assert.IsType<SetupScreen.Choice>(flow.StartAtModelSegment());
+    }
+
+    //read the marked row off the last frame and the answer off Enter, the two must name one thing
+    [Theory]
+    [InlineData(0, SetupFlow.ResumePausedFetch, "resume Qwen3.5-4B")]
+    [InlineData(1, "0", "model-1")]
+    [InlineData(3, "2", "model-3")]
+    public void THE_MARKED_ROW_IS_THE_ONE_ENTER_ANSWERS(int downs, string key, string words)
+    {
+        var face = new TuiSetupSurface(new RecordingSurface { Width = 120 },
+            new Keys([.. Enumerable.Repeat(Down, downs), Enter]), new Theme(TermCaps.Plain), version: "0.5.0", build: "1a2b3c4", nowMs: () => 0);
+
+        Assert.Equal(key, face.Choose(PausedShelf()));
+
+        //the strip and the door carry the same mark, so only the list's own rows count
+        var marked = Assert.Single(face.LastPainted, r => r.StartsWith("\u276F ", StringComparison.Ordinal)
+            && (r.Contains("model-", StringComparison.Ordinal) || r.Contains("resume ", StringComparison.Ordinal)));
+        Assert.Contains(words, marked, StringComparison.Ordinal);
+    }
+
+    //the resume row is drawn once, above the table, and no model's row goes missing
+    [Fact]
+    public void THE_RESUME_ROW_IS_DRAWN_ONCE_ABOVE_THE_MODELS()
+    {
+        var rows = WalkRender.Choice(PausedShelf(), 120).Rows.ToList();
+
+        var resume = Assert.Single(rows, r => r.Contains("resume Qwen3.5-4B", StringComparison.Ordinal));
+        var first = rows.FindIndex(r => r.Contains("model-1-GGUF", StringComparison.Ordinal));
+        Assert.True(rows.IndexOf(resume) < first, string.Join("\n", rows));
+        for (var i = 1; i <= 3; i++)
+            Assert.Contains(rows, r => r.Contains($"model-{i}-GGUF", StringComparison.Ordinal));
+    }
+
+    //a press goes by the row it lands on, so it takes the same offset as the keys
+    [Fact]
+    public void A_PRESS_ON_A_MODEL_BEHIND_A_PAUSED_FETCH_ANSWERS_THAT_MODEL()
+    {
+        var shelf = PausedShelf();
+        var row = ShelfFixtures.Target(shelf, HitKind.Row, index: 1);
+        var face = new SetupRig(120).TuiFaceEvents(RigMouse.On(row), RigMouse.On(row));
+
+        Assert.Equal("1", face.Choose(shelf));
+    }
+
+    //the resume row costs the window its lines, or a short terminal loses the last ones
+    [Theory]
+    [InlineData(20)]
+    [InlineData(24)]
+    public void THE_FRAME_STILL_FITS_A_SHORT_TERMINAL_AND_THE_LAST_MODEL_IS_REACHED(int height)
+    {
+        var shelf = PausedShelf(models: 12);
+        var rows = WalkRender.SettledFrame(shelf, 120, script: Enumerable.Repeat(Down, 12), height: height).Rows;
+
+        Assert.True(rows.Count <= height, $"{rows.Count} rows at {height}\n" + string.Join("\n", rows));
+        Assert.Contains(rows, r => r.Contains("\u276F model-12", StringComparison.Ordinal));
+    }
+
+    //a frame over its height drops its blanks first, so a short frame with every blank of a tall one paid for the resume row
+    [Theory]
+    [InlineData(24, 0)]
+    [InlineData(24, 12)]
+    [InlineData(30, 6)]
+    public void THE_RESUME_ROW_IS_PAID_FOR_WITH_MODEL_ROWS(int height, int downs)
+    {
+        int Blanks(int h, out string frame)
+        {
+            var rows = WalkRender.SettledFrame(PausedShelf(models: 20), 120, script: Enumerable.Repeat(Down, downs), height: h).Rows;
+            frame = string.Join("\n", rows);
+            Assert.True(rows.Count <= h, frame);
+            return rows.Count(r => r.Trim().Length == 0);
+        }
+
+        var tall = Blanks(60, out _);
+        Assert.True(Blanks(height, out var shown) == tall, shown);
     }
 
     //the resume row takes digit 1 while it exists, and the models follow it. the pair is the oracle, the with-row case alone cannot tell a shift from a coincidence

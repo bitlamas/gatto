@@ -113,6 +113,12 @@ internal interface ISetupProbes
     //how much room the drive holding path has, or null when it cannot be read. null means unreadable, so nothing may refuse on it
     long? FreeSpaceOn(string path) => null;
 
+    //the bytes of this offer already in its folder, whole files and partials alike, which a resumed fetch does not need room for again
+    long FetchedBytes(Gatto.Cli.Setup.ModelFetchOffer offer) => 0;
+
+    //the model a bare gatto starts with, or null when none is set or the config cannot be read
+    string? DefaultModelId() => null;
+
     //every paused fetch under the weights root, newest first. empty by default, so a probe that predates this offers nothing
     IReadOnlyList<PausedFetch> PausedFetches() => [];
 

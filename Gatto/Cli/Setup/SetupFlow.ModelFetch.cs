@@ -29,15 +29,23 @@ internal sealed partial class SetupFlow
         return new(HubLabel(offer.RepoId), Shown(offer.IntoDir), files, FreeWords(offer.IntoDir));
     }
 
-    //return nothing when there is only one file, the sentence exists to explain two files and absence is the honest copy
+    //the engine's warning leads, since it can change the pick, then the room, then what the files are
     private IReadOnlyList<SetupRow> ConsentProse(ModelFetchOffer offer)
     {
-        //show the root note first, it is about the deed the user just did
-        if (_rootNote is { Length: > 0 } note)
-            return [new SetupRow(note, RowTone.Aside)];
-        var shards = offer.Weights.Members.Count;
-        if (shards > 1)
-            return [new SetupRow($"This model is {shards} files, gatto fetches them one by one "
+        var files = FilesProse(offer);
+        return ArchNote.FetchRow(offer.Arch) is not { } engine ? files
+            : files.Count == 0 ? [engine]
+            : [engine, "", .. files];
+    }
+
+    //return nothing when there is only one file, the sentence exists to explain two files and absence is the honest copy
+    private IReadOnlyList<SetupRow> FilesProse(ModelFetchOffer offer)
+    {
+        //show the root note first, it is about the deed the user just did. the folder on screen is checked too, before any key is pressed
+        if ((_rootNote ?? TooSmall(offer, offer.IntoDir)) is { Length: > 0 } note)
+            return [new SetupRow(note, RowTone.Aside, Glyph: RowGlyph.Warn)];
+        if (offer.Weights.Members.Count > 1)
+            return [new SetupRow($"This model is {offer.Files.Count} files, gatto fetches them one by one "
                 + "into one folder, and checks each file, byte for byte, as it lands.", RowTone.Aside)];
         if (offer.Projector is not null)
             return [new SetupRow($"{ModelDisplayName(offer.RepoId)} can see images, so the fetch "
@@ -56,10 +64,9 @@ internal sealed partial class SetupFlow
     private string? FreeWords(string path) =>
         probes.FreeSpaceOn(path) is { } free ? SizeWords.Auto(free) + " free" : null;
 
-    //count the weights and the encoder together, a refusal computed from the weights alone would pass a target that fills mid-fetch
-    private static long DownloadBytes(ModelFetchOffer offer) =>
-        offer.Weights.Members.Sum(m => m.Bytes)
-        + (offer.Projector is { } p ? p.Members.Sum(m => m.Bytes) : 0L);
+    //count the weights and the encoder together, a refusal computed from the weights alone would pass a target that fills mid-fetch. a resume needs room for the rest only
+    private long DownloadBytes(ModelFetchOffer offer) =>
+        Math.Max(0, offer.Files.Sum(f => f.Bytes) - probes.FetchedBytes(offer));
 
     //name all three figures in the refusal, so the user can see which number to change. refuse only when the drive can be read
     private string? TooSmall(ModelFetchOffer offer, string root)
@@ -67,7 +74,7 @@ internal sealed partial class SetupFlow
         if (probes.FreeSpaceOn(root) is not { } free) return null;
         var wanted = DownloadBytes(offer);
         if (free >= wanted + WeightsMarginBytes) return null;
-        return $"not enough room in {root}: {SizeWords.Auto(wanted)} to fetch plus a "
+        return $"not enough room in {Shown(root)}: {SizeWords.Auto(wanted)} to fetch plus a "
             + $"{SizeWords.Auto(WeightsMarginBytes)} margin, and {SizeWords.Auto(free)} free.";
     }
 
@@ -109,7 +116,7 @@ internal sealed partial class SetupFlow
             BodyRows:
             [
                 new SetupRow(shards > 1
-                    ? $"This model is {shards} files, gatto fetches them one by one into one folder, "
+                    ? $"This model is {_modelOffer.Files.Count} files, gatto fetches them one by one into one folder, "
                         + "and checks each file, byte for byte, as it lands."
                     : "Nothing to do here, gatto fetches, checks each file is byte for byte the one "
                         + "Hugging Face publishes, and moves on by itself.", RowTone.Aside),
@@ -154,7 +161,7 @@ internal sealed partial class SetupFlow
             BodyRows:
             [
                 new SetupRow(shards > 1
-                    ? $"This model is {shards} files, gatto fetches them one by one into one folder, "
+                    ? $"This model is {_modelOffer.Files.Count} files, gatto fetches them one by one into one folder, "
                         + "and checks each file, byte for byte, as it lands."
                     : "Nothing to do here, gatto fetches, checks each file is byte for byte the one "
                         + "Hugging Face publishes, and moves on by itself.", RowTone.Aside),
@@ -269,23 +276,21 @@ internal sealed partial class SetupFlow
         if (string.IsNullOrWhiteSpace(typed)) return ModelConsent(_modelOffer!);
 
         var root = Gatto.Roles.Serve.LlamaAssetSteering.NormalizePath(typed);
-        var offer = _modelOffer!;
+        var accepted = _modelOffer! with
+        {
+            //spell out System.IO.Path, this class has its own Path property and a bare name would resolve to that
+            IntoDir = Gatto.Core.Acquire.ModelLocation.ForModelIn(root, _modelOffer!.ModelId)
+                + System.IO.Path.DirectorySeparatorChar,
+        };
 
-        if (TooSmall(offer, root) is { } refusal)
+        if (TooSmall(accepted, root) is { } refusal)
         {
             _rootNote = refusal;
-            return ModelConsent(offer);
+            return ModelConsent(_modelOffer!);
         }
 
         Writes = Writes with { WeightsRoot = root };
         _rootNote = null;
-
-        var accepted = offer with
-        {
-            //spell out System.IO.Path, this class has its own Path property and a bare name would resolve to that
-            IntoDir = Gatto.Core.Acquire.ModelLocation.ForModelIn(root, offer.ModelId)
-                + System.IO.Path.DirectorySeparatorChar,
-        };
 
         //move _modelOffer and _modelView together, or the fetching screen names the old folder while the transfer goes to the new one
         _modelOffer = accepted;
@@ -304,6 +309,8 @@ internal sealed partial class SetupFlow
 
         //clear _rootNote here rather than on emit, it describes the last answer and dies on the next real deed
         _rootNote = null;
+        //the drive is read again on the key, room the user has just made counts
+        if (TooSmall(_modelOffer!, _modelOffer!.IntoDir) is not null) return ModelConsent(_modelOffer!);
         return StartModelFetch(_modelOffer!);
     }
 
