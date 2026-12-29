@@ -145,11 +145,11 @@ internal sealed partial class SetupFlow
     {
         var files = new List<ModelFetchFile>();
         foreach (var m in row.RowQuant!.Members)
-            files.Add(new(m.FileName, SizeWords.Auto(m.Bytes)));
+            files.Add(new(m.FileName, m.Bytes));
         //the encoder comes from the chosen file's own repo, since another publisher's encoder belongs to another download
         if (Gatto.Core.Acquire.ProjectorPick.Best(row.RowProjectors) is { } encoder)
             foreach (var m in encoder.Members)
-                files.Add(new(m.FileName, SizeWords.Auto(m.Bytes), Encoder: true));
+                files.Add(new(m.FileName, m.Bytes, Encoder: true));
         return files;
     }
 

@@ -388,6 +388,66 @@ public class ModelFetchTests
         Assert.Equal(0, hashed);
     }
 
+    //a set of the given size, its first shard the small one a split writes for the header
+    private static FakeSetupProbes Shards(int shards, bool encoder)
+    {
+        List<HubFile> files = [.. Enumerable.Range(1, shards).Select(i =>
+            new HubFile($"big-{i:D5}-of-{shards:D5}.gguf", i == 1 ? 10L * 1024 * 1024 : 40 * Gib, Sha))];
+        var weights = new HubQuant(files[0].FileName, files.Sum(f => f.Bytes), null, shards, files);
+        return Probes(new(SetRepo, "big", SetInto, weights, encoder ? Quant(Mmproj, MmprojBytes) : null), weights);
+    }
+
+    private static string[] Listed(IEnumerable<SetupRow> rows) =>
+        [.. rows.Select(r => r.Text.TrimEnd()).Where(t => t.StartsWith("fetch", StringComparison.Ordinal)
+            || t.StartsWith("and ", StringComparison.Ordinal) || t.StartsWith("with ", StringComparison.Ordinal))];
+
+    //four files are read at a glance and each is named, a fifth folds the shards, and the encoder is never one of the counted
+    [Theory]
+    [InlineData(3, true, "and big-00002-of-00003.gguf \u00b7 40.0 GB", "and big-00003-of-00003.gguf \u00b7 40.0 GB", "with mmproj-F16.gguf \u00b7 851 MB \u00b7 the vision encoder")]
+    [InlineData(4, false, "and big-00002-of-00004.gguf \u00b7 40.0 GB", "and big-00003-of-00004.gguf \u00b7 40.0 GB", "and big-00004-of-00004.gguf \u00b7 40.0 GB")]
+    [InlineData(4, true, "and 3 more files \u00b7 120.0 GB", "with mmproj-F16.gguf \u00b7 851 MB \u00b7 the vision encoder")]
+    [InlineData(10, false, "and 9 more files \u00b7 360.0 GB")]
+    public void A_LONG_FILE_LIST_FOLDS_ON_THE_CONSENT(int shards, bool encoder, params string[] rest)
+    {
+        var rows = Listed(ModelFetchView.Rows(Consent(Shards(shards, encoder)).Model!.Value, 120, null));
+
+        Assert.Equal([$"fetch big-00001-of-{shards:D5}.gguf \u00b7 10 MB", .. rest],
+            rows.Select(r => System.Text.RegularExpressions.Regex.Replace(r, " {2,}", " ")));
+    }
+
+    //the arrival lists the same files, so it folds at the same count and says verified of all of them
+    [Fact]
+    public void A_LONG_FILE_LIST_FOLDS_ON_THE_ARRIVAL()
+    {
+        var flow = new SetupFlow(Shards(10, encoder: true));
+        flow.StartPastEngine();
+        flow.AnswerSettled("0");
+        flow.AnswerSettled(SetupFlow.ModelFetchNow);
+
+        var arrived = Assert.IsType<SetupScreen.Choice>(flow.AnswerSettled(SetupFlow.Landed));
+
+        Assert.Equal(SetupFlow.ModelArrivedKey, arrived.Key);
+        Assert.Equal(
+            ["fetched big-00001-of-00010.gguf \u00b7 10 MB \u00b7 verified",
+             "and 9 more files \u00b7 360.0 GB \u00b7 verified",
+             "with mmproj-F16.gguf \u00b7 851 MB \u00b7 verified"],
+            Listed(arrived.BodyRows!).Select(r => System.Text.RegularExpressions.Regex.Replace(r, " {2,}", " ")));
+    }
+
+    //the largest sets come in more files than a window has rows, and the choices sit under the list
+    [Theory]
+    [InlineData(29)]
+    [InlineData(140)]
+    public void THE_CHOICES_STAY_ON_SCREEN_HOWEVER_MANY_FILES(int shards)
+    {
+        var rows = WalkRender.SettledFrame(Consent(Shards(shards, encoder: true)), 120, height: 24).Rows;
+
+        Assert.True(rows.Count <= 24, string.Join("\n", rows));
+        Assert.Contains(rows, r => r.Contains("1. Fetch it now", StringComparison.Ordinal));
+        Assert.Contains(rows, r => r.Contains("2. Pick a different model", StringComparison.Ordinal));
+        Assert.Contains(rows, r => r.Contains($"{shards - 1} more files", StringComparison.Ordinal));
+    }
+
     //the shelf lists one model and the paused fetch is another, so an answer read from the shelf's row would be the wrong one
     private static (SetupFlow Flow, FakeSetupProbes Probes) Resumed(HubFetchResult result, bool pickedBefore)
     {

@@ -19,8 +19,11 @@ internal readonly record struct ModelView(
     }
 }
 
-//the size arrives already worded so two screens can't disagree about one file, and the encoder flag keeps the wording on the screen
-internal readonly record struct ModelFetchFile(string Name, string Size, bool Encoder = false);
+//the size is worded here so two screens can't disagree about one file, and the encoder flag keeps the wording on the screen
+internal readonly record struct ModelFetchFile(string Name, long Bytes, bool Encoder = false)
+{
+    public string Size => SizeWords.Auto(Bytes);
+}
 
 //the offer exists only when gatto can prove what arrives, and the projector is a second quant in the same fetch
 internal sealed record ModelFetchOffer(
@@ -45,6 +48,23 @@ internal static class Fingerprint
 //the fetch's fact rows, laid out at the width the face has
 internal static class ModelFetchView
 {
+    //a longer list folds, since a model can come in more files than the window has rows and the choices sit under the list
+    internal const int ListedFiles = 4;
+
+    //the rows under the first file. a folded list counts the shards and sums them, and the encoder keeps its own row, since it is another kind of file
+    internal static IReadOnlyList<SetupRow> Rest(ModelView v, string tail, string encoderTail, GlyphSet g)
+    {
+        SetupRow Row(string label, string name, string size, string end, string? lift) =>
+            SetupFlow.ModelFacts.Row(label, name + $" {g.Dot} " + size + end, lift: lift);
+
+        var rest = v.Files.Skip(1).ToList();
+        var shards = rest.Where(f => !f.Encoder).ToList();
+        IEnumerable<SetupRow> listed = v.Files.Count > ListedFiles && shards.Count > 1
+            ? [Row("and", $"{shards.Count} more files", SizeWords.Auto(shards.Sum(f => f.Bytes)), tail, null)]
+            : shards.Select(f => Row("and", f.Name, f.Size, tail, f.Name));
+        return [.. listed, .. rest.Where(f => f.Encoder).Select(f => Row("with", f.Name, f.Size, encoderTail, f.Name))];
+    }
+
     //below 90 columns the from row's clause shortens, the fact it qualifies stays put
     private const int CompactBelow = 90;
 
@@ -65,11 +85,7 @@ internal static class ModelFetchView
         };
 
         //further shards read as and, and the encoder as with plus what it is for, since a second file needs a reason
-        foreach (var file in v.Files.Skip(1))
-            rows.Add(file.Encoder
-                ? SetupFlow.ModelFacts.Row("with",
-                    file.Name + $" {g.Dot} " + file.Size + $" {g.Dot} the vision encoder", lift: file.Name)
-                : SetupFlow.ModelFacts.Row("and", file.Name + $" {g.Dot} " + file.Size, lift: file.Name));
+        rows.AddRange(Rest(v, "", $" {g.Dot} the vision encoder", g));
 
         rows.Add(SetupFlow.ModelFacts.Row("from", From(v, width, g)));
         rows.Add(SetupFlow.ModelFacts.Row("into",

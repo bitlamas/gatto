@@ -22,10 +22,10 @@ internal sealed partial class SetupFlow
     {
         var files = new List<ModelFetchFile>();
         foreach (var m in offer.Weights.Members)
-            files.Add(new(m.FileName, SizeWords.Auto(m.Bytes)));
+            files.Add(new(m.FileName, m.Bytes));
         if (offer.Projector is { } encoder)
             foreach (var m in encoder.Members)
-                files.Add(new(m.FileName, SizeWords.Auto(m.Bytes), Encoder: true));
+                files.Add(new(m.FileName, m.Bytes, Encoder: true));
         return new(HubLabel(offer.RepoId), Shown(offer.IntoDir), files, FreeWords(offer.IntoDir));
     }
 
@@ -192,8 +192,7 @@ internal sealed partial class SetupFlow
             "",
             ModelFacts.Row("fetched", view.First.Name + $" {Glyphs.Dot} " + view.First.Size + $" {Glyphs.Dot} verified",
                 lift: view.First.Name),
-            .. view.Files.Skip(1).Select(f => ModelFacts.Row(
-                f.Encoder ? "with" : "and", f.Name + $" {Glyphs.Dot} " + f.Size + $" {Glyphs.Dot} verified", lift: f.Name)),
+            .. ModelFetchView.Rest(view, $" {Glyphs.Dot} verified", $" {Glyphs.Dot} verified", Glyphs),
             ModelFacts.Row("into", view.Into),
             //keep the closing blank, a keys-only screen has no option list
             "",
