@@ -71,21 +71,24 @@ public sealed partial class Repl
         catch (Exception ex) { return new(TermText.Sanitize(ex.Message), SystemTone.Fail); }
     }
 
-    //the reader-less allowance sentence, the line UsageLinesAsync returns when there is no reader
+    //the reader-less allowance sentence, the line UsageAnswerAsync returns when there is no reader
     private string NoAllowanceLine => noAllowanceLine ?? LocalAllowance;
 
-    //what /usage says on either face: a reader-less endpoint's sentence and its cost, else a fresh read, said before the wait, then the report
-    private async Task<IReadOnlyList<string>> UsageLinesAsync(Action<string> say, CancellationToken ct)
+    //what /usage answers on either face: a sentence where nothing draws, else the block's figures, read fresh first when asked and a reader can ask the provider
+    private async Task<(string? Sentence, UsageFigures? Figures)> UsageAnswerAsync(bool fresh, Action<string> say, CancellationToken ct)
     {
-        if (readAllowance is null) return [NoAllowanceLine];
+        if (readAllowance is null) return (NoAllowanceLine, null);
         var held = await readAllowance(false, ct);
-        if (noAllowanceLine is not null) return held.Cost is { } cost ? [noAllowanceLine, UsageText.CostLine(cost)] : [noAllowanceLine];
+        if (noAllowanceLine is not null && held.Cost is null) return (noAllowanceLine, null);
         //a reader of each response has nothing to ask the provider, so what it holds is drawn and no read is announced
-        if (!held.Refreshes) return UsageText.Lines(held, allowanceEndpoint ?? "", DateTimeOffset.Now);
-        say($"{allowanceEndpoint}: reading the allowance{_glyphs.Ellipsis}");
-        //a cancelled read stores nothing, so Esc draws the rows read before
-        var report = await readAllowance(true, ct);
-        return UsageText.Lines(report, allowanceEndpoint ?? "", DateTimeOffset.Now);
+        if (fresh && noAllowanceLine is null && held.Refreshes)
+        {
+            say($"{allowanceEndpoint}: reading the allowance{_glyphs.Ellipsis}");
+            //a cancelled read stores nothing, so Esc draws the rows read before
+            held = await readAllowance(true, ct);
+        }
+        return (null, new UsageFigures(allowanceEndpoint ?? "", held.Rows, held.ReadAt, held.ResponseAt, held.LastFailure, held.Cost,
+            HasReader: noAllowanceLine is null, Local: noAllowanceLine == LocalAllowance));
     }
 
     //the keys of an open info panel: the page keys and the bare arrows scroll it, Enter closes it, any other key closes it and goes on to the composer
@@ -126,6 +129,14 @@ public sealed partial class Repl
         if (contextInputs is null) return _ => ["  " + ContextUnavailable];
         var figures = await ContextCount.BuildAsync(contextInputs(_usageState), tokenCounter, CancellationToken.None) with { Folder = cwd };
         return w => [.. ContextReport.Rows(figures, w, s.Theme, _glyphs).Select(r => r.Rendered)];
+    }
+
+    //the report the meter holds, with no read of the provider, drawn again at every width
+    private async Task<Func<int, IReadOnlyList<string>>> UsagePanelAsync(RichState s)
+    {
+        var (sentence, figures) = await UsageAnswerAsync(false, _ => { }, CancellationToken.None);
+        if (figures is null) return _ => ["  " + sentence];
+        return w => [.. UsageReport.Rows(figures, w, s.Theme, _glyphs).Select(r => r.Rendered)];
     }
 
     internal const string NoBackgroundTasks = "no background tasks";
@@ -203,12 +214,6 @@ public sealed partial class Repl
         if (SlashGate.TryMatchCommand(trimmed, "/model", out var modelArg) && modelArg == QuantArg)
         {
             SayModelQuant(l => s.Renderer.CommitSystemBetweenBlocks(l.Text, tone: l.Tone));
-            return true;
-        }
-        //a reader of the provider waits in the queue, the reader-less sentence needs no wait
-        if (trimmed == "/usage" && readAllowance is null)
-        {
-            s.Renderer.CommitSystemBetweenBlocks(NoAllowanceLine);
             return true;
         }
         return false;

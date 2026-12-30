@@ -513,18 +513,22 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
     }
 
     //the one grammar of an allowance on the footer, a dash for a number the provider did not send and the label cut to its budget
-    internal static string AllowanceText(Gatto.Core.Client.Allowance a) => AllowanceGrammar(a, LabelCut(a.Label));
+    internal static string AllowanceText(Gatto.Core.Client.Allowance a)
+    {
+        var phrase = AllowancePhrase(a);
+        return phrase.Length == 0 ? LabelCut(a.Label) : LabelCut(a.Label) + " " + phrase;
+    }
 
-    //the grammar under a label the caller chose, /usage passes the label whole
-    internal static string AllowanceGrammar(Gatto.Core.Client.Allowance a, string label)
+    //the number and its word with no label, and nothing for a label row
+    internal static string AllowancePhrase(Gatto.Core.Client.Allowance a)
     {
         static string N(long? n) => n?.ToString(CultureInfo.InvariantCulture) ?? "-";
         return a.Shape switch
         {
-            Gatto.Core.Client.AllowanceShape.Percent => $"{label} {N(a.UsedPercent)}% used",
-            Gatto.Core.Client.AllowanceShape.Remaining => $"{label} {N(a.Remaining)} left",
-            Gatto.Core.Client.AllowanceShape.UsedOfTotal => $"{label} {N(a.Used)} of {N(a.Total)}",
-            _ => label,
+            Gatto.Core.Client.AllowanceShape.Percent => $"{N(a.UsedPercent)}% used",
+            Gatto.Core.Client.AllowanceShape.Remaining => $"{N(a.Remaining)} left",
+            Gatto.Core.Client.AllowanceShape.UsedOfTotal => $"{N(a.Used)} of {N(a.Total)}",
+            _ => "",
         };
     }
 

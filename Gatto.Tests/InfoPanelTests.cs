@@ -15,6 +15,7 @@ public class InfoPanelTests
 
     [Theory]
     [InlineData("/context", true)]
+    [InlineData("/usage", true)]
     [InlineData("/help", true)]
     [InlineData("/tools", true)]
     [InlineData("/skills", true)]

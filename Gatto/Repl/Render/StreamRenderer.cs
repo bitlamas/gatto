@@ -691,10 +691,15 @@ public sealed class StreamRenderer : ITurnObserver
 
     //a /context report drawn now at this width, its figures kept on the item so a repaint or a resumed session draws it at its own width
     public void CommitContext(ContextFigures figures) =>
-        CommitHung(Gatto.Repl.Render.ContextReport.Unhung(figures, _surface.Width, _theme, _glyphs), figures,
+        CommitHung(Gatto.Repl.Render.ContextReport.Unhung(figures, _surface.Width, _theme, _glyphs), figures, null,
             () => _surface.Write(string.Join("\n", Gatto.Repl.Render.ContextReport.Unhung(figures, _surface.Width, _theme, _glyphs)) + "\n"));
 
-    private void CommitHung(IReadOnlyList<string> lines, ContextFigures? context, Action degraded) => Guarded(
+    //a /usage block drawn now at this width, its figures kept on the item so a repaint or a resumed session draws it at its own width
+    public void CommitUsage(UsageFigures figures) =>
+        CommitHung(Gatto.Repl.Render.UsageReport.Unhung(figures, _surface.Width, _theme, _glyphs), null, figures,
+            () => _surface.Write(string.Join("\n", Gatto.Repl.Render.UsageReport.Unhung(figures, _surface.Width, _theme, _glyphs)) + "\n"));
+
+    private void CommitHung(IReadOnlyList<string> lines, ContextFigures? context, UsageFigures? usage, Action degraded) => Guarded(
         () =>
         {
             if (_inReasoning) CloseReasoningBlock();
@@ -702,7 +707,7 @@ public sealed class StreamRenderer : ITurnObserver
             if (_last != LastWrite.None) _blankPending = true;
             var rows = lines.Select(line => GutterWrap.Hang + line).ToList();
             var modelRows = rows.ToList();   //copy first, CommitRows may add a leading blank row to the list
-            _model?.Append(new CommandEchoItem(modelRows, After()) { Context = context });   //append before the paint
+            _model?.Append(new CommandEchoItem(modelRows, After()) { Context = context, Allowance = usage });   //append before the paint
             CommitRows(rows);
             _last = LastWrite.Text;
             _blockOpen = false;

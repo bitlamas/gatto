@@ -128,17 +128,6 @@ public sealed class TurnCommandsMidTurnTests : IDisposable
         AssertSaidMidTurn(written, "this session has no model profile to read files from");
     }
 
-    //the reader-less allowance sentence lands while the turn still runs, and the bare toggle typed last settles the earlier arm
-    [Fact]
-    public async Task USAGE_WITH_NO_READER_SAYS_ITS_ROW_BEFORE_THE_TURN_ENDS()
-    {
-        var wild = new WildState();
-        var (record, written) = await RunMidTurn(["/usage", "/wild"], () => "taken", () => wild.On, wild: wild);
-
-        Assert.Equal(["taken"], record);
-        AssertSaidMidTurn(written, Gatto.Repl.Repl.LocalAllowance);
-    }
-
     //the forms with an argument wait in the queue and are answered only once the turn has ended
     [Fact]
     public async Task THE_WAITING_FORMS_ARE_ANSWERED_ONLY_AFTER_THE_TURN()

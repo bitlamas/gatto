@@ -1,5 +1,7 @@
 using Gatto.Cli;
 using Gatto.Core.Client;
+using Gatto.Repl.Render;
+using Gatto.Terminal;
 using Gatto.Tests.Fakes;
 
 namespace Gatto.Tests;
@@ -93,8 +95,15 @@ public class UsageLaunchTests : IDisposable
         Assert.Equal(2, server.RequestBodies.Count(b => b.TryGetProperty("messages", out _)));
         await Settle(() => Reads >= 3);
         Assert.Equal(3, Reads);
-        Assert.Contains("week 3% used", _out.ToString());
-        Assert.Contains("read just now", _out.ToString());
+        //the plain face prints the block's own rows, at the width it takes with no console and in the glyphs the host gets
+        var said = _out.ToString().Replace("\r\n", "\n");
+        var at = System.Text.RegularExpressions.Regex.Match(said, @"(?m)^  read (\d{4}-\d{2}-\d{2} \d{2}:\d{2})$");
+        Assert.True(at.Success, said);
+        var figures = new UsageFigures("hosted", [new Allowance("week", AllowanceShape.Percent, UsedPercent: 3)],
+            DateTime.ParseExact(at.Groups[1].Value, "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), null, null, null, true);
+        var rows = string.Join("\n", UsageReport.Rows(figures, 80, new Theme(TermCaps.Plain), Gatto.Cli.CommandBanner.GlyphsFor(_home)).Select(r => r.Visible));
+        Assert.Contains("3% used", rows);
+        Assert.Contains("\n" + rows + "\n", said, StringComparison.Ordinal);
     }
 
     [Fact]

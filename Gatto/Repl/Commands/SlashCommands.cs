@@ -71,8 +71,8 @@ public static class SlashCommands
         //the bare list opens at once during a turn, read-only then, and a worded form waits in the queue
         new("/extensions", "[verb] [name]", "list the extensions in the home, turn one on or off"),
         new("/context", "", "show what fills the context window", BypassesQueue: true),
-        //with a reader it may read the provider first, so it waits in the queue, and the reader-less sentence answers at once during a turn
-        new("/usage", "", "what the provider reports as left, and the session's cost"),
+        //during a turn it draws what the meter holds, and at rest it may read the provider first
+        new("/usage", "", "what the provider reports as left, and the session's cost", BypassesQueue: true),
         new("/login", "", "log in to this session's endpoint again"),
         new("/logout", "", "log out of this session's endpoint and forget its secret"),
         //the kill acts at once on its own arm, during a turn too, and the list answers in the panel then

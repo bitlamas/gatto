@@ -10,17 +10,30 @@ public sealed record AllowanceReport(
     DateTimeOffset? ReadAt,
     string? LastFailure,
     bool HasReader,
-    bool Refreshes = false);   //the endpoint has a usage reader, so a fresh read asks the provider something
+    bool Refreshes = false,   //the endpoint has a usage reader, so a fresh read asks the provider something
+    DateTimeOffset? ResponseAt = null);   //when the per-response reading arrived, the reader's own time stays in ReadAt
+
+//what a /usage block draws and a session keeps, HasReader false for an endpoint with nothing to read and Local for the one gatto serves
+public sealed record UsageFigures(
+    string Endpoint,
+    IReadOnlyList<Allowance> Rows,
+    DateTimeOffset? ReadAt,
+    DateTimeOffset? ResponseAt,
+    string? LastFailure,
+    decimal? Cost,
+    bool HasReader,
+    bool Local = false);
 
 //what the provider reported over the session: the summed cost, the latest per-response allowance and the usage reader's last rows
 public sealed class UsageMeter(EndpointConfig? endpoint = null)
 {
-    //the label sits in the footer row, so the footer cuts it to this many cells and /usage draws it whole
+    //the label sits in the footer row, so the footer cuts it to this many cells. the /usage block has a wider cut of its own
     public const int MaxLabel = 12;
 
     private readonly object _gate = new();
     private decimal? _cost;
     private Allowance? _quota;
+    private DateTimeOffset? _quotaAt;
     private IReadOnlyList<Allowance> _rows = [];
     private DateTimeOffset? _readAt;
     private string? _lastFailure;
@@ -93,7 +106,7 @@ public sealed class UsageMeter(EndpointConfig? endpoint = null)
         {
             var rows = _quota is null ? _rows : [.. _rows, _quota];
             return new AllowanceReport(_cost, _rows.Count > 0 ? _rows[0] : _quota, rows, _readAt, _lastFailure,
-                endpoint?.Usage is not null || endpoint?.Quota is not null, endpoint?.Usage is not null);
+                endpoint?.Usage is not null || endpoint?.Quota is not null, endpoint?.Usage is not null, _quotaAt);
         }
     }
 
@@ -126,6 +139,7 @@ public sealed class UsageMeter(EndpointConfig? endpoint = null)
             if (seq < _quotaSeq) return;
             _quotaSeq = seq;
             _quota = reading;
+            _quotaAt = DateTimeOffset.Now;
         }
     }
 

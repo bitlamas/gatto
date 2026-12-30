@@ -263,8 +263,9 @@ public static class TranscriptStore
                 case CommandEchoItem cmd:
                     w.WriteString("event", "command");
                     WriteRows(w, cmd.LogicalRows);
-                    //written only for a /context report, so every other command record keeps its shape
+                    //each written only for its own block, so every other command record keeps its shape
                     if (cmd.Context is { } figures) WriteContext(w, figures);
+                    if (cmd.Allowance is { } usage) WriteAllowance(w, usage);
                     break;
                 default: w.WriteString("event", "unknown"); break;
             }
@@ -360,7 +361,11 @@ public static class TranscriptStore
             //the memory object is written for telemetry only and read back as absent, which the schema tolerates
             "lead" => new SessionLeadItem(Text(), after),
             //a command keeps its figures when it carries them, a damaged field drops to the saved rows. a prompt record falls to the null arm
-            "command" => new CommandEchoItem(Rows(), after) { Context = el.TryGetProperty("context", out var cx) ? ParseContext(cx) : null },
+            "command" => new CommandEchoItem(Rows(), after)
+            {
+                Context = el.TryGetProperty("context", out var cx) ? ParseContext(cx) : null,
+                Allowance = el.TryGetProperty("allowance", out var ax) ? ParseAllowance(ax) : null,
+            },
             _ => null,
         };
     }
@@ -434,5 +439,74 @@ public static class TranscriptStore
                 el.TryGetProperty("folder", out var fo) && fo.ValueKind == JsonValueKind.String ? fo.GetString() : null);
         }
         catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or FormatException or NullReferenceException) { return null; }
+    }
+
+    //the /usage figures in snake_case, what the provider did not send left out and each time an instant
+    private static void WriteAllowance(Utf8JsonWriter w, UsageFigures f)
+    {
+        static void Num(Utf8JsonWriter w, string name, long? n) { if (n is { } v) w.WriteNumber(name, v); }
+        static void At(Utf8JsonWriter w, string name, DateTimeOffset? at) { if (at is { } v) w.WriteString(name, v); }
+        w.WriteStartObject("allowance");
+        w.WriteString("endpoint", f.Endpoint);
+        w.WriteBoolean("has_reader", f.HasReader);
+        if (f.Local) w.WriteBoolean("local", true);
+        At(w, "read_at", f.ReadAt);
+        At(w, "response_at", f.ResponseAt);
+        if (f.LastFailure is { } failure) w.WriteString("failure", failure);
+        if (f.Cost is { } cost) w.WriteNumber("cost", cost);
+        w.WriteStartArray("rows");
+        foreach (var a in f.Rows)
+        {
+            w.WriteStartObject();
+            w.WriteString("label", a.Label);
+            w.WriteString("shape", ShapeName(a.Shape));
+            Num(w, "used", a.Used);
+            Num(w, "remaining", a.Remaining);
+            Num(w, "total", a.Total);
+            Num(w, "used_percent", a.UsedPercent);
+            At(w, "reset_at", a.ResetAt);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static string ShapeName(AllowanceShape s) => s switch
+    {
+        AllowanceShape.Percent => "percent",
+        AllowanceShape.Remaining => "remaining",
+        AllowanceShape.UsedOfTotal => "used_of_total",
+        _ => "label",
+    };
+
+    //null for any field of the wrong shape, as the /context figures are read
+    private static UsageFigures? ParseAllowance(JsonElement el)
+    {
+        static long? Num(JsonElement e, string name) => e.TryGetProperty(name, out var v) ? v.GetInt64() : null;
+        static DateTimeOffset? At(JsonElement e, string name) => e.TryGetProperty(name, out var v) ? v.GetDateTimeOffset() : null;
+        try
+        {
+            if (el.ValueKind != JsonValueKind.Object) return null;
+            var rows = new List<Allowance>();
+            foreach (var a in el.GetProperty("rows").EnumerateArray())
+            {
+                var shape = a.GetProperty("shape").GetString() switch
+                {
+                    "percent" => AllowanceShape.Percent,
+                    "remaining" => AllowanceShape.Remaining,
+                    "used_of_total" => AllowanceShape.UsedOfTotal,
+                    "label" => AllowanceShape.Label,
+                    _ => throw new FormatException(),
+                };
+                int? percent = a.TryGetProperty("used_percent", out var up) ? up.GetInt32() : null;
+                rows.Add(new Allowance(a.GetProperty("label").GetString() ?? throw new FormatException(), shape,
+                    Num(a, "used"), Num(a, "remaining"), Num(a, "total"), percent, At(a, "reset_at")));
+            }
+            decimal? cost = el.TryGetProperty("cost", out var c) ? c.GetDecimal() : null;
+            return new UsageFigures(el.GetProperty("endpoint").GetString() ?? throw new FormatException(), rows, At(el, "read_at"), At(el, "response_at"),
+                el.TryGetProperty("failure", out var fa) ? fa.GetString() : null, cost, el.GetProperty("has_reader").GetBoolean(),
+                el.TryGetProperty("local", out var lo) && lo.GetBoolean());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or FormatException) { return null; }
     }
 }

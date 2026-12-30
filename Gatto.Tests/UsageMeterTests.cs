@@ -302,6 +302,21 @@ public class UsageMeterTests
     }
 
     [Fact]
+    public async Task A_per_response_reading_carries_the_time_it_arrived()
+    {
+        var before = DateTimeOffset.Now;
+        var meter = Quota(_ => Left(18));
+        Assert.Null(meter.Read().ResponseAt);
+
+        await meter.Record(Usage("{}"));
+
+        var r = meter.Read();
+        Assert.NotNull(r.ResponseAt);
+        Assert.InRange(r.ResponseAt!.Value, before, DateTimeOffset.Now);
+        Assert.Null(r.ReadAt);
+    }
+
+    [Fact]
     public void An_endpoint_with_no_reader_says_so()
     {
         //the /usage sentence for an endpoint that reports no allowance reads this

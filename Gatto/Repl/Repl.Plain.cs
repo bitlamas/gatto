@@ -14,6 +14,13 @@ public sealed partial class Repl
     private void PlainBackgroundEcho(Gatto.Core.Client.ChatMessage end) =>
         Console.WriteLine($"\n{_glyphs.Notice} " + TermText.Sanitize(Gatto.Core.Tools.BackgroundTasks.HeadOf(end.Content)));
 
+    //the width a block is drawn at here
+    private static int PlainWidth()
+    {
+        try { if (Console.WindowWidth > 20) return Console.WindowWidth; } catch { }   //no console, so the 80 default stands
+        return 80;
+    }
+
     //plain loop
     private async Task<int> RunPlainAsync(CancellationToken appCt)
     {
@@ -148,15 +155,14 @@ public sealed partial class Repl
             }
             if (trimmedLine == "/usage")
             {
-                foreach (var row in await UsageLinesAsync(Console.WriteLine, appCt))
-                    Console.WriteLine(row);
+                var (sentence, figures) = await UsageAnswerAsync(true, Console.WriteLine, appCt);
+                if (figures is null) Console.WriteLine(sentence);
+                else foreach (var row in UsageReport.Rows(figures, PlainWidth(), new Theme(TermCaps.Plain), _glyphs)) Console.WriteLine(row.Visible);
                 continue;
             }
             if (trimmedLine == "/context")
             {
-                var width = 80;
-                try { if (Console.WindowWidth > 20) width = Console.WindowWidth; } catch { } //no console, so the 80 default stands
-                var rows = await ContextRowsAsync(width, new Theme(TermCaps.Plain), appCt);
+                var rows = await ContextRowsAsync(PlainWidth(), new Theme(TermCaps.Plain), appCt);
                 if (rows is null) Console.WriteLine(ContextUnavailable);
                 else foreach (var row in rows) Console.WriteLine(row.Visible);
                 continue;

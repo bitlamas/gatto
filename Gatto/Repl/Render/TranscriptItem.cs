@@ -715,6 +715,9 @@ public sealed record CommandEchoItem(IReadOnlyList<string> LogicalRows, ChatMess
     //the figures of a committed /context report, so the item draws again at any width and the session file can carry them
     public Gatto.Core.Loop.ContextFigures? Context { get; init; }
 
+    //the same for a committed /usage block
+    public Gatto.Core.Client.UsageFigures? Allowance { get; init; }
+
     private Gatto.Core.Aside? _aside;
 
     //a note at the right edge of the last row, set to null by its owner when its time is up
@@ -741,6 +744,7 @@ public sealed record CommandEchoItem(IReadOnlyList<string> LogicalRows, ChatMess
     {
         if (DimText is { } text) return SoftWrap.Wrap(TermText.Sanitize(text), width, width).Select(s => theme.Paint(s.Text, Theme.Dim)).ToList();
         if (Context is { } figures) return [.. Gatto.Repl.Render.ContextReport.Unhung(figures, width, theme, glyphs ?? GlyphSet.Unicode).Select(r => GutterWrap.Hang + r)];
+        if (Allowance is { } usage) return [.. Gatto.Repl.Render.UsageReport.Unhung(usage, width, theme, glyphs ?? GlyphSet.Unicode).Select(r => GutterWrap.Hang + r)];
         var rows = ItemRender.Verbatim(LogicalRows, width);
         return [.. WithAside(rows, width, theme), .. KeptRows(rows, width, theme, glyphs).Select(r => r.Text)];
     }

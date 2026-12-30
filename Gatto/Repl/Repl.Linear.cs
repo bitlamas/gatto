@@ -367,11 +367,11 @@ public sealed partial class Repl
                         rejected = carry;
                         continue;
                     }
-                    //the context grid answers at once while a turn runs, drawn where the composer was, and never waits in the queue
+                    //the context grid and the allowance answer at once while a turn runs, drawn where the composer was, and never wait in the queue
                     if (BypassNow(text, s) is { } answer)
                     {
                         lock (s.Gate) { if (!stopped) RedrawLocked(idleView); }
-                        //the counts are awaited off this thread, so the composer keeps reading keys while a server answers
+                        //the answer is awaited off this thread, so the composer keeps reading keys while a server answers
                         _ = OpenInfoPanelAsync(answer, s, () => stopped);
                         rejected = carry;
                         continue;
@@ -932,8 +932,9 @@ public sealed partial class Repl
             lock (_ctsLock) { s.TurnCts = CancellationTokenSource.CreateLinkedTokenSource(appCt); }
             try
             {
-                foreach (var line in await UsageLinesAsync(row => s.Renderer.CommitAnswer(row, SystemTone.Dim, transient: true), s.TurnCts!.Token))
-                    s.Renderer.CommitAnswer(line);
+                var (sentence, figures) = await UsageAnswerAsync(true, row => s.Renderer.CommitAnswer(row, SystemTone.Dim, transient: true), s.TurnCts!.Token);
+                if (figures is not null) s.Renderer.CommitUsage(figures);
+                else s.Renderer.CommitAnswer(sentence!);
             }
             finally { lock (_ctsLock) { s.TurnCts?.Dispose(); s.TurnCts = null; } }
             s.Refresh();   //the re-read may move the footer's allowance
