@@ -1,8 +1,11 @@
 using Gatto.Core.Client;
 using Gatto.Core.Loop;
 using Gatto.Core.Session;
+using Gatto.Repl.Input;
 using Gatto.Repl.Render;
+using Gatto.Repl.Render.Chrome;
 using Gatto.Terminal;
+using Gatto.Terminal.Tests.Fakes;
 
 namespace Gatto.Tests.Render;
 
@@ -66,6 +69,26 @@ public class UsageReplayTests
 
         Assert.Equal(UsageReport.Rows(Full, 80, new Theme(TermCaps.Plain), U).Select(r => r.Visible), rows.Select(r => r.TrimEnd()).SkipWhile(r => r.Length == 0));
         Assert.DoesNotContain(rows, r => r.Contains(U.Ellipsis, StringComparison.Ordinal));
+    }
+
+    //the screen shows the rows alone, so only the item says whether the figures reach the session file
+    [Fact]
+    public void The_renderer_keeps_the_figures_on_the_block_it_commits()
+    {
+        var surface = new VtScreenSurface(120, 40);
+        var gate = new object();
+        var model = new TranscriptModel("coder");
+        var painter = new ChromePainter(surface, T, gate, model) { Frame = new InputFrame(surface, T, "coder", new StatusInfo("p", "m", "coder", new CtxState(), "u"), glyphs: U), RoleForTint = "coder" };
+        var renderer = new StreamRenderer(painter, surface, T, "coder", new ChromeTicker(painter, gate), gate, model: model, convoTail: () => null);
+        painter.AltScreen.Enter();
+        var context = new ContextFigures(65_536, 10, true, false, false, null, [new("system prompt", ContextGroup.Prefix, 10)], null);
+
+        renderer.CommitUsage(Full);
+        renderer.CommitContext(context);
+
+        var items = model.Items.OfType<CommandEchoItem>().ToList();
+        Assert.Equal([Full, null], items.Select(i => i.Allowance));
+        Assert.Equal([null, context], items.Select(i => i.Context));
     }
 
     [Fact]

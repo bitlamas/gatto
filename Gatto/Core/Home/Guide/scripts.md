@@ -11,7 +11,7 @@ gatto -m my-model -p "list the TODO comments in src" > todo.txt
 
 Nobody can answer a question in a script, so gatto refuses each write and each command that you did not allow before. `--yes` allows them inside the folder, and refuses what goes outside it.
 
-⚠ With `--yes`, a model can change and delete files in that folder with no question. Use a folder you can lose or one that is in git. Add `--sandbox` to hold the commands inside it.
+⚠ With `--yes`, a model can change and delete files in that folder with no question. Use a folder you can lose or one that is in git. gatto judges a command by its text, and says what in it goes outside. It does not see a path that the command makes while it runs. Add `--sandbox`, which refuses what a command writes outside the folder.
 
 ## The output
 

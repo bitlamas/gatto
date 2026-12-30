@@ -26,14 +26,14 @@ public static class UsageReport
         var sep = " " + g.Dot + " ";
 
         var head = new ReportLine().Add("usage", theme, Theme.Bright, bold: true);
-        if (f.Endpoint.Length > 0) head.Add(sep, theme, Theme.Dim).Add(TermText.Field(f.Endpoint, width, g), theme, null);
-        foreach (var a in f.Rows.Where(a => a.Shape == AllowanceShape.Label))
-            head.Add(sep, theme, Theme.Dim).Add(TermText.Field(a.Label, width, g), theme, null);
+        //a text can clean to nothing, and then it brings no separator
+        foreach (var part in f.Rows.Where(a => a.Shape == AllowanceShape.Label).Select(a => a.Label).Prepend(f.Endpoint).Select(t => TermText.Field(t, width, g)).Where(t => t.Length > 0))
+            head.Add(sep, theme, Theme.Dim).Add(part, theme, null);
         rows.Add(head.Indent(2));
 
         if (Source(f) is { } source) rows.Add(new ReportLine().Add(source, theme, Theme.Dim).Indent(2));
         if (f.LastFailure is { } failure)
-            rows.Add(new ReportLine().Add("last read failed: " + TermText.Field(failure, width, g), theme, Theme.Warn).Indent(2));
+            rows.Add(new ReportLine().Add("last read failed" + (TermText.Field(failure, width, g) is { Length: > 0 } why ? ": " + why : ""), theme, Theme.Warn).Indent(2));
 
         var numbered = f.Rows.Where(a => a.Shape != AllowanceShape.Label).ToList();
         if (numbered.Count > 0)

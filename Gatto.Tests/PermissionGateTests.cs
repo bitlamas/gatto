@@ -1577,7 +1577,7 @@ public sealed class PermissionGateSkillTests : IDisposable
         var yes = new PermissionGate(PermissionStore.InMemory(cwd), null, autoYes: true, home: Home, profile: Profile, skills: () => set.Skills);
 
         await Check(yes, Call("read_file", new { path = upper.Path }));
-        await Refused(yes, Shell($"& '{Path.Combine(upper.Folder, "run.ps1")}'"), PermissionGate.CommandLeaves);
+        await Refused(yes, Shell($"& '{Path.Combine(upper.Folder, "run.ps1")}'"), PermissionGate.CommandLeaves + ": it names " + Path.Combine(upper.Folder, "run.ps1"));
     }
 
     //the gate answers a share's path from its text: under --yes it is refused, and a write is asked, neither after a connection to the host. the addresses are documentation ranges

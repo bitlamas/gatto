@@ -532,15 +532,15 @@ public sealed class InputFrame(ITermSurface surface, Theme theme, string? role, 
         };
     }
 
-    //warn at 80 percent used, at 20 percent left of a total, or at 10 left whatever the total, and never on a missing number or a label row
-    internal static bool AllowanceLow(Gatto.Core.Client.Allowance a)
+    //warn at 80 percent used, at 20 percent left of a total, or at 10 left whatever the total. the number the row says is the one judged, and a missing one or a label row never warns
+    internal static bool AllowanceLow(Gatto.Core.Client.Allowance a) => a.Shape switch
     {
-        if (a.Shape == Gatto.Core.Client.AllowanceShape.Label) return false;
-        if (a.UsedPercent is int p && p >= UsedWarnPercent) return true;
-        if (a.Used is long u && a.Total is long t && u * 100 >= t * UsedWarnPercent) return true;
-        if (a.Remaining is not long left) return false;
-        return left <= QuotaWarnRemaining || (a.Total is long total and > 0 && left * 100 <= total * QuotaWarnPercent);
-    }
+        Gatto.Core.Client.AllowanceShape.Percent => a.UsedPercent >= UsedWarnPercent,
+        //a count can be too large to multiply as a whole number
+        Gatto.Core.Client.AllowanceShape.UsedOfTotal => a.Used is long used && a.Total is long total && used * 100m >= total * (decimal)UsedWarnPercent,
+        Gatto.Core.Client.AllowanceShape.Remaining => a.Remaining is long left && (left <= QuotaWarnRemaining || (a.Total is long of and > 0 && left * 100m <= of * (decimal)QuotaWarnPercent)),
+        _ => false,
+    };
 
     //cut by cells and not by characters, so a wide label spends no more of the row than a narrow one
     private static string LabelCut(string label)

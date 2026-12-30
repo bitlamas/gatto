@@ -187,6 +187,44 @@ public class WorkspaceBoundaryTests
     [InlineData("Write-Output $env:GATTO_SESSION_ID $env:GATTO_HOME")]
     public void GATTO_HOME_LEAVES_IN_EVERY_SPELLING(string command) => Assert.True(Boundary.Leaves(command));
 
+    //the user's, the domain's and the machine's name hold no path, so the plain read of one stays
+    [WindowsTheory]
+    [InlineData("Write-Output $env:USERNAME")]
+    [InlineData("Write-Output $env:username")]
+    [InlineData("Write-Output ${env:USERNAME}")]
+    [InlineData("Write-Output \"user-$env:USERNAME on $env:COMPUTERNAME\"")]
+    [InlineData("Write-Output \"$env:USERDOMAIN\\$env:USERNAME\"")]
+    [InlineData("cmd /c echo %USERNAME%")]
+    public void A_NAME_THE_SYSTEM_SETS_IS_READ(string command) => Assert.Null(Boundary.Reach(command));
+
+    [WindowsTheory]
+    [InlineData("gci env:USERNAME*", "it reads env:USERNAME*")]
+    [InlineData("gci env:USERNAME", "it reads env:USERNAME")]
+    [InlineData("Write-Output $env:USERNAMEX", "it reads $env:USERNAMEX")]
+    [InlineData("Write-Output $env:USERNAME $env:USERPROFILE", "it reads $env:USERPROFILE")]
+    [InlineData("cmd /c echo %A%USERNAME%", "it reads %A%")]
+    [InlineData("$env:USERNAME='..'; gci $env:USERNAME", "it names ..")]
+    [InlineData("Get-ChildItem C:\\Users\\$env:USERNAME", "it names C:\\Users\\$env:USERNAME")]
+    public void THE_SAME_NAME_WIDENED_OR_BESIDE_A_PATH_LEAVES(string command, string cause) => Assert.Equal(cause, Boundary.Reach(command));
+
+    [WindowsTheory]
+    [InlineData("Get-ChildItem $env:USERPROFILE\\x", "it reads $env:USERPROFILE")]
+    [InlineData("Write-Output ${env:Path}", "it reads ${env:Path}")]
+    [InlineData("gci env:", "it reads env:")]
+    [InlineData("if ($true) { echo $env:PATH}", "it reads $env:PATH")]
+    [InlineData("Get-ChildItem C:\\Windows\n$secret='abc'", "it names C:\\Windows")]
+    [InlineData("Get-ChildItem C:\\Windows\r\nWrite-Output hi", "it names C:\\Windows")]
+    [InlineData("cmd /c dir %USERPROFILE%", "it reads %USERPROFILE%")]
+    [InlineData("[System.Environment]::GetEnvironmentVariables()", "it reads [System.Environment]")]
+    [InlineData("ls $HOME", "it reads $HOME")]
+    [InlineData("ls ~/x", "it names ~/x")]
+    [InlineData("cat ../other/a.txt", "it names ..\\other\\a.txt")]
+    [InlineData("ls a\\..\\..\\b", "it names a\\..\\..\\b")]
+    [InlineData("ls \\Windows", "it names \\Windows")]
+    [InlineData("ls C:/Windows/System32", "it names C:\\Windows\\System32")]
+    [InlineData("ls \\\\host\\share", "it names \\\\host\\share")]
+    public void THE_CAUSE_IS_NAMED(string command, string cause) => Assert.Equal(cause, Boundary.Reach(command));
+
     //a URL names a network address and no folder, whatever its path, query or encoding spells
     [Theory]
     [InlineData("curl.exe -s https://example.com/api/models/org/name")]
@@ -308,6 +346,18 @@ public class WorkspaceBoundaryTests
 
     private static WorkspaceBoundary FakeBoundary(string root, string? home = null) => new(root, _ => false, home, Profile, FakeDisk);
 
+    //the end of a line ends a path, so the working folder at the end of one is still the working folder
+    [WindowsTheory]
+    [InlineData("C:\\proj")]
+    [InlineData("C:\\my proj")]
+    public void THE_WORKING_FOLDER_AT_THE_END_OF_A_LINE_STAYS(string root)
+    {
+        var boundary = new WorkspaceBoundary(root, _ => false, null, Profile, p => p);
+        Assert.Null(boundary.Reach($"Get-ChildItem {root}\nWrite-Output hi"));
+        Assert.Null(boundary.Reach($"Get-ChildItem {root}\r\nWrite-Output hi"));
+        Assert.Equal("it names C:\\Windows", boundary.Reach($"Get-ChildItem {root}\nGet-ChildItem C:\\Windows\nWrite-Output hi"));
+    }
+
     [Fact]
     public void A_PATH_IS_JUDGED_WHERE_IT_LANDS_ON_DISK()
     {
@@ -368,6 +418,7 @@ public class WorkspaceBoundaryTests
         Assert.False(Boundary.NamesHomeOutside($"& '{home}\\skills\\deploy\\run.ps1' -Target staging", HeldFolders));
         Assert.False(Boundary.NamesHomeOutside($"python {home}/skills/deploy/build.py", HeldFolders));
         Assert.False(Boundary.NamesHomeOutside($"Get-ChildItem {home}\\skills\\foo", HeldFolders));
+        Assert.False(Boundary.NamesHomeOutside($"Get-ChildItem {home}\\skills\\foo\nWrite-Output done", HeldFolders));
     }
 
     [WindowsTheory]

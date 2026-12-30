@@ -764,7 +764,7 @@ public sealed record CommandEchoItem(IReadOnlyList<string> LogicalRows, ChatMess
     protected override IReadOnlyList<RowWrap> RowWrapsBody(int width, Theme theme, GlyphSet? glyphs)
     {
         if (DimText is { } text) return SoftWrap.Wrap(TermText.Sanitize(text), width, width).Select((_, i) => new RowWrap(i > 0, 0)).ToList();
-        if (Context is not null || Aside is not { Keep: true }) return base.RowWrapsBody(width, theme, glyphs);
+        if (Context is not null || Allowance is not null || Aside is not { Keep: true }) return base.RowWrapsBody(width, theme, glyphs);
         var rows = ItemRender.Verbatim(LogicalRows, width);
         var kept = KeptRows(rows, width, theme, glyphs);
         return kept.Count == 0

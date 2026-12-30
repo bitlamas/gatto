@@ -86,6 +86,9 @@ public class UsageReportTests
         { Left(5), true },
         { Percent("week", 31), false },
         { Percent("week", null), false },
+        { Spent("month", long.MaxValue, long.MaxValue), true },
+        { Spent("month", 1, long.MaxValue), false },
+        { new Allowance("week", AllowanceShape.Percent, UsedPercent: 10, Remaining: 2), false },   //the row says 10% used, so that is what it is judged by
     };
 
     [Theory]
@@ -95,6 +98,7 @@ public class UsageReportTests
         var drawn = UsageReport.Rows(Figures([row], readAt: Read), 100, new Theme(new TermCaps(true, true)), G)[^1].Rendered;
 
         Assert.Equal(low, drawn.Contains(Ansi.Fg(Theme.Warn, true), StringComparison.Ordinal));
+        Assert.Equal(!low, drawn.Contains(Ansi.Fg(Theme.Bright, true), StringComparison.Ordinal));   //the bar and the number take one ink
     }
 
     [Fact]
@@ -105,6 +109,38 @@ public class UsageReportTests
     [Fact]
     public void A_failed_first_read_says_both() =>
         Assert.Equal([Header, "  nothing read yet", "  last read failed: no route"], Visible(Figures(failure: "no route")));
+
+    //the times are written out here, since every other row asks the clock itself
+    [Fact]
+    public void A_time_is_said_in_the_users_own_zone()
+    {
+        DateTimeOffset Elsewhere(int day, int hour, int minute)
+        {
+            var here = new DateTimeOffset(new DateTime(2026, 3, day, hour, minute, 0, DateTimeKind.Local));
+            return here.ToOffset(here.Offset + TimeSpan.FromHours(here.Offset > TimeSpan.Zero ? -3 : 3));
+        }
+        var rows = Visible(Figures([Percent("week", 42, Elsewhere(9, 18, 30))], readAt: Elsewhere(4, 7, 5)));
+
+        Assert.Equal("  read 2026-03-04 07:05", rows[1]);
+        Assert.EndsWith("   resets 2026-03-09 18:30", rows[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_text_that_cleans_to_nothing_leaves_no_mark()
+    {
+        var mark = char.ConvertFromUtf32(0x202E);
+        Assert.Equal(["  usage", "  read " + UsageReport.Clock(Read), "  last read failed"],
+            Visible(Figures([new Allowance(mark, AllowanceShape.Label)], readAt: Read, failure: "", endpoint: mark)));
+    }
+
+    [Fact]
+    public void In_plain_characters_the_block_holds_no_other() =>
+        Assert.All(UsageReport.Rows(Figures([Percent("week", 42), new Allowance("Tier One", AllowanceShape.Label)], readAt: Read, failure: new string('x', 200)), 100, Plain, GlyphSet.Ascii),
+            r => Assert.True(System.Text.Ascii.IsValid(r.Visible), r.Visible));
+
+    [Fact]
+    public void A_long_tier_stands_whole_in_the_header() =>
+        Assert.Equal(Header + Dot + new string('t', 40), Visible(Figures([new Allowance(new string('t', 40), AllowanceShape.Label)], readAt: Read))[0]);
 
     [Fact]
     public void Nothing_read_and_no_failure_is_the_header_and_one_row() =>
@@ -149,7 +185,7 @@ public class UsageReportTests
     public void A_format_character_from_the_provider_is_dropped()
     {
         var mark = char.ConvertFromUtf32(0x202E);
-        var rows = Visible(Figures([Percent("we" + mark + "ek", 42), new Allowance("ti" + mark + "er", AllowanceShape.Label)], readAt: Read, failure: "no" + mark + " route"));
+        var rows = Visible(Figures([Percent("we" + mark + "ek", 42), new Allowance("ti" + mark + "er", AllowanceShape.Label)], readAt: Read, failure: "no" + mark + " route", endpoint: "hos" + mark + "ted"));
 
         Assert.DoesNotContain(rows, r => r.Contains(mark, StringComparison.Ordinal));
         Assert.Contains("  last read failed: no route", rows);

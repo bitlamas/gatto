@@ -241,7 +241,7 @@ public class WorkspaceBoundaryBashTests
     public void A_command_reading_only_gattos_own_variables_STAYS(string command) => Stays(command);
 
     [LinuxTheory]
-    [InlineData("echo $GATTO_SESSION_ID $USER")]
+    [InlineData("echo $GATTO_SESSION_ID $LANG")]
     [InlineData("echo $GATTO_SESSION_ID$PATH")]
     [InlineData("echo $MY_GATTO_X")]
     [InlineData("echo $GATTO_HOME")]
@@ -362,4 +362,98 @@ public class WorkspaceBoundaryBashTests
         Boundary.NamesHomeOutside(command, HeldFolders);
         Assert.True(watch.ElapsedMilliseconds < 3_000, $"{watch.ElapsedMilliseconds} ms");
     }
+
+    //what the reading of a bash command names as its cause, asked of the text alone so every machine can run it
+    private static string? Cause(string command) => PosixCommandText.Reach(command, "/w/proj/", p => (p + "/").StartsWith("/w/proj/", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData("echo $USER")]
+    [InlineData("echo ${USER}")]
+    [InlineData("echo \"USER=$USER\"")]
+    [InlineData("echo USER: $USER")]
+    [InlineData("echo \"$LOGNAME on $HOSTNAME\"")]
+    [InlineData("echo $EUID $PPID $SHLVL")]
+    //the limit of a reading of the text: a value is not seen, so a path that begins with one passes
+    [InlineData("cat $USER/x")]
+    public void A_NAME_OR_A_NUMBER_THE_SYSTEM_SETS_IS_READ(string command) => Assert.Null(Cause(command));
+
+    [Theory]
+    [InlineData("echo ${USER:-x}", "it reads $USER")]
+    [InlineData("echo ${USER/a/b}", "it reads $USER")]
+    [InlineData("echo ${#USER}", "it reads $USER")]
+    [InlineData("echo $USERX", "it reads $USERX")]
+    [InlineData("USER=/etc; cat $USER/passwd", "it names /etc")]
+    [InlineData("cat /home/$USER/x", "it names /home/$USER/x")]
+    public void THE_SAME_NAME_WITH_AN_OPERATOR_OR_BESIDE_A_PATH_LEAVES(string command, string cause) => Assert.Equal(cause, Cause(command));
+
+    [Theory]
+    [InlineData("cat ${x:-/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${x-/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${x:+/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${x+/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${x:=/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${x:-../secret}", "it names ../secret")]
+    [InlineData("cat ${x:-~/secret}", "it names ~/secret")]
+    [InlineData("cat ${1:-/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${@:-/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${a[0]:-/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${x[a[1]]:-/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${x[$((1))]:-../secret}", "it names ../secret")]
+    [InlineData("cat ${x[${y}]:-~/secret}", "it names ~/secret")]
+    [InlineData("gcc ${x:--I/usr/include} a.c", "it names /usr/include")]
+    [InlineData("tar ${x--C/etc} -xf a.tar", "it names /etc")]
+    [InlineData("cat ${x:+-f/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat ${x:=-f/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("ls ${x:--I../secret}", "it names -I../secret")]
+    [InlineData("cat ${x:+https://example.com/a}/etc/passwd", "it names //example.com/a")]
+    [InlineData("cat $'\\x2fetc\\x1b[31m/passwd'", "it names /etc?[31m/passwd")]
+    [InlineData("cat ${x:-${y:-/etc/passwd}}", "it names /etc/passwd")]
+    [InlineData("cat ${x:-\"/etc/passwd\"}", "it names /etc/passwd")]
+    public void A_PATH_AFTER_AN_OPERATOR_IN_BRACES_LEAVES(string command, string cause) => Assert.Equal(cause, Cause(command));
+
+    [Theory]
+    [InlineData("out=${1:-build/out}; mkdir -p \"$out\"")]
+    [InlineData("cat ${x:-/w/proj/a.txt}")]
+    [InlineData("n=${n:-3}; echo ${n:+set} ${n:-a-b}")]
+    [InlineData("echo ${x%.txt} ${x#a-} ${x:1:2}")]
+    public void A_DEFAULT_THAT_STAYS_IN_THE_FOLDER_STAYS(string command) => Assert.Null(Cause(command));
+
+    [Theory]
+    [InlineData("ls && cat $HOME/x", "it reads $HOME")]
+    [InlineData("curl https://example.com/$SECRET_KEY", "it reads $SECRET_KEY")]
+    [InlineData("ls ~", "it names ~")]
+    [InlineData("ls ~root/x", "it names ~root/x")]
+    [InlineData("cat a/../../x", "it names a/../../x")]
+    [InlineData("cat \"..\"/x", "it names ../x")]
+    [InlineData("gcc -I/usr/include a.c", "it names /usr/include")]
+    [InlineData("cat $'\\x2fetc/passwd'", "it names /etc/passwd")]
+    [InlineData("cd; ls", "it runs cd with no folder")]
+    [InlineData("cd - && ls", "it runs cd with no folder")]
+    [InlineData("env | grep KEY", "it reads the whole environment")]
+    [InlineData("n=A; echo ${!n}", "it reads ${!n}")]
+    [InlineData("rm -rf ${PWD%/*}/other", "it names ${PWD%/*}/other")]
+    [InlineData("rm -rf $PWD.bak", "it names $PWD.bak")]
+    [InlineData("ls ${PWD:-foo}", "it names ${PWD:-foo}")]
+    [InlineData("ls ${PWD+foo}/x", "it names ${PWD+foo}/x")]
+    [InlineData("echo ${!n:-x}", "it reads ${!n:-x}")]
+    public void THE_CAUSE_IS_NAMED(string command, string cause) => Assert.Equal(cause, Cause(command));
+
+    //a backslash at the end of a line joins the word for bash, and in a comment it doesn't
+    [Theory]
+    [InlineData("cat .\\\n./x", "it names ../x")]
+    [InlineData("e\\\nnv", "it reads the whole environment")]
+    [InlineData("cat ${x:\\\n-/etc/passwd}", "it names /etc/passwd")]
+    [InlineData("cat $HO\\\nME/x", "it reads $HOME")]
+    [InlineData("# note\\\n/usr/bin/env", "it names /usr/bin/env")]
+    [InlineData("# note\\\ncat /etc/passwd", "it names /etc/passwd")]
+    public void A_WORD_SPLIT_OVER_TWO_LINES_IS_READ_WHOLE_AND_AS_WRITTEN(string command, string cause) => Assert.Equal(cause, Cause(command));
+
+    [Theory]
+    [InlineData("dotnet build \\\n  -o out \\\n  src/a.csproj")]
+    [InlineData("grep -rn todo \\\n  src | head")]
+    public void A_COMMAND_WRITTEN_OVER_SEVERAL_LINES_STAYS(string command) => Assert.Null(Cause(command));
+
+    [Fact]
+    public void A_LONG_PATH_IS_CUT_IN_THE_CAUSE() =>
+        Assert.Equal("it names /" + new string('a', 199) + "...", Cause("cat /" + new string('a', 5000)));
 }

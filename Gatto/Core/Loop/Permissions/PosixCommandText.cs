@@ -8,33 +8,42 @@ internal static partial class PosixCommandText
 {
     private const string Enders = " \t\r\n\"'`;|&<>(){},:";
 
-    //true when the text reaches outside. root is the working folder with its separator, inside judges one full path
-    public static bool Leaves(string command, string root, Func<string, bool> inside) =>
-        Spellings(command).Any(c => Reaches(c, root, inside));
+    //what in the text reaches outside, null when nothing does. root is the working folder with its separator, inside judges one full path
+    public static string? Reach(string command, string root, Func<string, bool> inside) =>
+        Spellings(command).Select(c => Cause(c, root, inside)).FirstOrDefault(c => c is not null);
 
-    private static bool Reaches(string command, string root, Func<string, bool> inside)
+    private static string? Cause(string command, string root, Func<string, bool> inside)
     {
         //http: can be a folder's name too, so an address that climbs out when read as a path stays in the text
         var text = Url().Replace(command, m => Path.GetFullPath(Path.Combine(root, m.Value.Replace("\\", "").Replace("\0", ""))).StartsWith(root, StringComparison.Ordinal) ? " " : m.Value);
+        //the text before the comma below goes in, so a cause that quotes an operator quotes the one that was written
+        var written = Quoting().Replace(text, "");
+        //a path can start after the operator of ${x:-...}, so it is read as the comma after which a path is looked for. an address right after it stays in the text, since one after a + can stand before a path of its own
+        text = Operator().Replace(text, ",");
         //only the slash is taken out, since bash still runs and expands what stands inside arithmetic
         text = Arithmetic().Replace(text, m => m.Value.Replace('/', ' '));
         //bash drops the quotes and the backslashes of a word, so ."."/x climbs and \env runs env
         var bare = Quoting().Replace(text, "");
-        if (DotDot().IsMatch(text) || DotDot().IsMatch(bare) || BareCd().IsMatch(bare) || Environment().IsMatch(bare) || Indirect().IsMatch(text) || PwdBent().IsMatch(bare)) return true;
+        if (DotDot().Match(bare) is { Success: true } up) return Climbing(bare, up);
+        if (DotDot().Match(text) is { Success: true } quoted) return Climbing(text, quoted);
+        if (BareCd().IsMatch(bare)) return "it runs cd with no folder";
+        if (Environment().IsMatch(bare)) return "it reads the whole environment";
+        if (Indirect().Match(written) is { Success: true } named) return "it reads " + WorkspaceBoundary.Word(written, named.Index, " \t\r\n\"'`;|&<>()");
+        if (PwdBent().Match(written) is { Success: true } bent) return "it names " + WorkspaceBoundary.Word(written, bent.Index, " \t\r\n\"'`;|&<>()=");
 
         var assigned = Assigned().Matches(text);
         foreach (Match m in Variable().Matches(text))
         {
             var name = m.Groups[1].Value;
-            if (name is "HOME" or "OLDPWD" or "GATTO_HOME") return true;
-            if (Harmless.Contains(name) || name.StartsWith("GATTO_", StringComparison.Ordinal)) continue;
+            if (name is "HOME" or "OLDPWD" or "GATTO_HOME") return "it reads $" + name;
+            if (Harmless.Contains(name) || (SystemSet.Contains(name) && Plain(text, m)) || name.StartsWith("GATTO_", StringComparison.Ordinal)) continue;
             //an exported variable is written in capitals by custom, and one in small letters counts when gatto would hand it down
             var exported = name == name.ToUpperInvariant() ? name.Any(char.IsLetter) : System.Environment.GetEnvironmentVariable(name) is not null;
-            if (exported && !assigned.Any(a => Sets(a, name) && text.AsSpan(a.Index + a.Length, Math.Max(0, m.Index - a.Index - a.Length)).IndexOfAny(";\n&|") >= 0)) return true;
+            if (exported && !assigned.Any(a => Sets(a, name) && text.AsSpan(a.Index + a.Length, Math.Max(0, m.Index - a.Index - a.Length)).IndexOfAny(";\n&|") >= 0)) return "it reads $" + WorkspaceBoundary.Cut(name);
         }
 
         text = Blanked(text);
-        if (Tilde().IsMatch(text)) return true;
+        if (Tilde().Match(text) is { Success: true } tilde) return "it names " + WorkspaceBoundary.Word(text, tilde.Index + tilde.Length - 1, Enders + "=");
         foreach (Match m in Rooted().Matches(text))
         {
             var rest = text[m.Index..];
@@ -44,13 +53,22 @@ internal static partial class PosixCommandText
             var end = rest.IndexOfAny(Enders.ToCharArray());
             var path = end < 0 ? rest : rest[..end];
             if (path is "/dev/null" or "/dev/stdin" or "/dev/stdout" or "/dev/stderr") continue;
-            if (!inside(path)) return true;
+            if (!inside(path)) return "it names " + WorkspaceBoundary.Cut(path);
         }
-        return false;
+        return null;
     }
 
+    private static string Climbing(string text, Match m) => "it names " + WorkspaceBoundary.Word(text, m.Index + m.Value.IndexOf("..", StringComparison.Ordinal), Enders + "=");
+
+    //the name alone, in braces or not. an operator in the braces can put a path in its place
+    private static bool Plain(string text, Match m) => m.Value[1] != '{' || (m.Value.Length == m.Groups[1].Length + 2 && m.Index + m.Length < text.Length && text[m.Index + m.Length] == '}');
+
+    //bash joins a word split by a backslash at the end of a line, but not in a comment, so the text is judged both ways. the joined one goes first, since its causes are whole words
+    private static IEnumerable<string> Spellings(string command) =>
+        command.Contains("\\\n", StringComparison.Ordinal) ? Decoded(command.Replace("\\\n", "", StringComparison.Ordinal)).Concat(Decoded(command)) : Decoded(command);
+
     //the text as written, and as bash reads it when a $'...' can hold escapes, where \x2f is a slash
-    private static IEnumerable<string> Spellings(string command)
+    private static IEnumerable<string> Decoded(string command)
     {
         yield return command;
         if (!DollarQuote().IsMatch(command)) yield break;
@@ -76,6 +94,9 @@ internal static partial class PosixCommandText
     //the shell's own variables and awk's, which hold nothing of the user's
     private static readonly HashSet<string> Harmless = new(StringComparer.Ordinal)
         { "PWD", "RANDOM", "LINENO", "SECONDS", "PIPESTATUS", "REPLY", "OPTARG", "OPTIND", "BASH_REMATCH", "UID", "NF", "NR", "FNR" };
+
+    //what the system sets to a name or a number. one can be unset, as any name can, and what a command computes is not read here
+    private static readonly HashSet<string> SystemSet = new(StringComparer.Ordinal) { "USER", "LOGNAME", "HOSTNAME", "EUID", "PPID", "SHLVL" };
 
     //an earlier statement gave the name its value. the same statement doesn't count, since bash reads the variable before it sets it
     private static bool Sets(Match assignment, string name) => assignment.Groups[1].Value == name || assignment.Groups[2].Value == name;
@@ -130,8 +151,8 @@ internal static partial class PosixCommandText
     [GeneratedRegex(@"/(?:\.?/)+")]
     private static partial Regex Same();
 
-    //two dots as a whole segment, after the letters of a short flag too
-    [GeneratedRegex(@"(?:^|[\s""'=({,:;|&<>`/\\@]|(?<=(?:^|\s)-[A-Za-z]+))\.\.(?:$|[\s""'`/;|&<>(){},:])")]
+    //two dots as a whole segment, after the letters of a short flag too, which can stand after an operator in braces
+    [GeneratedRegex(@"(?:^|[\s""'=({,:;|&<>`/\\@]|(?<=(?:^|\s|\$\{[^\s}]*[,=])-[A-Za-z]+))\.\.(?:$|[\s""'`/;|&<>(){},:])")]
     private static partial Regex DotDot();
 
     //a tilde where a path can start, a user's name after it or not. as a word of its own, =~ compares
@@ -172,6 +193,10 @@ internal static partial class PosixCommandText
     [GeneratedRegex("(?:" + Start + @"(?:tr\s(?<p>[^;|&\n<>`$()]*)|cut\b[^;|&\n<>`$()'""]*?\s-d\s*['""]?(?<p>/)['""]?(?=$|[\s;|&)])|(?:expr|echo)\s+\d+\s+(?<p>/)\s+\d))|(?:^|[\s;(])IFS=['""]?(?<p>/)['""]?(?=[\s;])|\$\{\w+//?(?<p>\\/)/[^/}]*\}")]
     private static partial Regex Separator();
 
+    //the last character of the operator in ${x:-...}, ${x-...} and the two with a plus, for an element of an array and a numbered argument too. the index of an element can hold one more in it. the = of the other two needs no help
+    [GeneratedRegex(@"(?<=\$\{(?:\w+|[@*#?$!\-])(?:\[(?:[^\[\]]|\[[^\[\]]*\])*\])?:?)[-+]")]
+    private static partial Regex Operator();
+
     [GeneratedRegex(@"\$(?:\{[!#]?)?([A-Za-z_]\w*)")]
     private static partial Regex Variable();
 
@@ -183,7 +208,7 @@ internal static partial class PosixCommandText
     private static partial Regex Assigned();
 
     //a slash where a path can start, after the letters of a short flag and curl's @ too, as in -I/usr/include
-    [GeneratedRegex(@"(?:(?<=^|[\s""'=({,:;|&<>`\\@])|(?<=(?:^|\s)-[A-Za-z]+))/")]
+    [GeneratedRegex(@"(?:(?<=^|[\s""'=({,:;|&<>`\\@])|(?<=(?:^|\s|\$\{[^\s}]*[,=])-[A-Za-z]+))/")]
     private static partial Regex Rooted();
 
     //arithmetic opens no file, and its slash divides. after < or > the same brackets run a command, and around quoted text they are another language's

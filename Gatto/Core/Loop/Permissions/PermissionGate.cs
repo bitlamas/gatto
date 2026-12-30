@@ -198,7 +198,7 @@ public sealed class PermissionGate(
                 return null;
             case "shell" when TryGetString(args, "command", out var command):
                 if (NamesHomeHere(command)) return AskedOrRefused(ShellNamesHome, HomeGuard.Command);
-                if (autoYes && _boundary.Leaves(command)) throw new InvalidOperationException(CommandLeaves);
+                if (autoYes && _boundary.Reach(command) is { } cause) throw new InvalidOperationException(CommandLeaves + ": " + cause);
                 return null;
         }
         return null;

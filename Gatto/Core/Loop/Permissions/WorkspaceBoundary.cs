@@ -64,26 +64,49 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     private readonly string _profile = profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     //true when the command's text reaches for something outside the working folder or a grant. a path built at run time from parts is not seen here
-    public bool Leaves(string command)
+    public bool Leaves(string command) => Reach(command) is not null;
+
+    //the first thing in the command's text that reaches outside, as the refusal says it, null when nothing does
+    public string? Reach(string command)
     {
-        if (!OperatingSystem.IsWindows()) return PosixCommandText.Leaves(command, _root, StartsWithRoot);
+        if (!OperatingSystem.IsWindows()) return PosixCommandText.Reach(command, _root, StartsWithRoot);
         //a URL is a network address and no folder, so the path patterns skip it whole and the variable screen reads it without its percent escapes
         var text = Url().Replace(Blanked(command), " ").Replace('/', '\\');
         var reads = Url().Replace(command, m => PercentEscape().Replace(m.Value, ""));
-        //gatto's own variables are read out of the text first, so the pattern judges whatever the command reads besides them
-        if (Upward().IsMatch(text) || Elsewhere().IsMatch(GattoReads().Replace(reads, " "))) return true;
+        if (Upward().Match(text) is { Success: true } up)
+            return "it names " + Word(text, up.Index + up.Value.IndexOf(up.Value.Contains("..", StringComparison.Ordinal) ? '.' : '\\'), Enders);
+        //gatto's own variables and the names the system sets are read out of the text first, so the pattern judges whatever the command reads besides them
+        reads = SystemReads().Replace(GattoReads().Replace(reads, " "), " ");
+        if (Elsewhere().Match(reads) is { Success: true } read)
+            return read.Value.IndexOf('~') is >= 0 and var tilde ? "it names " + Word(reads, read.Index + tilde, Enders) : "it reads " + Cut(read.Value);
 
         foreach (Match m in Rooted().Matches(text))
         {
             var rest = text[m.Index..];
             //the working folder spelled in full passes even with a space in it, a grant is read up to the first space or quote
             if (rest.StartsWith(_root[..^1], StringComparison.OrdinalIgnoreCase)
-                && (rest.Length == _root.Length - 1 || rest[_root.Length - 1] is '\\' or ' ' or '"' or '\'' or ';' or '|' or ')')) continue;
-            var end = rest.IndexOfAny([' ', '\t', '"', '\'', ';', '|', ')', ',']);
-            if (!StartsWithRoot(end < 0 ? rest : rest[..end])) return true;
+                && (rest.Length == _root.Length - 1 || rest[_root.Length - 1] == '\\' || PathEnders.Contains(rest[_root.Length - 1]))) continue;
+            var end = rest.IndexOfAny(PathEnders.ToCharArray());
+            var path = end < 0 ? rest : rest[..end];
+            if (!StartsWithRoot(path)) return "it names " + Cut(path);
         }
-        return false;
+        return null;
     }
+
+    private const string PathEnders = " \t\r\n\"';|),";
+    private const string Enders = PathEnders + "(=";
+
+    //the word of the text around one place in it
+    internal static string Word(string text, int at, string enders)
+    {
+        var start = at == 0 ? 0 : text.LastIndexOfAny(enders.ToCharArray(), at - 1) + 1;
+        var end = text.IndexOfAny(enders.ToCharArray(), at);
+        return Cut(end < 0 ? text[start..] : text[start..end]);
+    }
+
+    //a word can be as long as the command, and a refusal needs only enough of it to be found. a control character it spells out would act on the terminal
+    internal static string Cut(string word) =>
+        string.Concat((word.Length <= 200 ? word : word[..Gatto.Core.Tools.ToolArgs.SafeCut(word, 200)] + "...").Select(c => char.IsControl(c) ? '?' : c));
 
     //the command with each slash that divides or that a string operation splits on blanked, same length, every other slash kept for the path patterns
     private static string Blanked(string command)
@@ -150,7 +173,7 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     //the rest of a path starts with the folder and then a separator or the end of the path
     private static bool InFolder(string rest, string folder) =>
         rest.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
-        && (rest.Length == folder.Length || rest[folder.Length] is '\\' or ' ' or '\t' or '"' or '\'' or ';' or ')' or '|');
+        && (rest.Length == folder.Length || rest[folder.Length] is '\\' or ' ' or '\t' or '\r' or '\n' or '"' or '\'' or ';' or ')' or '|');
 
     private static Regex? FromProfile(string? home, string profile)
     {
@@ -180,12 +203,16 @@ internal sealed partial class WorkspaceBoundary(string workingFolder, Func<strin
     private static partial Regex Upward();
 
     //the home folder and the environment by any of their names, the Env: drive and ${env:} included. a tilde counts only where a path can start
-    [GeneratedRegex(@"(^|[\s""'=(])~($|[\s""'\\/])|\$home\b|(?<![\w.\-])env:|%\w+%|\[(system\.)?environment\]|\$psscriptroot|\$pshome", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(^|[\s""'=(])~($|[\s""'\\/])|\$home\b|\$\{env:\\?[\w*?]*\}?|(?:\$|(?<![\w.\-]))env:\\?[\w*?]*|%\w+%|\[(system\.)?environment\]|\$psscriptroot|\$pshome", RegexOptions.IgnoreCase)]
     private static partial Regex Elsewhere();
 
     //a read of one GATTO_ variable in each spelling Elsewhere screens, named whole after the prefix so MY_GATTO_X is not one. GATTO_HOME holds a path, so neither it nor a wildcard that could match it is one
     [GeneratedRegex(@"(?<![\w.\-])(\$\{env:gatto_(?!home(?![\w*?\[]))\w+(?![\w*?\[])\}|\$?env:\\?gatto_(?!home(?![\w*?\[]))\w+(?![\w*?\[]))|(?<![%\w])%gatto_(?!home%)\w+%|\[(system\.)?environment\]::getenvironmentvariable\(\s*(?<q>['""])gatto_(?!home\k<q>)\w+\k<q>\s*\)", RegexOptions.IgnoreCase)]
     private static partial Regex GattoReads();
+
+    //the plain read of the user's, the domain's or the machine's name, which holds no path. a longer name or a wildcard is not one
+    [GeneratedRegex(@"\$\{env:(?:username|userdomain|computername)\}|\$env:(?:username|userdomain|computername)(?![\w*?\[])|(?<![%\w])%(?:username|userdomain|computername)%", RegexOptions.IgnoreCase)]
+    private static partial Regex SystemReads();
 
     //a scheme of two letters or more and two slashes, up to a space, a quote or a shell separator. file: names a folder, so it is no URL here
     [GeneratedRegex(@"(?<![\w+.\-])(?!file:)[a-z][a-z0-9+.\-]+://[^\s""'<>|;)`]*", RegexOptions.IgnoreCase)]

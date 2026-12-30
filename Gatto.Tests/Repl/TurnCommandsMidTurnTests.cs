@@ -128,6 +128,16 @@ public sealed class TurnCommandsMidTurnTests : IDisposable
         AssertSaidMidTurn(written, "this session has no model profile to read files from");
     }
 
+    [Fact]
+    public async Task USAGE_WITH_NO_READER_SAYS_SO_BEFORE_THE_TURN_ENDS()
+    {
+        var wild = new WildState();
+        var (record, written) = await RunMidTurn(["/usage", "/wild"], () => "taken", () => wild.On, wild: wild);
+
+        Assert.Equal(["taken"], record);
+        AssertSaidMidTurn(written, "local models have no allowance");
+    }
+
     //the forms with an argument wait in the queue and are answered only once the turn has ended
     [Fact]
     public async Task THE_WAITING_FORMS_ARE_ANSWERED_ONLY_AFTER_THE_TURN()
