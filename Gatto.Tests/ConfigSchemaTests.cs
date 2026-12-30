@@ -45,6 +45,11 @@ public class ConfigSchemaTests
         { "properties.search.properties.searxng.properties", nameof(GattoConfig.SearxngKeys) },
         { "properties.memory.properties", nameof(GattoConfig.MemoryKeys) },
         { "properties.skills.properties", nameof(GattoConfig.SkillsKeys) },
+        { "properties.inbox.properties", nameof(GattoConfig.InboxKeys) },
+        { "properties.sandbox.properties", nameof(GattoConfig.SandboxKeys) },
+        { "properties.mouse.properties", nameof(GattoConfig.MouseKeys) },
+        { "properties.extensions.properties", nameof(GattoConfig.ExtensionsKeys) },
+        { "properties.on_exit.properties", nameof(GattoConfig.OnExitKeys) },
         { "properties.defaults.additionalProperties.properties", nameof(GattoConfig.DefaultsEntryKeys) },
     };
 
@@ -58,6 +63,11 @@ public class ConfigSchemaTests
         nameof(GattoConfig.SearxngKeys) => GattoConfig.SearxngKeys,
         nameof(GattoConfig.MemoryKeys) => GattoConfig.MemoryKeys,
         nameof(GattoConfig.SkillsKeys) => GattoConfig.SkillsKeys,
+        nameof(GattoConfig.InboxKeys) => GattoConfig.InboxKeys,
+        nameof(GattoConfig.SandboxKeys) => GattoConfig.SandboxKeys,
+        nameof(GattoConfig.MouseKeys) => GattoConfig.MouseKeys,
+        nameof(GattoConfig.ExtensionsKeys) => GattoConfig.ExtensionsKeys,
+        nameof(GattoConfig.OnExitKeys) => GattoConfig.OnExitKeys,
         nameof(GattoConfig.DefaultsEntryKeys) => GattoConfig.DefaultsEntryKeys,
         _ => throw new InvalidOperationException($"no reader array named '{name}'"),
     };
@@ -145,14 +155,6 @@ public class ConfigSchemaTests
         var root = Root();
         Assert.Equal("https://json-schema.org/draft/2020-12/schema", root.GetProperty("$schema").GetString());
         Assert.False(root.GetProperty("additionalProperties").GetBoolean());
-    }
-
-    //the regions key stays described and marked deprecated, dropping it makes an editor flag a config gatto loads without complaint
-    [Fact]
-    public void REGIONS_IS_DESCRIBED_AND_MARKED_DEPRECATED()
-    {
-        var regions = At(Root(), "properties.regions");
-        Assert.True(regions.GetProperty("deprecated").GetBoolean());
     }
 
     //the weights_root description must name both jobs, fetched into and scanned. this text renders in the manual, the user reads it

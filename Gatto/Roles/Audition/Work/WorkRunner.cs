@@ -112,7 +112,7 @@ internal static class WorkRunner
         var config = GattoConfig.Load(homePath);
         if (word is null && config.DefaultEndpoint != "local")
             throw new GattoConfigException($"the default model is the endpoint '{config.DefaultEndpoint}''s, and the work audition measures a model this machine serves. Name a local model: gatto audition <model>.");
-        var modelId = word ?? config.DefaultModel ?? throw new GattoConfigException("gatto audition <model>: no model given and no \"default_model\" set in gatto.json");
+        var modelId = word ?? config.DefaultModel ?? throw new GattoConfigException($"gatto audition <model>: no model given and no defaults.{config.DefaultEndpoint}.model set in gatto.json");
         return Model.TryLoad(Path.Combine(homePath, "models"), modelId)?.Id
             ?? throw new GattoConfigException($"no model '{modelId}' is in this home's models folder. The work audition measures a model this machine serves. Nothing was measured.");
     }

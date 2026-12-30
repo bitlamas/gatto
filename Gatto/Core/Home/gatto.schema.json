@@ -48,10 +48,6 @@
       "type": "string",
       "description": "which endpoint gatto opens on. a key under endpoints, or the name of an endpoint an extension contributes; checked at launch."
     },
-    "default_model": {
-      "type": ["string", "null"],
-      "description": "older form of defaults.<default_endpoint>.model. gatto reads it as that and moves it there on its next write."
-    },
     "defaults": {
       "type": "object",
       "description": "what was chosen per endpoint. each key names an endpoint; an entry for an endpoint that no longer exists is ignored.",
@@ -103,14 +99,10 @@
       "default": "collapsed",
       "description": "how reasoning is displayed. collapsed streams then folds to one row, expanded stays open."
     },
-    "regions": {
-      "deprecated": true,
-      "description": "accepted and ignored. the display mode it selected no longer exists, and gatto still loads a file that carries it."
-    },
     "search": {
       "type": "object",
       "additionalProperties": false,
-      "description": "which providers web_search uses, and their settings. listing tavily requires search.tavily.apiKey, and listing searxng requires search.searxng.url, or gatto refuses to start.",
+      "description": "which providers web_search uses, and their settings. listing tavily requires search.tavily.api_key, and listing searxng requires search.searxng.url, or gatto refuses to start.",
       "properties": {
         "providers": {
           "type": "array",
@@ -128,7 +120,7 @@
           "additionalProperties": false,
           "description": "settings for the tavily provider.",
           "properties": {
-            "apiKey": {
+            "api_key": {
               "type": "string",
               "description": "your tavily api key, stored in this file as text."
             }
@@ -153,8 +145,7 @@
       "description": "the folder new model files are fetched into, and the folder gatto scans for gguf files that have no model profile yet."
     },
     "think": {
-      "type": "string",
-      "enum": ["on", "off"],
+      "type": "boolean",
       "description": "session default for a model whose reasoning is a switch. absent leaves the server default."
     },
     "alt_screen": {
@@ -162,15 +153,22 @@
       "default": true,
       "description": "use the alternate screen. false keeps gatto on the main screen and in native scrollback."
     },
-    "dump_on_exit": {
-      "type": "boolean",
-      "default": false,
-      "description": "print the whole transcript to the main screen when gatto exits."
-    },
-    "stop_server_on_exit": {
-      "type": "boolean",
-      "default": false,
-      "description": "stop llama-server when you leave gatto with /quit or with Ctrl+C. closing the window does not stop it. leave this off when two gatto windows use one server, because the first window to quit stops the server for both."
+    "on_exit": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "what gatto does when you leave it.",
+      "properties": {
+        "dump": {
+          "type": "boolean",
+          "default": false,
+          "description": "print the whole transcript to the main screen when gatto exits."
+        },
+        "stop_server": {
+          "type": "boolean",
+          "default": false,
+          "description": "stop llama-server when you leave gatto with /quit or with Ctrl+C. closing the window does not stop it. leave this off when two gatto windows use one server, because the first window to quit stops the server for both."
+        }
+      }
     },
     "default_role": {
       "type": ["string", "null"],
@@ -182,41 +180,62 @@
       "description": "start every session from this home in wild mode: no permission prompts. a project's .gatto.json with \"wild\": false still forbids it. /safe turns it off for one session."
     },
     "inbox": {
-      "type": "boolean",
-      "default": false,
-      "description": "open this seat's inbox from launch, the folder /inbox opens with no argument, so other AI tools on this PC can write to gatto. letters already there wait for your first message; /inbox hands them over at once. the plain face has no inbox."
-    },
-    "inbox_pause": {
-      "type": "boolean",
-      "default": false,
-      "description": "pause the inbox after 6 letters arrive with no message from you, until you type /inbox. off, gatto keeps answering letters; on, it stops two AI tools from writing to each other without you."
+      "type": "object",
+      "additionalProperties": false,
+      "description": "this seat's inbox, where other AI tools on this PC write to gatto.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "open this seat's inbox from launch, the folder /inbox opens with no argument, so other AI tools on this PC can write to gatto. letters already there wait for your first message; /inbox hands them over at once. the plain face has no inbox."
+        },
+        "pause": {
+          "type": "boolean",
+          "default": false,
+          "description": "pause the inbox after 6 letters arrive with no message from you, until you type /inbox. off, gatto keeps answering letters; on, it stops two AI tools from writing to each other without you."
+        }
+      }
     },
     "sandbox": {
-      "type": "boolean",
-      "default": false,
-      "description": "start every session from this home in sandbox mode: the shell may write only inside the project, the NuGet cache and sandbox_grants. a project's .gatto.json can turn it on, never off."
-    },
-    "sandbox_grants": {
-      "type": "array",
-      "items": { "type": "string" },
-      "default": [],
-      "description": "full paths of existing folders the shell may also write in sandbox mode."
+      "type": "object",
+      "additionalProperties": false,
+      "description": "where the shell may write.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "start every session from this home in sandbox mode: the shell may write only inside the project, the NuGet cache and sandbox.grants. a project's .gatto.json can turn it on, never off."
+        },
+        "grants": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "full paths of existing folders the shell may also write in sandbox mode."
+        }
+      }
     },
     "mouse": {
-      "type": "boolean",
-      "default": true,
-      "description": "capture the mouse for wheel scrolling and click to expand. off when alt_screen is false."
-    },
-    "wheel_lines": {
-      "type": "integer",
-      "minimum": 1,
-      "default": 3,
-      "description": "lines scrolled per wheel notch."
-    },
-    "copy_on_select": {
-      "type": "boolean",
-      "default": false,
-      "description": "copy a mouse selection to the clipboard when the drag ends."
+      "type": "object",
+      "additionalProperties": false,
+      "description": "the mouse in the full-screen face.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "capture the mouse for wheel scrolling and click to expand. off when alt_screen is false."
+        },
+        "wheel_lines": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 3,
+          "description": "lines scrolled per wheel notch."
+        },
+        "copy_on_select": {
+          "type": "boolean",
+          "default": false,
+          "description": "copy a mouse selection to the clipboard when the drag ends."
+        }
+      }
     },
     "auto_compact": {
       "description": "when to compact the conversation, as a fraction of the context window. false turns it off.",
@@ -275,17 +294,24 @@
       "type": "boolean",
       "description": "may gatto ask github whether a newer release exists. absent means never asked, and nothing is sent."
     },
-    "extensions_off": {
-      "type": "array",
-      "items": { "type": "string" },
-      "default": [],
-      "description": "extensions turned off, by source name. an off extension is not compiled or run at launch. /extensions turns one on or off."
-    },
-    "extension_repos": {
-      "type": "array",
-      "items": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$" },
-      "default": [],
-      "description": "repositories extensions are added from, each as owner/repo. /extensions repo add writes one."
+    "extensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "which extensions run, and where more come from.",
+      "properties": {
+        "off": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "extensions turned off, by source name. an off extension is not compiled or run at launch. /extensions turns one on or off."
+        },
+        "repos": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$" },
+          "default": [],
+          "description": "repositories extensions are added from, each as owner/repo. /extensions repo add writes one."
+        }
+      }
     }
   }
 }

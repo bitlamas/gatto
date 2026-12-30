@@ -50,7 +50,7 @@ internal sealed class ServedHome : IDisposable
         File.WriteAllText(Exe, "");
         File.WriteAllText(Path.Combine(Home, Weights), "");
         File.WriteAllText(Path.Combine(Home, "gatto.json"),
-            $$"""{ "endpoints": { "local": { "base_url": "http://127.0.0.1:{{port}}" } }, "default_endpoint": "local", "default_model": "{{ModelId}}", "llama_server": {{JsonSerializer.Serialize(Exe)}} }""");
+            $$"""{ "endpoints": { "local": { "base_url": "http://127.0.0.1:{{port}}" } }, "defaults": { "local": { "model": "{{ModelId}}" } }, "default_endpoint": "local", "llama_server": {{JsonSerializer.Serialize(Exe)}} }""");
         Profile(port, more);
     }
 

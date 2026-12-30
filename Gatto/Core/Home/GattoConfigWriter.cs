@@ -51,24 +51,6 @@ public static class GattoConfigWriter
         return entry;
     }
 
-    //the older top-level key belongs to the endpoint that is default before this write, so it moves before any edit can change that endpoint
-    private static void FoldLegacyDefaultModel(JsonObject root)
-    {
-        if (root["default_model"] is not JsonValue legacy || !legacy.TryGetValue<string>(out var model))
-        {
-            root.Remove("default_model");   //absent or null, both mean unset, so removing it changes no meaning
-            return;
-        }
-        var owner = root["default_endpoint"] is JsonValue de && de.TryGetValue<string>(out var name)
-            ? name : throw new GattoConfigException("gatto.json needs default_endpoint");
-        var entry = Entry(root, owner);
-        if (entry["model"] is JsonValue tabled && tabled.TryGetValue<string>(out var t) && t != model)
-            throw new GattoConfigException(
-                $"gatto.json has \"default_model\" '{model}' and defaults.{owner}.model '{t}'; remove one");
-        entry["model"] = model;
-        root.Remove("default_model");
-    }
-
     //points default_endpoint at an endpoint that exists, applied after UpsertEndpoint so the config can't name one that is missing
     public static void SetDefaultEndpoint(string homePath, string endpointName)
     {
@@ -119,13 +101,12 @@ public static class GattoConfigWriter
         Mutate(homePath, root =>
         {
             var names = new SortedSet<string>(StringComparer.Ordinal);
-            if (root["extensions_off"] is JsonArray held)
+            if ((root["extensions"] as JsonObject)?["off"] is JsonArray held)
                 foreach (var n in held)
                     if (n is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0) names.Add(s);
             if (off) names.Add(name);
             else names.Remove(name);
-            if (names.Count == 0) root.Remove("extensions_off");
-            else root["extensions_off"] = new JsonArray([.. names.Select(n => (JsonNode?)JsonValue.Create(n))]);
+            SetExtensionsList(root, "off", names);
         }, "cannot record the extensions turned off");
 
     public static void AddRepo(string homePath, string text) => SetRepo(homePath, text, added: true);
@@ -137,14 +118,22 @@ public static class GattoConfigWriter
         Mutate(homePath, root =>
         {
             var repos = new SortedSet<string>(StringComparer.Ordinal);
-            if (root["extension_repos"] is JsonArray held)
+            if ((root["extensions"] as JsonObject)?["repos"] is JsonArray held)
                 foreach (var n in held)
                     if (n is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0) repos.Add(s.ToLowerInvariant());
             if (added) repos.Add(text.ToLowerInvariant());
             else repos.Remove(text.ToLowerInvariant());
-            if (repos.Count == 0) root.Remove("extension_repos");
-            else root["extension_repos"] = new JsonArray([.. repos.Select(n => (JsonNode?)JsonValue.Create(n))]);
+            SetExtensionsList(root, "repos", repos);
         }, "cannot record the repositories added");
+
+    //an emptied list leaves the file, and the section leaves with the last of its lists
+    private static void SetExtensionsList(JsonObject root, string key, SortedSet<string> values)
+    {
+        if (root["extensions"] is not JsonObject section) root["extensions"] = section = new JsonObject();
+        if (values.Count == 0) section.Remove(key);
+        else section[key] = new JsonArray([.. values.Select(n => (JsonNode?)JsonValue.Create(n))]);
+        if (section.Count == 0) root.Remove("extensions");
+    }
 
     //read, edit and write the config back atomically, preserving the target's ACL. one key is set, so keys this writer doesn't own survive untouched
     private static void Mutate(string homePath, Action<JsonObject> edit, string cannotDoWhat)
@@ -172,7 +161,6 @@ public static class GattoConfigWriter
             throw new GattoConfigException($"could not write {path}: {ex.Message}");
         }
 
-        FoldLegacyDefaultModel(root);
         edit(root);
 
         //only the target's explicit ACEs are captured, since inherited ones already come from the directory, and AddAccessRule replays them without privilege

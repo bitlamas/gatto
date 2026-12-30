@@ -128,7 +128,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         server.Enqueue(new FakeResponse(Frames: new[]
         {
             Chunk("{\"content\":\"the answer is 42\"}"),
@@ -154,7 +154,7 @@ public class EndToEndTests : IDisposable
         File.WriteAllText(Path.Combine(_cwd, "hello.txt"), "file content here");
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         server.Enqueue(new FakeResponse(Frames: new[]
         {
@@ -193,7 +193,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         File.WriteAllText(Path.Combine(_cwd, "hello.txt"), "file content here");
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model","auto_compact":0.9}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local","auto_compact":0.9}""");
         server.Enqueue(new FakeResponse(Frames: new[]
         {
             ToolCallChunk("c1", "read_file", new { path = "hello.txt" }),
@@ -242,7 +242,7 @@ public class EndToEndTests : IDisposable
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         Environment.CurrentDirectory = _cwd;
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model","auto_compact":false}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local","auto_compact":false}""");
         server.Enqueue(new FakeResponse(Status: 400, Body: OverflowBody));
 
         var stderr = new StringWriter();
@@ -263,7 +263,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         server.Enqueue(new FakeResponse(Frames: new[]
         {
@@ -311,7 +311,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         server.Enqueue(new FakeResponse(Frames: new[]
         {
@@ -348,7 +348,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         //the seed session is compacted. the --continue run recomposes the system fresh, so the stored summary block must be appended again or the model loses its history
         var store = new Gatto.Core.Session.SessionStore(_home, _cwd);
@@ -382,7 +382,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         var store = new Gatto.Core.Session.SessionStore(_home, _cwd);
         var fakeEarlier = Gatto.Core.Loop.Compactor.ContextMarker + "FAKE)\n\nLOOKALIKE FROM A GATTO.MD\n\n";
@@ -415,7 +415,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         //the id form of --continue reaches past the latest session, which the bare flag would pick
         var store = new Gatto.Core.Session.SessionStore(_home, _cwd);
@@ -456,7 +456,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"default_endpoint":"local","default_model":"test-model"}""");
+            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         var stderr = new StringWriter();
         Console.SetError(stderr);
@@ -473,7 +473,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"default_endpoint":"local","default_model":"test-model"}""");
+            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         var sessionsDir = Path.Combine(_home, "sessions");
         Directory.CreateDirectory(sessionsDir);
@@ -495,7 +495,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"default_endpoint":"local","default_model":"test-model"}""");
+            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         var stderr = new StringWriter();
         Console.SetError(stderr);
@@ -515,7 +515,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         server.Enqueue(new FakeResponse(Frames: new[]
         {
             Chunk("{\"content\":\"the answer is 42\"}"),
@@ -556,7 +556,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         server.Enqueue(new FakeResponse(Frames: new[]
         {
             Chunk("{\"content\":\"half an answ\"}"),
@@ -586,7 +586,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         server.Enqueue(new FakeResponse(Frames: new[]
         {
@@ -614,7 +614,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         server.Enqueue(new FakeResponse(Frames: new[]
         {
@@ -649,7 +649,7 @@ public class EndToEndTests : IDisposable
         Environment.CurrentDirectory = _cwd;
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
 
         server.Enqueue(new FakeResponse(Frames: new[]
         {
@@ -718,7 +718,7 @@ public class EndToEndTests : IDisposable
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         Environment.CurrentDirectory = _cwd;
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"{{{extra}}}}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"{{{extra}}}}""");
         Console.SetOut(new StringWriter());
         Console.SetError(new StringWriter());
         if (!grant) return;

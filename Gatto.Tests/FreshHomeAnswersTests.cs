@@ -8,7 +8,7 @@ public class FreshHomeAnswersTests
 {
     //each token is a quoted json key, a bare url also matches inside base_url and a renamed key would pass
     private static readonly string[] WhatTheSessionNeeded =
-        { "\"search\"", "\"providers\"", "\"tavily\"", "\"apiKey\"", "\"searxng\"", "\"url\"" };
+        { "\"search\"", "\"providers\"", "\"tavily\"", "\"api_key\"", "\"searxng\"", "\"url\"" };
 
     [Fact]
     public void A_FRESH_HOME_ANSWERS_HOW_DO_I_ADD_A_SEARCH_PROVIDER()
@@ -53,7 +53,7 @@ public class FreshHomeAnswersTests
             .EnumerateArray().Select(v => v.GetString()).ToArray();
         Assert.Equal(new[] { "ddg", "tavily", "searxng" }, providers);
 
-        Assert.True(search.GetProperty("tavily").GetProperty("properties").TryGetProperty("apiKey", out _));
+        Assert.True(search.GetProperty("tavily").GetProperty("properties").TryGetProperty("api_key", out _));
         Assert.True(search.GetProperty("searxng").GetProperty("properties").TryGetProperty("url", out _));
     }
 }

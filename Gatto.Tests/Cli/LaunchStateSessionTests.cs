@@ -25,7 +25,7 @@ public class LaunchStateSessionTests : IDisposable
         var modelDir = Path.Combine(_home, "models", "test-model");
         Directory.CreateDirectory(modelDir);
         File.WriteAllText(Path.Combine(modelDir, "profile.json"), """{"files":[{"path":"m.gguf","active":true}],"port":1235,"context":8192}""");
-        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{"local":{}},"default_endpoint":"local","default_model":"test-model"}""");
+        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{"local":{}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         var config = GattoConfig.Load(_home);
         var state = new LaunchState(new ParsedArgs("launch", null, null, "", false, false), config, _home, _cwd,
             Path.Combine(_home, "roles"), Path.Combine(_home, "models"), config.Endpoints, null, null, new WarningSink(_ => { }),
@@ -92,7 +92,7 @@ public class LaunchStateSessionTests : IDisposable
         var modelDir = Path.Combine(_home, "models", "test-model");
         Directory.CreateDirectory(modelDir);
         File.WriteAllText(Path.Combine(modelDir, "profile.json"), """{"files":[{"path":"m.gguf","active":true}],"port":1235,"context":8192}""");
-        File.WriteAllText(Path.Combine(_home, "gatto.json"), "{\"endpoints\":{\"local\":{}},\"default_endpoint\":\"local\",\"default_model\":\"test-model\"" + configExtra + "}");
+        File.WriteAllText(Path.Combine(_home, "gatto.json"), "{\"endpoints\":{\"local\":{}},\"defaults\":{\"local\":{\"model\":\"test-model\"}},\"default_endpoint\":\"local\"" + configExtra + "}");
         var config = GattoConfig.Load(_home);
         var state = new LaunchState(new ParsedArgs("launch", null, null, "", false, false), config, _home, _cwd,
             Path.Combine(_home, "roles"), Path.Combine(_home, "models"), config.Endpoints, null, null, new WarningSink(_ => { }),

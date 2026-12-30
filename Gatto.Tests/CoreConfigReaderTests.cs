@@ -5,7 +5,7 @@ using Gatto.Core.Home;
 
 namespace Gatto.Tests;
 
-//gatto.json holds what core owns: a script reads core keys only, and an extensions object refuses like any retired key
+//gatto.json holds what core owns: a script reads core keys only, and the extensions section takes no script's own settings
 public class CoreConfigReaderTests : IDisposable
 {
     private readonly string _home = Directory.CreateTempSubdirectory("gatto-core-cfg-").FullName;
@@ -19,11 +19,11 @@ public class CoreConfigReaderTests : IDisposable
     }
 
     [Fact]
-    public void A_gatto_json_with_extensions_refuses_at_load_naming_the_key()
+    public void A_script_s_settings_under_extensions_refuse_at_load_naming_the_key()
     {
         var ex = Assert.Throws<GattoConfigException>(() => LoadWith(""","extensions":{"tasks":{"owner":"x"}}"""));
 
-        Assert.StartsWith("unknown key in gatto.json: extensions", ex.Message);
+        Assert.StartsWith("unknown key in gatto.json extensions: tasks", ex.Message);
         var dash = ex.Message.IndexOf('—');
         Assert.True(dash > 0, ex.Message);
         Assert.Contains("known keys", ex.Message[dash..]);

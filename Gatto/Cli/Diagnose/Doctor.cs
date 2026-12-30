@@ -834,7 +834,7 @@ public static class Status
                 ? ep.BaseUrl ?? "(derived from the active model's port)"
                 : "not in gatto.json, an extension may contribute it";
             output.WriteLine($"endpoint: {config.DefaultEndpoint} ({where})");
-            output.WriteLine($"default_model: {StatusDefaultModel(home, config)}");
+            output.WriteLine($"default model: {StatusDefaultModel(home, config)}");
         }
         //the seat a bare gatto starts in, the one place the config key is named beside it
         output.WriteLine(config?.DefaultRole is { } dr && !RoleFile.IsDefault(dr)

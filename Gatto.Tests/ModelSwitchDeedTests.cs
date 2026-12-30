@@ -100,7 +100,7 @@ public class ModelSwitchDeedTests : IDisposable
 
         Assert.Equal(["swap"], log.Steps);
         Assert.Null(settled);
-        Assert.DoesNotContain("default_model",
+        Assert.DoesNotContain("defaults",
             File.ReadAllText(Path.Combine(_home, "gatto.json")), StringComparison.Ordinal);
     }
 

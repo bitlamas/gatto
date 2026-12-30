@@ -65,7 +65,7 @@ if (searchCfg is { } cfg)
         foreach (var p in pv.EnumerateArray()) chain.Add(p.GetString()!);
     }
     if (cfg.TryGetProperty("tavily", out var tv) && tv.ValueKind == JsonValueKind.Object
-        && tv.TryGetProperty("apiKey", out var tk) && tk.ValueKind == JsonValueKind.String)
+        && tv.TryGetProperty("api_key", out var tk) && tk.ValueKind == JsonValueKind.String)
         tavilyKey = tk.GetString();
     if (cfg.TryGetProperty("searxng", out var sx) && sx.ValueKind == JsonValueKind.Object
         && sx.TryGetProperty("url", out var su) && su.ValueKind == JsonValueKind.String)
@@ -178,7 +178,7 @@ Gatto.Register(
             catch (Exception ex)
             {
                 threw = true;
-                var hint = name == "tavily" && ex.Message.Contains("HTTP 401") ? " (check search.tavily.apiKey)" : "";
+                var hint = name == "tavily" && ex.Message.Contains("HTTP 401") ? " (check search.tavily.api_key)" : "";
                 failures.Add($"{name}: {ex.Message}{hint}");
                 continue;
             }

@@ -88,7 +88,7 @@ gatto serve stop <model>    # or --all, or no model to pick one
 
 If another server holds the model's port, gatto starts the model on the next free port and prints that port.
 
-When you start a session, gatto launches the engine for you. `gatto -m <model>` starts that model beside the servers that already run. A bare `gatto` with its default model down and one other server up uses that server. When you close gatto, the engine keeps running by default: run `gatto serve stop <model>` to eject the model, or set `"stop_server_on_exit": true` in `gatto.json`, but unless you're running one single gatto session at a time it can be frustrating to get your server closed with other sessions open.
+When you start a session, gatto launches the engine for you. `gatto -m <model>` starts that model beside the servers that already run. A bare `gatto` with its default model down and one other server up uses that server. When you close gatto, the engine keeps running by default: run `gatto serve stop <model>` to eject the model, or set `"on_exit": { "stop_server": true }` in `gatto.json`, but unless you're running one single gatto session at a time it can be frustrating to get your server closed with other sessions open.
 
 ## building from source
 

@@ -147,17 +147,7 @@ internal static class ExtensionsCommand
         using (doc)
         {
             if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new GattoConfigException("gatto.json must be a JSON object");
-            var off = new HashSet<string>(StringComparer.Ordinal);
-            if (!doc.RootElement.TryGetProperty("extensions_off", out var list)) return off;
-            if (list.ValueKind != JsonValueKind.Array)
-                throw new GattoConfigException("gatto.json has an \"extensions_off\" with the wrong type, it must be a list of extension names");
-            foreach (var e in list.EnumerateArray())
-            {
-                if (e.ValueKind != JsonValueKind.String || e.GetString() is not { Length: > 0 } n)
-                    throw new GattoConfigException($"gatto.json has an \"extensions_off\" entry that is not an extension name: {e.GetRawText()}");
-                off.Add(n);
-            }
-            return off;
+            return new HashSet<string>(GattoConfig.ReadExtensionsOff(doc.RootElement), StringComparer.Ordinal);
         }
     }
 }

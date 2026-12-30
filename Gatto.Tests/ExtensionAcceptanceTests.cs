@@ -124,7 +124,7 @@ public sealed class ExtensionAcceptanceTests : IDisposable
         var path = Plant("quill");
         var sha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         Assert.True(InstalledRecord.Write(_home, e => e["quill"] = new Installed("someone/tools", sha)));
-        File.WriteAllText(Config, "{" + Endpoint + ",\"extension_repos\":[\"someone/tools\"]}");
+        File.WriteAllText(Config, "{" + Endpoint + ",\"extensions\":{\"repos\":[\"someone/tools\"]}}");
 
         Assert.True(Resolve(Never).Accepts(Source("quill")));
     }

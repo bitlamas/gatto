@@ -46,7 +46,7 @@ public sealed class SandboxDoorsTests : IDisposable
     public void THE_HOME_TURNS_IT_ON_AND_NAMES_ITS_GRANTS()
     {
         var extra = Directory.CreateDirectory(Path.Combine(_root, "extra")).FullName;
-        HomeConfig(r => { r["sandbox"] = true; r["sandbox_grants"] = new JsonArray(extra); });
+        HomeConfig(r => r["sandbox"] = new JsonObject { ["enabled"] = true, ["grants"] = new JsonArray(extra) });
         var config = GattoConfig.Load(Home);
         Assert.True(config.Sandbox);
         Assert.Equal([extra], config.SandboxGrants);
@@ -57,9 +57,9 @@ public sealed class SandboxDoorsTests : IDisposable
     [InlineData("C:\\no\\such\\folder\\anywhere")]
     public void A_GRANT_THAT_IS_NOT_AN_EXISTING_FOLDER_IS_A_CONFIG_ERROR(string grant)
     {
-        HomeConfig(r => r["sandbox_grants"] = new JsonArray(grant));
+        HomeConfig(r => r["sandbox"] = new JsonObject { ["grants"] = new JsonArray(grant) });
         var ex = Assert.Throws<GattoConfigException>(() => GattoConfig.Load(Home));
-        Assert.Contains("sandbox_grants", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("sandbox.grants", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -69,17 +69,22 @@ public sealed class SandboxDoorsTests : IDisposable
         Assert.False(ProjectFileConfig.EffectiveSandbox(child, out var none));
         Assert.Null(none);
 
-        File.WriteAllText(Path.Combine(Project, ".gatto.json"), """{"sandbox":true}""");
-        File.WriteAllText(Path.Combine(child, ".gatto.json"), """{"sandbox":false}""");
+        File.WriteAllText(Path.Combine(Project, ".gatto.json"), """{"sandbox":{"enabled":true}}""");
+        File.WriteAllText(Path.Combine(child, ".gatto.json"), """{"sandbox":{"enabled":false}}""");
         Assert.True(ProjectFileConfig.EffectiveSandbox(child, out var by));
         Assert.Equal(Path.Combine(Project, ".gatto.json"), by);
     }
 
-    [Fact]
-    public void A_PROJECT_SANDBOX_OF_THE_WRONG_TYPE_IS_A_CONFIG_ERROR()
+    //read as saying nothing, each of these would be a sandbox that silently did not start, and a project never widens where the shell writes
+    [Theory]
+    [InlineData("""{"sandbox":{"enabled":"yes"}}""", "sandbox.enabled")]
+    [InlineData("""{"sandbox":true}""", "sandbox")]
+    [InlineData("""{"sandbox":{"enabled":true,"grants":[]}}""", "sandbox.grants")]
+    public void A_PROJECT_SANDBOX_OF_THE_WRONG_SHAPE_IS_A_CONFIG_ERROR(string json, string named)
     {
-        File.WriteAllText(Path.Combine(Project, ".gatto.json"), """{"sandbox":"yes"}""");
-        Assert.Throws<GattoConfigException>(() => ProjectFileConfig.TryReadSandbox(Project));
+        File.WriteAllText(Path.Combine(Project, ".gatto.json"), json);
+        var ex = Assert.Throws<GattoConfigException>(() => ProjectFileConfig.TryReadSandbox(Project));
+        Assert.Contains(named, ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -87,7 +92,7 @@ public sealed class SandboxDoorsTests : IDisposable
     {
         Assert.True(ArgRouter.Parse(["--sandbox"]).Sandbox);
         Assert.False(ArgRouter.Parse(["--yes"]).Sandbox);
-        File.WriteAllText(Path.Combine(Project, ".gatto.json"), """{"sandbox":true}""");
+        File.WriteAllText(Path.Combine(Project, ".gatto.json"), """{"sandbox":{"enabled":true}}""");
         Assert.Equal("--sandbox", GattoApp.SandboxSource(true, true, Project));
         Assert.Equal("gatto.json", GattoApp.SandboxSource(false, true, Project));
         Assert.Equal(Path.Combine(Project, ".gatto.json"), GattoApp.SandboxSource(false, false, Project));
@@ -101,7 +106,7 @@ public sealed class SandboxDoorsTests : IDisposable
         using var state = State();
         Assert.Equal("sandbox off", state.Line);
         Assert.True(state.TurnOn("--sandbox"));
-        Assert.Equal("sandbox on: the shell tool and derivatives cannot write outside the project folder, excluding folders in sandbox_grants and the NuGet cache.", state.Line);
+        Assert.Equal("sandbox on: the shell tool and derivatives cannot write outside the project folder, excluding folders in sandbox.grants and the NuGet cache.", state.Line);
         Assert.Equal(Project, state.Project);
         Assert.Equal("sandbox stays on: turned on by --sandbox", state.OffRefusal);
         Assert.True(Directory.Exists(state.Temp));

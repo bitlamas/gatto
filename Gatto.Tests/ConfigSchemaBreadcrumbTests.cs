@@ -126,7 +126,7 @@ public class ConfigSchemaBreadcrumbTests
               "$schema": "./gatto.schema.json",
               "endpoints": { "local": { "base_url": "http://127.0.0.1:1235" } },
               "default_endpoint": "local",
-              "regions": "off"
+              "theme": "dark"
             }
             """);
 

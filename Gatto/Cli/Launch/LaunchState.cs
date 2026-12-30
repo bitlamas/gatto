@@ -451,7 +451,7 @@ internal sealed class LaunchState(
 
     //a Toggle model stores its choice in the same ModelDefaultEffort slot, on as the map's on-level and off as None
     internal bool DefaultThinkOn(Model? m) =>
-        m?.Profile.DefaultEffort is { } persisted ? persisted != ThinkingLevel.None : config.Think != "off";
+        m?.Profile.DefaultEffort is { } persisted ? persisted != ThinkingLevel.None : config.Think != false;
 
     //the seam /effort, /role and /model drive: map bodies when there is a map, the generic enable_thinking kwarg otherwise
     internal (JsonElement? Body, string? Suffix) ToggleEntry(bool on) => BinaryOn is { } onLevel
@@ -772,7 +772,7 @@ internal sealed class LaunchState(
             var isSession = string.Equals(id, Model?.Id, StringComparison.OrdinalIgnoreCase);
             //a map-less model's toggle is the server's sniff, known for the model in use alone
             var (levels, effort) = ModelLevels.For(p.Profile.Thinking, p.Profile.DefaultEffort,
-                knownToggle: isSession && ThinkCap == ThinkCapability.Toggle, thinkOnByDefault: config.Think != "off");
+                knownToggle: isSession && ThinkCap == ThinkCapability.Toggle, thinkOnByDefault: config.Think != false);
 
             rows.Add(new PickerItem(id, label,
                 Marked: Model.MatchesLoaded(p, loaded) == true,   //only a known match marks the row, unknown stays unmarked
@@ -789,7 +789,7 @@ internal sealed class LaunchState(
     {
         var saved = SavedOffered(EndpointName, id, SavedCloudEffortOrNull(id), Model?.Profile.Thinking ?? Endpoint.Thinking, warnStale: false);   //a picker opens without a notice
         var (levels, effort) = ModelLevels.For(Endpoint.Thinking, saved ?? EntryEffort(EndpointName, id),
-            knownToggle: id == ModelString && ThinkCap == ThinkCapability.Toggle, thinkOnByDefault: config.Think != "off");
+            knownToggle: id == ModelString && ThinkCap == ThinkCapability.Toggle, thinkOnByDefault: config.Think != false);
         var names = OfferedLevels(id).Select(EffortSwitch.Name).ToList();
         if (levels is null || names.Count == 0) return (levels, effort);
         var kept = levels.Where(names.Contains).ToList();

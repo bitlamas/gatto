@@ -71,7 +71,7 @@ public class StatusTests : IDisposable
     public async Task WithConfig_ShowsEndpointModelAndNotServing()
     {
         File.WriteAllText(Path.Combine(_home, "gatto.json"), """
-            {"endpoints":{"local":{"base_url":"http://127.0.0.1:1235"}},"default_endpoint":"local","default_model":"test-model"}
+            {"endpoints":{"local":{"base_url":"http://127.0.0.1:1235"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}
             """);
         var output = new StringWriter();
 
@@ -80,7 +80,7 @@ public class StatusTests : IDisposable
         Assert.Equal(0, exit);
         var text = output.ToString();
         Assert.Contains("endpoint: local (http://127.0.0.1:1235)", text);
-        Assert.Contains("default_model: test-model", text);
+        Assert.Contains("default model: test-model", text);
         Assert.Contains("role: default (override with gatto <role>)", text);
         Assert.Contains("not serving", text);   //with no record the serve state reads as not serving
         Assert.Contains("sessions for this project: 0", text);
@@ -134,7 +134,7 @@ public class StatusTests : IDisposable
     {
         var text = await StatusOnContributed(("hostext", """{"defaults":{"hosted":{"model":"h1"}}}"""));
 
-        Assert.Contains($"default_model: h1 ({Path.Combine("extensions", "hostext.json")})", text);
+        Assert.Contains($"default model: h1 ({Path.Combine("extensions", "hostext.json")})", text);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class StatusTests : IDisposable
             ("alpha", """{"defaults":{"hosted":{"model":"a1"}}}"""),
             ("beta", """{"defaults":{"hosted":{"model":"b1"}}}"""));
 
-        Assert.Contains("default_model: (none; 2 companion files carry hosted, see gatto doctor)", text);
+        Assert.Contains("default model: (none; 2 companion files carry hosted, see gatto doctor)", text);
     }
 
     [Fact]
@@ -152,6 +152,6 @@ public class StatusTests : IDisposable
     {
         var text = await StatusOnContributed();
 
-        Assert.Contains("default_model: (none)", text);
+        Assert.Contains("default model: (none)", text);
     }
 }

@@ -29,24 +29,6 @@ public class EndpointDefaultsConfigTests : IDisposable
     }
 
     [Fact]
-    public void The_legacy_key_reads_as_the_default_endpoints_entry()
-    {
-        var c = Load("{" + Eps + ",\"default_endpoint\":\"cloud\",\"default_model\":\"c1\"}");
-        Assert.Equal("c1", c.ModelDefaultFor("cloud"));
-        Assert.Null(c.ModelDefaultFor("local"));
-    }
-
-    [Fact]
-    public void Both_keys_equal_load_and_both_different_refuse()
-    {
-        Assert.Equal("q", Load("{" + Eps + ",\"default_endpoint\":\"local\",\"default_model\":\"q\",\"defaults\":{\"local\":{\"model\":\"q\"}}}").DefaultModel);
-        var ex = Assert.Throws<GattoConfigException>(() =>
-            Load("{" + Eps + ",\"default_endpoint\":\"local\",\"default_model\":\"q\",\"defaults\":{\"local\":{\"model\":\"r\"}}}"));
-        Assert.Contains("'q'", ex.Message);
-        Assert.Contains("'r'", ex.Message);
-    }
-
-    [Fact]
     public void An_entry_for_an_endpoint_nobody_defines_loads_and_an_empty_entry_means_nothing_saved()
     {
         var c = Load("{" + Eps + ",\"default_endpoint\":\"local\",\"defaults\":{\"gone\":{\"model\":\"x\"},\"cloud\":{},\"local\":{\"model\":null}}}");

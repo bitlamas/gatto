@@ -35,7 +35,7 @@ internal sealed class Watch : IDisposable
 
     public bool Paused { get { lock (_lock) return _paused; } }
 
-    //whether this watch counts letters toward a pause at all, which the home's inbox_pause key turns on
+    //whether this watch counts letters toward a pause at all, which the home's inbox.pause key turns on
     public bool Pauses => _pause;
 
     //the letters present at a held arm and not yet released

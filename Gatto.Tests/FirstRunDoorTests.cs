@@ -28,7 +28,7 @@ public class FirstRunDoorTests : IDisposable
         Assert.True(FirstRunDoor.NotConfigured(_home));
     }
 
-    //the starter gatto.json is written with no default_model on purpose, so a scaffolded home still reads as unconfigured
+    //the starter gatto.json is written with no default model on purpose, so a scaffolded home still reads as unconfigured
     [Fact]
     public void A_SCAFFOLDED_BUT_UNCONFIGURED_HOME_STILL_NEEDS_SETUP()
     {

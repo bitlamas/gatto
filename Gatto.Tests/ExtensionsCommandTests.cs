@@ -41,7 +41,7 @@ public sealed class ExtensionsCommandTests : IDisposable
     private void WriteConfig(string json) => File.WriteAllText(Config, json);
 
     private static IEnumerable<string?> Off(string config) =>
-        JsonDocument.Parse(File.ReadAllText(config)).RootElement.TryGetProperty("extensions_off", out var l)
+        JsonDocument.Parse(File.ReadAllText(config)).RootElement.TryGetProperty("extensions", out var x) && x.TryGetProperty("off", out var l)
             ? l.EnumerateArray().Select(e => e.GetString()) : [];
 
     private (int Exit, string Out) Run(bool interactive, TerminalFacts facts, ITermSurface? screen = null, IKeySource? keys = null, params string[] rest)
@@ -94,7 +94,7 @@ public sealed class ExtensionsCommandTests : IDisposable
     [InlineData(false, true)]
     public void LIST_UNDER_EITHER_FACT_EXITS_2_WITH_THE_REFUSAL(bool session, bool stdin)
     {
-        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extension_repos":["someone/tools"]}""");
+        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extensions":{"repos":["someone/tools"]}}""");
         var (exit, output, err) = Words(new TerminalFacts(session, stdin), NoFetch, "list");
         Assert.Equal(2, exit);
         Assert.Equal("", output);
@@ -124,7 +124,7 @@ public sealed class ExtensionsCommandTests : IDisposable
     [Fact]
     public void REPO_LIST_RUNS_UNDER_EITHER_FACT()
     {
-        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extension_repos":["someone/tools"]}""");
+        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extensions":{"repos":["someone/tools"]}}""");
         var (exit, output, _) = Words(new TerminalFacts(true, true), NoFetch, "repo", "list");
         Assert.Equal(0, exit);
         Assert.Contains("someone/tools", output);
@@ -145,10 +145,10 @@ public sealed class ExtensionsCommandTests : IDisposable
     [Fact]
     public void A_BROKEN_KEY_IS_A_CONFIG_ERROR_ON_STDERR()
     {
-        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extension_repos":"someone/tools"}""");
+        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extensions":{"repos":"someone/tools"}}""");
         var (exit, _, err) = Words(AtATerminal, NoFetch, "repo", "list");
         Assert.Equal(2, exit);
-        Assert.Contains("\"extension_repos\" with the wrong type", err);
+        Assert.Contains("\"extensions.repos\" with the wrong type", err);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class ExtensionsCommandTests : IDisposable
     public void A_PIPE_AT_A_CONSOLE_PRINTS_THE_PLAIN_ROWS_WITH_NO_INK()
     {
         PlantHang();
-        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extensions_off":["hang"]}""");
+        WriteConfig("""{"endpoints":{},"default_endpoint":"local","extensions":{"off":["hang"]}}""");
 
         var (exit, output) = Run(false, AtATerminal);
 
@@ -311,7 +311,7 @@ public sealed class ExtensionsCommandTests : IDisposable
     //quill installed from someone/tools with its settings beside it, the repository added
     private void PlantQuill()
     {
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","extension_repos":["someone/tools"]}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","extensions":{"repos":["someone/tools"]}}""");
         var dir = Directory.CreateDirectory(Path.Combine(_home, "extensions")).FullName;
         File.WriteAllText(Path.Combine(dir, "quill.csx"), "//quill\n");
         File.WriteAllText(Path.Combine(dir, "quill.json"), "{}");

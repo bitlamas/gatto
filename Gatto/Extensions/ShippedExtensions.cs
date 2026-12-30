@@ -114,6 +114,8 @@ public static class ShippedExtensions
         "1d56f684cd3868094f6668ac49a39d96abeb41d0eafe99dff452147b4b40f469",
         //web_search.csx while web_fetch gave a page with nothing to read a size of 1 KB
         "eaad2d32fce3b0ce6029f453447545338eee62353c7b7814497480696566367f",
+        //web_search.csx while it read the tavily key as apiKey, a name gatto.json now refuses
+        "8c93b50793ea144c3c9781f75b571b29cc9cedfd35acc5c5da3df36fb65a4ba1",
     };
 
     //hashes of superseded shipped revisions, an unmodified copy that matches one is safely overwritten by the current text

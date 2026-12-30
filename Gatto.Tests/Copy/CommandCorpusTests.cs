@@ -83,7 +83,7 @@ public class CommandCorpusTests : IDisposable
         File.WriteAllText(Path.Combine(dir, "late.csx"), "var b = 2;\n");
         Support.AcceptedHome.AcceptAll(_d.Home);
         File.WriteAllText(Path.Combine(_d.Home, "gatto.json"),
-            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","glyphs":"unicode","extensions_off":["late"]}""");
+            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","glyphs":"unicode","extensions":{"off":["late"]}}""");
         CopyGolden.Check($"extensions-rows-{mode}", CorpusDriver.Frame(_d.Run(mode, "extensions")));
     }
 
@@ -112,7 +112,7 @@ public class CommandCorpusTests : IDisposable
     public void EXTENSIONS_REPO_LIST()
     {
         File.WriteAllText(Path.Combine(_d.Home, "gatto.json"),
-            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","glyphs":"unicode","extension_repos":["someone/tools","other/kit"]}""");
+            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","glyphs":"unicode","extensions":{"repos":["someone/tools","other/kit"]}}""");
         CopyGolden.Check("extensions-repo-list", CorpusDriver.Frame(_d.Run(CorpusMode.Dark, "extensions", "repo", "list")));
     }
 

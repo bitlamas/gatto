@@ -108,7 +108,7 @@ public sealed class LaunchPicksAServerTests : IDisposable
         var role = defaultRole is null ? "" : $",\"default_role\":\"{defaultRole}\"";
         var local = baseUrl is null ? "{}" : "{\"base_url\":\"" + baseUrl + "\"}";
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            "{\"endpoints\":{\"local\":" + local + "},\"default_endpoint\":\"local\",\"default_model\":\"" + defaultModel + "\",\"llama_server\":" + binary + role + "}");
+            "{\"endpoints\":{\"local\":" + local + "},\"defaults\":{\"local\":{\"model\":\"" + defaultModel + "\"}},\"default_endpoint\":\"local\",\"llama_server\":" + binary + role + "}");
     }
 
     private void Role(string name, string model)

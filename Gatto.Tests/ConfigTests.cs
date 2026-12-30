@@ -32,9 +32,9 @@ public class ConfigTests : IDisposable
         GattoHome.EnsureInitialized(_home);
         var json = File.ReadAllText(Path.Combine(_home, "gatto.json"));
         using var doc = JsonDocument.Parse(json);
-        Assert.False(doc.RootElement.TryGetProperty("default_model", out _),
+        Assert.False(doc.RootElement.TryGetProperty("defaults", out _),
             "a fresh home must be explicitly unconfigured, not wrongly configured (spec 5.1)");
-        //the scaffold keeps its starter local endpoint even with no default_model
+        //the scaffold keeps its starter local endpoint even with no default model
         Assert.True(doc.RootElement.TryGetProperty("endpoints", out var eps));
         Assert.True(eps.TryGetProperty("local", out _));
     }
@@ -71,7 +71,7 @@ public class ConfigTests : IDisposable
     [Fact]
     public void Mouse_and_wheel_lines_parse()
     {
-        WriteReasoningConfig(",\"mouse\":false,\"wheel_lines\":5");
+        WriteReasoningConfig(",\"mouse\":{\"enabled\":false,\"wheel_lines\":5}");
         var c = GattoConfig.Load(_home);
         Assert.False(c.Mouse);
         Assert.Equal(5, c.WheelLines);
@@ -80,21 +80,21 @@ public class ConfigTests : IDisposable
     [Fact]
     public void Wheel_lines_below_1_throws()
     {
-        WriteReasoningConfig(",\"wheel_lines\":0");
+        WriteReasoningConfig(",\"mouse\":{\"wheel_lines\":0}");
         Assert.Throws<GattoConfigException>(() => GattoConfig.Load(_home));
     }
 
     [Fact]
     public void Mouse_wrong_type_throws()
     {
-        WriteReasoningConfig(",\"mouse\":\"yes\"");
+        WriteReasoningConfig(",\"mouse\":{\"enabled\":\"yes\"}");
         Assert.Throws<GattoConfigException>(() => GattoConfig.Load(_home));
     }
 
     [Fact]
     public void Mouse_true_with_alt_screen_false_is_NOT_an_error()   //this combination is legal and simply gives no mouse, so loading must not throw.
     {
-        WriteReasoningConfig(",\"mouse\":true,\"alt_screen\":false");
+        WriteReasoningConfig(",\"mouse\":{\"enabled\":true},\"alt_screen\":false");
         var c = GattoConfig.Load(_home);
         Assert.True(c.Mouse);
         Assert.False(c.AltScreen);
@@ -152,21 +152,21 @@ public class ConfigTests : IDisposable
     [Fact]
     public void Copy_on_select_parses()
     {
-        WriteReasoningConfig(",\"copy_on_select\":true");
+        WriteReasoningConfig(",\"mouse\":{\"copy_on_select\":true}");
         Assert.True(GattoConfig.Load(_home).CopyOnSelect);
     }
 
     [Fact]
     public void Copy_on_select_wrong_type_throws()
     {
-        WriteReasoningConfig(",\"copy_on_select\":\"yes\"");
+        WriteReasoningConfig(",\"mouse\":{\"copy_on_select\":\"yes\"}");
         Assert.Throws<GattoConfigException>(() => GattoConfig.Load(_home));
     }
 
     [Fact]
     public void Copy_on_select_true_with_mouse_false_is_NOT_an_error()   //the pair is legal, and copy-on-select is simply a no-op when the mouse is off.
     {
-        WriteReasoningConfig(",\"copy_on_select\":true,\"mouse\":false");
+        WriteReasoningConfig(",\"mouse\":{\"copy_on_select\":true,\"enabled\":false}");
         var c = GattoConfig.Load(_home);
         Assert.True(c.CopyOnSelect);
         Assert.False(c.Mouse);
@@ -242,13 +242,13 @@ public class ConfigTests : IDisposable
     }
 
     [Theory]
-    [InlineData("on")]
-    [InlineData("off")]
-    public void Load_parses_think_default(string value)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Load_parses_think_default(bool value)
     {
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            "{\"endpoints\":{\"local\":{\"base_url\":\"http://x\"}},\"default_endpoint\":\"local\",\"think\":\"" + value + "\"}");
+            "{\"endpoints\":{\"local\":{\"base_url\":\"http://x\"}},\"default_endpoint\":\"local\",\"think\":" + (value ? "true" : "false") + "}");
         Assert.Equal(value, GattoConfig.Load(_home).Think);
     }
 
@@ -284,7 +284,7 @@ public class ConfigTests : IDisposable
     {
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            "{\"endpoints\":{\"local\":{\"base_url\":\"http://x\"}},\"default_endpoint\":\"local\",\"dump_on_exit\":true}");
+            "{\"endpoints\":{\"local\":{\"base_url\":\"http://x\"}},\"default_endpoint\":\"local\",\"on_exit\":{\"dump\":true}}");
         Assert.True(GattoConfig.Load(_home).DumpOnExit);
     }
 
@@ -295,7 +295,7 @@ public class ConfigTests : IDisposable
         GattoHome.EnsureInitialized(_home);
         Assert.False(GattoConfig.Load(_home).StopServerOnExit);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            """{"endpoints":{"local":{"base_url":"http://x"}},"default_endpoint":"local","stop_server_on_exit":true}""");
+            """{"endpoints":{"local":{"base_url":"http://x"}},"default_endpoint":"local","on_exit":{"stop_server":true}}""");
         Assert.True(GattoConfig.Load(_home).StopServerOnExit);
     }
 
@@ -304,9 +304,9 @@ public class ConfigTests : IDisposable
     {
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            """{"endpoints":{"local":{"base_url":"http://x"}},"default_endpoint":"local","stop_server_on_exit":"yes"}""");
+            """{"endpoints":{"local":{"base_url":"http://x"}},"default_endpoint":"local","on_exit":{"stop_server":"yes"}}""");
         var ex = Assert.Throws<GattoConfigException>(() => GattoConfig.Load(_home));
-        Assert.Contains("stop_server_on_exit", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("on_exit.stop_server", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -352,8 +352,8 @@ public class ConfigTests : IDisposable
 
     [Theory]
     [InlineData("", false, false)]
-    [InlineData(",\"inbox\":true", true, false)]
-    [InlineData(",\"inbox\":false,\"inbox_pause\":true", false, true)]
+    [InlineData(",\"inbox\":{\"enabled\":true}", true, false)]
+    [InlineData(",\"inbox\":{\"enabled\":false,\"pause\":true}", false, true)]
     public void THE_INBOX_KEYS_ARE_READ_AND_ABSENT_IS_OFF(string fragment, bool inbox, bool pause)
     {
         var config = LoadWith(fragment);
@@ -362,32 +362,32 @@ public class ConfigTests : IDisposable
     }
 
     [Theory]
-    [InlineData("\"inbox\":\"yes\"", "inbox")]
-    [InlineData("\"inbox_pause\":1", "inbox_pause")]
+    [InlineData("\"inbox\":{\"enabled\":\"yes\"}", "inbox.enabled")]
+    [InlineData("\"inbox\":{\"pause\":1}", "inbox.pause")]
     public void THE_INBOX_KEYS_OF_THE_WRONG_TYPE_ARE_REFUSED_BY_NAME(string fragment, string key)
     {
         Directory.CreateDirectory(_home);
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
             """{"endpoints":{"local":{"base_url":"http://x"}},"default_endpoint":"local",""" + fragment + "}");
         var ex = Assert.Throws<GattoConfigException>(() => GattoConfig.Load(_home));
-        Assert.Contains($"\"{key}\"", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(key, ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void EXTENSIONS_OFF_IS_READ_AS_SOURCE_NAMES_AND_ABSENT_IS_EMPTY()
     {
-        Assert.Equal(["cards", "web_search"], LoadWith(",\"extensions_off\":[\"cards\",\"web_search\"]").ExtensionsOff);
+        Assert.Equal(["cards", "web_search"], LoadWith(",\"extensions\":{\"off\":[\"cards\",\"web_search\"]}").ExtensionsOff);
         Assert.Empty(LoadWith("").ExtensionsOff!);
     }
 
     [Theory]
-    [InlineData("\"extensions_off\":\"cards\"")]
-    [InlineData("\"extensions_off\":[7]")]
-    [InlineData("\"extensions_off\":[\"\"]")]
+    [InlineData("\"extensions\":{\"off\":\"cards\"}")]
+    [InlineData("\"extensions\":{\"off\":[7]}")]
+    [InlineData("\"extensions\":{\"off\":[\"\"]}")]
     public void EXTENSIONS_OFF_OF_THE_WRONG_SHAPE_IS_REFUSED_BY_NAME(string fragment)
     {
         var ex = Assert.Throws<GattoConfigException>(() => LoadWith("," + fragment));
-        Assert.Contains("extensions_off", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("extensions.off", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -650,16 +650,6 @@ public class ConfigTests : IDisposable
     }
 
     [Fact]
-    public void Load_rejects_wrong_typed_default_model()
-    {
-        Directory.CreateDirectory(_home);
-        File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            "{\"endpoints\":{\"local\":{\"base_url\":\"http://x\"}},\"default_endpoint\":\"local\",\"default_model\":1235}");
-        var ex = Assert.Throws<GattoConfigException>(() => GattoConfig.Load(_home));
-        Assert.Equal("gatto.json has a \"default_model\" with the wrong type — must be a string", ex.Message);
-    }
-
-    [Fact]
     public void Load_rejects_reserved_key_in_endpoint_thinking_map_value()
     {
         Directory.CreateDirectory(_home);
@@ -724,17 +714,6 @@ public class ConfigTests : IDisposable
         Assert.Equal("dark", cfg.Theme);
     }
 
-    [Theory]
-    [InlineData("\"off\"")] [InlineData("\"on\"")] [InlineData("\"sideways\"")] [InlineData("true")] [InlineData("1")]
-    public void Load_regions_key_accepted_and_ignored_regardless_of_value(string rawValue)
-    {
-        //the regions key is inert, any old gatto.json with that key of any value or type must load rather than fail startup
-        Directory.CreateDirectory(_home);
-        File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $"{{\"endpoints\":{{\"local\":{{\"base_url\":\"http://x\"}}}},\"default_endpoint\":\"local\",\"regions\":{rawValue}}}");
-        GattoConfig.Load(_home);   //the key stays in the allowlist here, and is simply never read.
-    }
-
     private GattoConfig LoadWith(string extra)
     {
         Directory.CreateDirectory(_home);
@@ -756,7 +735,7 @@ public class ConfigTests : IDisposable
     public void Search_full_section_parses()
     {
         var cfg = LoadWith(
-            ""","search":{"providers":["searxng","ddg","tavily"],"tavily":{"apiKey":"test-key-x"},"searxng":{"url":"http://10.0.0.50:8888/"}}""");
+            ""","search":{"providers":["searxng","ddg","tavily"],"tavily":{"api_key":"test-key-x"},"searxng":{"url":"http://10.0.0.50:8888/"}}""");
         Assert.Equal(new[] { "searxng", "ddg", "tavily" }, cfg.Search.Providers);
         Assert.Equal("test-key-x", cfg.Search.TavilyApiKey);
         Assert.Equal("http://10.0.0.50:8888/", cfg.Search.SearxngUrl);
@@ -765,7 +744,7 @@ public class ConfigTests : IDisposable
     [Fact]
     public void Search_providers_absent_defaults_to_ddg_but_settings_still_parse()
     {
-        var cfg = LoadWith(""","search":{"tavily":{"apiKey":"test-key-x"}}""");
+        var cfg = LoadWith(""","search":{"tavily":{"api_key":"test-key-x"}}""");
         Assert.Equal(new[] { "ddg" }, cfg.Search.Providers);
         Assert.Equal("test-key-x", cfg.Search.TavilyApiKey);
     }
@@ -774,13 +753,13 @@ public class ConfigTests : IDisposable
     [InlineData(""","search":{"providers":["bing"]}""", "invalid provider")]
     [InlineData(""","search":{"providers":[]}""", "must not be empty")]
     [InlineData(""","search":{"providers":["ddg","ddg"]}""", "listed twice")]
-    [InlineData(""","search":{"providers":["tavily"]}""", "search.tavily.apiKey")]
+    [InlineData(""","search":{"providers":["tavily"]}""", "search.tavily.api_key")]
     [InlineData(""","search":{"providers":["searxng"]}""", "search.searxng.url")]
     [InlineData(""","search":{"searxng":{"url":"not-a-url"},"providers":["searxng"]}""", "absolute http(s)")]
     [InlineData(""","search":{"banana":1}""", "unknown key")]
     [InlineData(""","search":3""", "wrong type")]
     [InlineData(""","search":{"providers":"ddg"}""", "must be an array")]
-    [InlineData(""","search":{"tavily":{"apiKey":7},"providers":["tavily"]}""", "wrong type")]
+    [InlineData(""","search":{"tavily":{"api_key":7},"providers":["tavily"]}""", "wrong type")]
     public void Search_invalid_sections_throw_friendly(string extra, string fragment)
     {
         var ex = Assert.Throws<GattoConfigException>(() => LoadWith(extra));

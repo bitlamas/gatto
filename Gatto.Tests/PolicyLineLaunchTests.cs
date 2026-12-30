@@ -61,7 +61,7 @@ public class PolicyLineLaunchTests : IDisposable
 
     private void WriteConfig(FakeOpenAiServer server, string? defaultRole = null) =>
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"{{{(defaultRole is null ? "" : $",\"default_role\":\"{defaultRole}\"")}}}}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"{{{(defaultRole is null ? "" : $",\"default_role\":\"{defaultRole}\"")}}}}""");
 
     private void WriteRole(string name, string json) =>
         File.WriteAllText(Path.Combine(_home, "roles", $"{name}.json"), json);

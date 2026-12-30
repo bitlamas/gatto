@@ -47,7 +47,7 @@ public class SessionPrefixTests : IDisposable
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         Environment.CurrentDirectory = _cwd;
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         server.Enqueue(new FakeResponse(Frames: [Chunk("{\"content\":\"ok\"}"), Chunk("{}", finish: "stop"), "data: [DONE]\n\n"]));
         Console.SetOut(new StringWriter());
         Console.SetIn(new StringReader("hello\n/quit\n"));
@@ -120,7 +120,7 @@ public class SessionPrefixTests : IDisposable
     {
         Environment.CurrentDirectory = _cwd;
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"default_endpoint":"local","default_model":"test-model"}""");
+            """{"endpoints":{"local":{"base_url":"http://127.0.0.1:9"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "late.csx"),
             "Gatto.Register(\"late_tool\", \"l\", \"{\\\"type\\\":\\\"object\\\"}\", async (args, ctx, ct) => new Gatto.Core.Tools.ToolResult(\"late\"));\n");

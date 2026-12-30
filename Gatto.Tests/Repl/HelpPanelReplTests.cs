@@ -19,7 +19,7 @@ public sealed class HelpPanelReplTests : IDisposable
     {
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         _cwd = Directory.CreateDirectory(Path.Combine(_home, "project")).FullName;
-        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{},"default_endpoint":"local","extensions_off":["late"]}""");
+        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{},"default_endpoint":"local","extensions":{"off":["late"]}}""");
     }
 
     public void Dispose()
@@ -116,7 +116,7 @@ public sealed class HelpPanelReplTests : IDisposable
     private string[]? OffInFile()
     {
         var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement;
-        return root.TryGetProperty("extensions_off", out var off) ? [.. off.EnumerateArray().Select(e => e.GetString()!)] : null;
+        return root.TryGetProperty("extensions", out var x) && x.TryGetProperty("off", out var off) ? [.. off.EnumerateArray().Select(e => e.GetString()!)] : null;
     }
 
     //a panel reads its last key without sampling, as every modal does, so the test samples once that key has left and the composer gets the next
@@ -336,7 +336,7 @@ public sealed class HelpPanelReplTests : IDisposable
         await run;
     }
 
-    //a Space that reached the setter would take the name out of extensions_off on disk, so the removed row refuses it before
+    //a Space that reached the setter would take the name out of the off list on disk, so the removed row refuses it before
     [Fact]
     public async Task SPACE_ON_A_REMOVED_ROW_CHANGES_NEITHER_THE_FLAG_NOR_THE_FILE()
     {

@@ -259,7 +259,7 @@ public sealed class WebSearchExtensionTests : IDisposable
             return Json(JsonFixture("tavily-search.json"));
         };
         var (search, _, _, _) = Load(handler,
-            """{"providers":["ddg","tavily"],"tavily":{"apiKey":"test-key"}}""");
+            """{"providers":["ddg","tavily"],"tavily":{"api_key":"test-key"}}""");
 
         var result = await search.ExecuteAsync(Args("""{"query":"test query"}"""), new FakeCtx(), default);
 
@@ -277,7 +277,7 @@ public sealed class WebSearchExtensionTests : IDisposable
     {
         var handler = new ScriptedHandler { Responder = _ => Html(LiveFixture) };
         var (search, _, _, _) = Load(handler,
-            """{"providers":["ddg","tavily"],"tavily":{"apiKey":"test-key"}}""");
+            """{"providers":["ddg","tavily"],"tavily":{"api_key":"test-key"}}""");
 
         var result = await search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default);
 
@@ -293,7 +293,7 @@ public sealed class WebSearchExtensionTests : IDisposable
             ? Html("<html><body>nothing here</body></html>")
             : Json("""{"results":[]}""");
         var (search, _, _, _) = Load(handler,
-            """{"providers":["ddg","tavily"],"tavily":{"apiKey":"test-key"}}""");
+            """{"providers":["ddg","tavily"],"tavily":{"api_key":"test-key"}}""");
 
         var result = await search.ExecuteAsync(Args("""{"query":"zq"}"""), new FakeCtx(), default);
 
@@ -310,7 +310,7 @@ public sealed class WebSearchExtensionTests : IDisposable
             ? Html(ChallengeFixture)
             : new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("") };
         var (search, _, _, _) = Load(handler,
-            """{"providers":["ddg","tavily"],"tavily":{"apiKey":"bad-key"}}""");
+            """{"providers":["ddg","tavily"],"tavily":{"api_key":"bad-key"}}""");
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default));
@@ -318,7 +318,7 @@ public sealed class WebSearchExtensionTests : IDisposable
         Assert.Contains("web_search failed", ex.Message);
         Assert.Contains("ddg: bot-check challenge", ex.Message);
         Assert.Contains("tavily: ", ex.Message);
-        Assert.Contains("check search.tavily.apiKey", ex.Message);
+        Assert.Contains("check search.tavily.api_key", ex.Message);
     }
 
     [Fact]

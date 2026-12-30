@@ -51,7 +51,7 @@ public sealed class MouseController(
         switch (e.Kind)
         {
             case MouseKind.Wheel:
-                //scale by wheel_lines first and divide by the wheel delta, keeping the leftover for the next notch
+                //scale by mouse.wheel_lines first and divide by the wheel delta, keeping the leftover for the next notch
                 _wheelAccum += e.WheelDelta * wheelLines;
                 var wheelLinesResolved = _wheelAccum / WheelDelta;
                 _wheelAccum %= WheelDelta;

@@ -39,7 +39,7 @@ internal static class SetupRunner
                 //the home is created at the first real write, so leaving the wizard before one leaves no home behind. it is idempotent, so the later apply sites inherit it
                 Gatto.Core.Home.GattoHome.EnsureInitialized(h);
 
-                //both paths apply here, since prove-it reads the config from disk and must read one this run wrote. default_model is written by the apply that creates the model, so a run that leaves at the check still points at something
+                //both paths apply here, since prove-it reads the config from disk and must read one this run wrote. the default model is written by the apply that creates the model, so a run that leaves at the check still points at something
                 if (WriteSetApply.Apply(h, flow.Writes, out var written, out var moveNote) is { } problem)
                 {
                     face.Show(new SetupScreen.Info("write.failed", [problem]));

@@ -16,7 +16,7 @@ public class ConnectProveModelTests : IDisposable
         await using var server = new FakeOpenAiServer();
         File.WriteAllText(Path.Combine(_home, "gatto.json"), $$$"""
             {"endpoints":{"theirs":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"theirs","default_model":"served-x"}
+             "defaults":{"theirs":{"model":"served-x"}},"default_endpoint":"theirs"}
             """);
 
         new LiveSetupProbes(_home, glyphs: GlyphSet.Unicode).ProveIt(modelId: null);

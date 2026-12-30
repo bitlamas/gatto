@@ -76,7 +76,7 @@ public sealed class SkillInvokeReplTests : IDisposable
 
         h.Keys.Line("/new");
         h.Keys.Line("/code-review");
-        Assert.True(await h.UntilAsync(() => h.Saw("done 2"), Waits.Bound), "the invocation after /new never ran");
+        Assert.True(await h.UntilAsync(() => h.Saw("done 2"), Waits.Bound), $"the invocation after /new never ran, {h.Client.Requests.Count} requests, now:\n{h.ScreenText()}\n--- written\n{h.Written()[^Math.Min(2500, h.Written().Length)..]}");
         Assert.True(h.Saw(@"C:\s\code-review\SKILL.md"), "the file was not named again after /new");
         h.Keys.Line("/quit");
         await run;

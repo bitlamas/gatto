@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Gatto.Core.Home;
 using Gatto.Terminal;
 
 namespace Gatto.Cli.Setup;
@@ -14,15 +15,13 @@ internal sealed record SetupInput(IInputSource Source, ConsoleInputMode? Mode, b
             ? new SetupInput(console(), mode(), QuietWheel: false, doubleClickMs())
             : new SetupInput(keys(), null, QuietWheel: true, doubleClickMs());
 
-    //the mouse key of gatto.json, true when the file, its JSON or the value cannot be read as a boolean. the wizard runs before the config loader and repairs a broken file, so nothing here may stop it
+    //mouse.enabled of gatto.json, true when the file, its JSON or the value cannot be read as a boolean. the wizard runs before the config loader and repairs a broken file, so nothing here may stop it
     internal static bool MouseOf(string home)
     {
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(home, "gatto.json")));
-            return doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("mouse", out var m)
-                || m.ValueKind != JsonValueKind.False;
+            return !ConfigSection.TryGet(doc.RootElement, "mouse", "enabled", out var m) || m.ValueKind != JsonValueKind.False;
         }
         catch (Exception) { return true; }
     }

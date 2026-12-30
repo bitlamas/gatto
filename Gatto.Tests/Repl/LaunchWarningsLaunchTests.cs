@@ -42,7 +42,7 @@ public class LaunchWarningsLaunchTests : IDisposable
     private async Task<(string Out, string Err)> LaunchPlain(FakeOpenAiServer server, string stdin = "/quit\n", string configExtra = "")
     {
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"{{{configExtra}}}}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"{{{configExtra}}}}""");
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         Environment.CurrentDirectory = _cwd;
         var stdout = new StringWriter();

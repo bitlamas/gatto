@@ -53,7 +53,7 @@ public class ModelSwitchTests : IDisposable
                 }
               },
               "default_endpoint": "local",
-              "default_model": "{{defaultModel}}"
+              "defaults": { "local": { "model": "{{defaultModel}}" } }
             }
             """;
         File.WriteAllText(Path.Combine(_home, "gatto.json"), json);

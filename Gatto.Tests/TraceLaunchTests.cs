@@ -71,7 +71,7 @@ public sealed class TraceLaunchTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         Environment.CurrentDirectory = _cwd;
         File.WriteAllText(Path.Combine(_cwd, "hello.txt"), "file content 5e2a");

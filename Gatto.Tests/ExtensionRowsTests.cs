@@ -192,7 +192,7 @@ public sealed class ExtensionRowsTests : IDisposable
     [Fact]
     public void THE_DISK_OFF_LIST_IS_READ_FROM_GATTO_JSON_AND_A_BROKEN_FILE_READS_NOTHING_OFF()
     {
-        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"extensions_off":["a","b"]}""");
+        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"extensions":{"off":["a","b"]}}""");
         Assert.Equal(new HashSet<string> { "a", "b" }, ExtensionRows.OffOnDisk(_home));
 
         File.WriteAllText(Path.Combine(_home, "gatto.json"), "{ not json");

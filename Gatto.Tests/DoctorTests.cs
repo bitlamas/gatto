@@ -60,7 +60,7 @@ public class DoctorTests : IDisposable
             {
               "endpoints": { "local": { "base_url": "http://127.0.0.1:{{Port}}" } },
               "default_endpoint": "local",
-              "default_model": "test-model",
+              "defaults": { "local": { "model": "test-model" } },
               "llama_server": "{{llamaServerJson}}",
               "glyphs": "unicode"
             }
@@ -261,28 +261,6 @@ public class DoctorTests : IDisposable
         Assert.Contains("no gatto.json at", line);
     }
 
-    [Fact]
-    public async Task RegionsKeyPresent_IsSilentlyIgnored_AndStaysGreen()
-    {
-        WriteGreenHome();
-        File.WriteAllText(Path.Combine(_home, "gatto.json"), $$"""
-            {
-              "endpoints": { "local": { "base_url": "http://127.0.0.1:{{Port}}" } },
-              "default_endpoint": "local",
-              "default_model": "test-model",
-              "llama_server": "{{_llamaServerPath.Replace("\\", "\\\\")}}",
-              "regions": "off"
-            }
-            """);
-        var doctor = NewDoctor(HealthyClient());
-        var output = new StringWriter();
-
-        var exit = await doctor.RunAsync(_home, _cwd, output, CancellationToken.None);
-
-        Assert.Equal(0, exit);   //the regions key stays in the allowlist, so a config that carries it still loads
-        Assert.DoesNotContain("regions:", output.ToString());
-    }
-
     //the models line names the weights root, the folder that holds the weight files and the one the user moves
     [Fact]
     public async Task Check3_TheModelsLine_NamesTheWeightsRoot()
@@ -386,7 +364,7 @@ public class DoctorTests : IDisposable
             {
               "endpoints": { "local": {{(baseUrl is null ? "{}" : $"{{ \"base_url\": \"{baseUrl}\" }}")}} },
               "default_endpoint": "local",
-              "default_model": "test-model",
+              "defaults": { "local": { "model": "test-model" } },
               "llama_server": "{{_llamaServerPath.Replace("\\", "\\\\")}}",
               "glyphs": "unicode"
             }
@@ -566,7 +544,7 @@ public class DoctorTests : IDisposable
     public async Task The_server_check_reads_the_local_entry_not_another_endpoints_default()
     {
         File.WriteAllText(Path.Combine(_home, "gatto.json"), """
-            {"endpoints":{"local":{},"r":{"base_url":"https://r.test"}},"default_endpoint":"r","default_model":"remote-model","glyphs":"unicode"}
+            {"endpoints":{"local":{},"r":{"base_url":"https://r.test"}},"defaults":{"r":{"model":"remote-model"}},"default_endpoint":"r","glyphs":"unicode"}
             """);
 
         var output = new StringWriter();
@@ -803,7 +781,7 @@ public class DoctorTests : IDisposable
     [Fact]
     public async Task Check4_A_ROLE_WITH_NO_MODEL_KEY_RESOLVES_VIA_DEFAULT_MODEL_AND_STAYS_GREEN()
     {
-        //a role with no model key resolves through default_model, the same precedence the launch path uses
+        //a role with no model key resolves through the default model, the same precedence the launch path uses
         WriteGreenHome();
         File.WriteAllText(Path.Combine(_home, "roles", "seat.json"), "{}");
         var doctor = NewDoctor(HealthyClient());
@@ -1002,7 +980,7 @@ public class DoctorTests : IDisposable
             {
               "endpoints": { "local": { "base_url": "http://127.0.0.1:{{Port}}" } },
               "default_endpoint": "local",
-              "default_model": "test-model",
+              "defaults": { "local": { "model": "test-model" } },
               "glyphs": "unicode"
             }
             """);
@@ -1366,7 +1344,7 @@ public class DoctorTests : IDisposable
             {
               "endpoints": { "local": { "base_url": "http://127.0.0.1:{{Port}}" } },
               "default_endpoint": "local",
-              "default_model": "test-model",
+              "defaults": { "local": { "model": "test-model" } },
               "llama_server": "{{_llamaServerPath.Replace("\\", "\\\\")}}",
               "memory": { "enabled": false }
             }
@@ -1809,7 +1787,7 @@ public class DoctorTests : IDisposable
 
     private const string ServerEndpointConfig = """
         {"endpoints":{"server":{"base_url":"http://127.0.0.1:59999","context":4096}},
-         "default_endpoint":"server","default_model":"m"}
+         "defaults":{"server":{"model":"m"}},"default_endpoint":"server"}
         """;
 
     [Fact]
@@ -2000,7 +1978,7 @@ public class DoctorTests : IDisposable
             {
               "endpoints": { "local": { "base_url": "http://127.0.0.1:{{Port}}" } },
               "default_endpoint": "local",
-              "default_model": "test-model",
+              "defaults": { "local": { "model": "test-model" } },
               "llama_server": "{{llamaServerJson}}",
               "context_files": { "home": false }
             }

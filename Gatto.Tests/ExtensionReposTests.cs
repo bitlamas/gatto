@@ -59,9 +59,9 @@ public sealed class ExtensionReposTests : IDisposable
     [Fact]
     public void THE_KEY_OF_THE_WRONG_TYPE_IS_A_CONFIG_ERROR()
     {
-        WriteConfig("\"extension_repos\":\"someone/tools\"");
+        WriteConfig("\"extensions\":{\"repos\":\"someone/tools\"}");
         var ex = Assert.Throws<GattoConfigException>(() => GattoConfig.Load(_home));
-        Assert.Equal("gatto.json has an \"extension_repos\" with the wrong type, it must be a list of repositories", ex.Message);
+        Assert.Equal("gatto.json has an \"extensions.repos\" with the wrong type, it must be a list of repositories", ex.Message);
     }
 
     [Theory]
@@ -70,25 +70,25 @@ public sealed class ExtensionReposTests : IDisposable
     [InlineData("3")]
     public void AN_ENTRY_THAT_IS_NO_SHORT_FORM_IS_A_CONFIG_ERROR(string entry)
     {
-        WriteConfig("\"extension_repos\":[" + entry + "]");
+        WriteConfig("\"extensions\":{\"repos\":[" + entry + "]}");
         var ex = Assert.Throws<GattoConfigException>(() => GattoConfig.Load(_home));
-        Assert.Equal("gatto.json has an \"extension_repos\" entry that is not <owner>/<repo>: " + entry, ex.Message);
+        Assert.Equal("gatto.json has an \"extensions.repos\" entry that is not <owner>/<repo>: " + entry, ex.Message);
     }
 
     [Fact]
     public void THE_KEY_LOADS_FOLDED_TO_LOWER_CASE()
     {
-        WriteConfig("\"extension_repos\":[\"Someone/Tools\",\"other/x\"]");
+        WriteConfig("\"extensions\":{\"repos\":[\"Someone/Tools\",\"other/x\"]}");
         Assert.Equal(["someone/tools", "other/x"], GattoConfig.Load(_home).ExtensionRepos);
     }
 
     [Fact]
     public void A_PROJECT_FILE_HOLDING_THE_KEY_IS_REFUSED()
     {
-        File.WriteAllText(Path.Combine(_home, ProjectFileConfig.FileName), "{\"extension_repos\":[\"someone/tools\"]}");
+        File.WriteAllText(Path.Combine(_home, ProjectFileConfig.FileName), "{\"extensions\":{\"repos\":[\"someone/tools\"]}}");
         var ex = Assert.Throws<GattoConfigException>(() => ProjectFileConfig.TryReadCompat(_home));
         Assert.Contains("unknown key", ex.Message);
-        Assert.Contains("extension_repos", ex.Message);
+        Assert.Contains("extensions", ex.Message);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class ExtensionReposTests : IDisposable
     [Fact]
     public void THE_ORIGIN_IS_GATTO_THE_REPOSITORY_OR_BLANK()
     {
-        WriteConfig("\"extension_repos\":[\"someone/tools\"]");
+        WriteConfig("\"extensions\":{\"repos\":[\"someone/tools\"]}");
         var shipped = Plant("shipped", "var s = 1;\n");
         Plant("quill", "var q = 1;\n");
         Plant("mine", "var m = 1;\n");
@@ -159,7 +159,7 @@ public sealed class ExtensionReposTests : IDisposable
     [Fact]
     public void AN_EDITED_FILE_HAS_NO_ORIGIN()
     {
-        WriteConfig("\"extension_repos\":[\"someone/tools\"]");
+        WriteConfig("\"extensions\":{\"repos\":[\"someone/tools\"]}");
         Plant("quill", "var q = 2;\n");
         InstalledRecord.Write(_home, e => e["quill"] = new Installed("someone/tools", Sha("var q = 1;\n")));
         Assert.Null(Assert.Single(Rows()).Origin);
@@ -177,7 +177,7 @@ public sealed class ExtensionReposTests : IDisposable
     [Fact]
     public void A_RECORD_THAT_DOES_NOT_READ_BLANKS_EVERY_ORIGIN()
     {
-        WriteConfig("\"extension_repos\":[\"someone/tools\"]");
+        WriteConfig("\"extensions\":{\"repos\":[\"someone/tools\"]}");
         Plant("shipped", "var s = 1;\n");
         File.WriteAllText(InstalledRecord.PathIn(_home), "not json");
         var vetted = new HashSet<string> { ExtensionDiscovery.ContentHash(ExtensionDiscovery.Discover(Dir).Single()) };
@@ -223,7 +223,7 @@ public sealed class ExtensionReposTests : IDisposable
     [Fact]
     public async Task REPO_ADD_OF_ONE_ALREADY_ADDED_FETCHES_NOTHING()
     {
-        WriteConfig("\"extension_repos\":[\"someone/tools\"]");
+        WriteConfig("\"extensions\":{\"repos\":[\"someone/tools\"]}");
         var a = Serving(Index());
         var r = await Add("SOMEONE/tools", a);
         Assert.Equal(["someone/tools is already added"], Words(r));
@@ -296,7 +296,7 @@ public sealed class ExtensionReposTests : IDisposable
     [InlineData(false, true)]
     public async Task REPO_ADD_AND_REMOVE_ARE_REFUSED_UNDER_EITHER_FACT(bool session, bool stdin)
     {
-        WriteConfig("\"extension_repos\":[\"other/x\"]");
+        WriteConfig("\"extensions\":{\"repos\":[\"other/x\"]}");
         var before = Snapshot();
         var a = Serving(Index());
         Assert.Equal(RepoOutcome.Refused, (await Add("someone/tools", a, session, stdin)).Outcome);
@@ -308,7 +308,7 @@ public sealed class ExtensionReposTests : IDisposable
     [Fact]
     public void REPO_REMOVE_TAKES_THE_KEY_AND_LEAVES_THE_FILES_AND_THE_RECORD()
     {
-        WriteConfig("\"extension_repos\":[\"someone/tools\",\"other/x\"]");
+        WriteConfig("\"extensions\":{\"repos\":[\"someone/tools\",\"other/x\"]}");
         var file = Plant("quill", "var q = 1;\n");
         InstalledRecord.Write(_home, e => e["quill"] = new Installed("someone/tools", Sha("var q = 1;\n")));
         var record = File.ReadAllText(InstalledRecord.PathIn(_home));
@@ -335,7 +335,7 @@ public sealed class ExtensionReposTests : IDisposable
     {
         Assert.Equal(["no repository added"], Words(ExtensionRepos.RepoList(_home)));
         Assert.Empty(Directory.EnumerateFileSystemEntries(_home));
-        WriteConfig("\"extension_repos\":[\"someone/tools\",\"other/x\"]");
+        WriteConfig("\"extensions\":{\"repos\":[\"someone/tools\",\"other/x\"]}");
         Assert.Equal(["someone/tools", "other/x"], Words(ExtensionRepos.RepoList(_home)));
     }
 }

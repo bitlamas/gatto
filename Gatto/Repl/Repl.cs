@@ -104,7 +104,7 @@ public sealed partial class Repl(
     Action? updateCounted = null,   //writes the update note's count, run once at the first line a person types
     string? wildNotice = null,   //wild on or forbidden at this launch, which a resume says for itself
     bool inbox = false,   //the home's inbox key: open the seat's inbox at launch and again at /new, the letters present held until the first typed message
-    bool inboxPause = false,   //the home's inbox_pause key: every inbox this session opens pauses after K letters with no typed message
+    bool inboxPause = false,   //the home's inbox.pause key: every inbox this session opens pauses after K letters with no typed message
     string? servedNotice = null,   //the launch found a server holding something other than the default, and the launch screen goes unread once a server is up
     //the launch lines in arrival order, said after the banner: the sink's warnings on the rich face only, the wild notice on both. null says none
     IReadOnlyList<string>? launchWarnings = null,

@@ -33,7 +33,7 @@ internal static class AuditionCommand
             var config = GattoConfig.Load(home);
             var modelId = args.Target ?? config.DefaultModel
                 ?? throw new GattoConfigException(
-                    "gatto audition <model>: no model given and no \"default_model\" set in gatto.json");
+                    $"gatto audition <model>: no model given and no defaults.{config.DefaultEndpoint}.model set in gatto.json");
 
             //the theme and Sanitize enter here, since Cli may reach Repl and Roles takes both as parameters so it never does
             var theme = CommandBanner.Chrome(home);   //output-only detection, so a redirect to a file stays byte-pure with one line per task

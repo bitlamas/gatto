@@ -350,7 +350,7 @@ internal sealed partial class SetupFlow
         Writes = Writes with
         {
             UpsertEndpoint = new WriteSet.Endpoint(endpointName, _connectBaseUrl!, _connectContext),
-            //the connect endpoint resolves through the cloud branch, where default_model is a verbatim model string. do not turn this into a model lookup
+            //the connect endpoint resolves through the cloud branch, where the default model is a verbatim model string. do not turn this into a model lookup
             DefaultEndpoint = endpointName,
             DefaultModel = modelId,
         };

@@ -463,11 +463,14 @@ public class UpdateCheckTests : IDisposable
         var security = new UpdateState(Now, "v0.4.2", true);
         banner.Aside = UpdateCheck.Notice(security, UpdateCheck.Line(security, "0.4.1", installed: true)!, note: false);
 
+        //the row has the whole width, so it carries the advice too and wraps
         var drawn = banner.Render(40, theme, g);
-        Assert.Equal(alone + 2, drawn.Count);
+        Assert.True(drawn.Count > alone + 2);
         Assert.Equal(drawn.Count, banner.RowWraps(40, theme, g).Count);
-        Assert.Equal("", drawn[^2]);
-        Assert.Contains("v0.4.2 is a SECURITY release", Plain(drawn[^1]), StringComparison.Ordinal);
+        Assert.Equal("", drawn[alone]);
+        var said = string.Join(" ", drawn.Skip(alone + 1).Select(r => Plain(r).Trim()));
+        Assert.Contains("SECURITY release", said, StringComparison.Ordinal);
+        Assert.Contains("run gatto update", said, StringComparison.Ordinal);
 
         banner.Aside = null;
         Assert.Equal(alone, banner.Render(40, theme, g).Count);

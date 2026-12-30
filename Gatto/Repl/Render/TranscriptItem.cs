@@ -734,7 +734,7 @@ public sealed record CommandEchoItem(IReadOnlyList<string> LogicalRows, ChatMess
     //the blank row and the note's own row under the item, for a note that must be seen and fits no wording, else empty
     private List<RenderedRow> KeptRows(IReadOnlyList<string> rows, int width, Theme theme, GlyphSet? glyphs) =>
         Aside is { Keep: true } aside && Fitting(rows, width) is null
-            ? [new RenderedRow("", false), .. ItemRender.SystemRowsTagged(aside.Least ?? aside.Short, theme, width, glyphs, SystemTone.Warn, SystemPlace.Notice)]
+            ? [new RenderedRow("", false), .. ItemRender.SystemRowsTagged(aside.Short, theme, width, glyphs, SystemTone.Warn, SystemPlace.Notice)]
             : [];
 
     protected override IReadOnlyList<string> RenderBody(int width, Theme theme, GlyphSet? glyphs)

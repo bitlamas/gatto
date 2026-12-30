@@ -177,7 +177,7 @@ public sealed class CheckShellTests : IDisposable
         var result = await new ShellTool().ExecuteAsync(args, _task, CancellationToken.None);
         Assert.True(result.IsError);
         Assert.Contains($"sandbox: writes outside {_task.Root} are refused.", result.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("sandbox_grants", result.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("sandbox.grants", result.Text, StringComparison.Ordinal);
     }
 
     [WindowsFact]
@@ -197,7 +197,7 @@ public sealed class CheckShellTests : IDisposable
     public void A_SESSIONS_REFUSAL_LINE_IS_WHAT_IT_WAS()
     {
         const string refused = "Set-Content : denied UnauthorizedAccessException";
-        Assert.EndsWith("sandbox: writes outside P, the NuGet cache and sandbox_grants are refused.", ShellTool.Compose("", refused, 0, false, "P", ["P"]), StringComparison.Ordinal);
+        Assert.EndsWith("sandbox: writes outside P, the NuGet cache and sandbox.grants are refused.", ShellTool.Compose("", refused, 0, false, "P", ["P"]), StringComparison.Ordinal);
         Assert.EndsWith("sandbox: writes outside P are refused.", ShellTool.Compose("", refused, 0, false, "P", ["P"], scratch: true), StringComparison.Ordinal);
     }
 }

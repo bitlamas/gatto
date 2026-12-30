@@ -38,7 +38,7 @@ internal static class ServeNotice
     public static string ServedElsewhereFromSession(string model, int servedPort, string? sessionUrl) =>
         $"{model} is being served on port {servedPort}, and this session is on {sessionUrl}. Open it with gatto -m {model} in a new session.";
 
-    //the hint when stop_server_on_exit is off, the size is what makes it worth reading. answers null when nothing is running
+    //the hint when on_exit.stop_server is off, the size is what makes it worth reading. answers null when nothing is running
     public static InkedLine? ExitHint(bool serverRunning, long? sizeBytes, Gatto.Terminal.GlyphSet glyphs)
     {
         if (!serverRunning) return null;

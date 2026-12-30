@@ -208,7 +208,7 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
 
     //a wall that cannot shut the sockets with no file names the one a command can do most with, the screen it can type into
     internal static string OnLine(bool x11Open) =>
-        "sandbox on: the shell tool and derivatives cannot write outside the project folder, excluding folders in sandbox_grants and the NuGet cache."
+        "sandbox on: the shell tool and derivatives cannot write outside the project folder, excluding folders in sandbox.grants and the NuGet cache."
         + (x11Open ? " X11 stays reachable on this system." : "");
 
     //the mode cannot be turned off inside the process, so /sandbox off names what turned it on

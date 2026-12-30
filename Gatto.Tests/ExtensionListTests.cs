@@ -20,8 +20,8 @@ public sealed class ExtensionListTests : IDisposable
     }
 
     private void Repos(params string[] repos) => File.WriteAllText(Path.Combine(_home, "gatto.json"),
-        "{\"endpoints\":{\"local\":{\"base_url\":\"http://127.0.0.1:9\"}},\"default_endpoint\":\"local\",\"extension_repos\":["
-        + string.Join(",", repos.Select(r => "\"" + r + "\"")) + "]}");
+        "{\"endpoints\":{\"local\":{\"base_url\":\"http://127.0.0.1:9\"}},\"default_endpoint\":\"local\",\"extensions\":{\"repos\":["
+        + string.Join(",", repos.Select(r => "\"" + r + "\"")) + "]}}");
 
     private static string Entry(string name, string? sha = null, int api = 10, string description = "writes notes", string? licence = "MIT") =>
         "{\"name\":\"" + name + "\",\"sha256\":\"" + (sha ?? BodySha) + "\",\"api\":" + api + ",\"description\":\"" + description + "\""

@@ -1303,7 +1303,7 @@ internal sealed class LiveSetupProbes(string homePath, Gatto.Terminal.GlyphSet g
 
     public string UserProfile() => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    //the id comes in as an argument rather than from default_model, so this proves what the run just built
+    //the id comes in as an argument rather than from the config, so this proves what the run just built
     public ProveOutcome ProveIt(string? modelId,
         IProgress<Gatto.Roles.Audition.AuditionProgress>? progress = null)
     {

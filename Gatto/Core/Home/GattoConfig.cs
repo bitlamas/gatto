@@ -22,6 +22,23 @@ internal static class ConfigSection
         return section;
     }
 
+    //one boolean of a section, the fallback when the section or the key is absent
+    public static bool Flag(JsonElement? section, string name, string key, bool fallback)
+    {
+        if (section is not { } s || !s.TryGetProperty(key, out var v)) return fallback;
+        return v.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? v.GetBoolean()
+            : throw new GattoConfigException($"gatto.json {name}.{key} has the wrong type, it must be a boolean");
+    }
+
+    //one value of a section for a reader that runs without the loader, false when the file holds none or not in that shape
+    public static bool TryGet(JsonElement root, string name, string key, out JsonElement value)
+    {
+        value = default;
+        return root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var section)
+            && section.ValueKind == JsonValueKind.Object && section.TryGetProperty(key, out value);
+    }
+
     //the list of accepted keys appended to every unknown-key refusal, built from the allowlist array so the prose can't drift from it
     public static string Known(string[] allowedKeys) => "known keys: " + string.Join(", ", allowedKeys);
 }
@@ -54,11 +71,11 @@ public sealed record GattoConfig(
     string Reasoning = "collapsed",
     SearchConfig? SearchOrNull = null,
     string? WeightsRoot = null,
-    string? Think = null,
-    //alt_screen false keeps a TTY on the main-screen renderer, and dump_on_exit prints the transcript at exit instead of only the --continue hint
+    bool? Think = null,
+    //alt_screen false keeps a TTY on the main-screen renderer, and on_exit.dump prints the transcript at exit instead of only the --continue hint
     bool AltScreen = true,
     bool DumpOnExit = false,
-    //mouse capture for wheel scroll and click, with wheel_lines per notch, and alt_screen false turns it off silently rather than as an error
+    //mouse capture for wheel scroll and click, with mouse.wheel_lines per notch, and alt_screen false turns it off silently rather than as an error
     bool Mouse = true,
     int WheelLines = 3,
     //auto-copy a selection at drag-release, on top of the Ctrl+C copy, and it stays a silent no-op when mouse is off rather than an error
@@ -101,7 +118,7 @@ public sealed record GattoConfig(
     //the cloned gatto.json root for the extension host's Gatto.Config.Core, null on hand-built instances
     public JsonElement? Raw { get; init; }
 
-    //the default endpoint's model, the meaning default_model always had, so its readers need no change
+    //the default endpoint's model, which a launch with no -m takes
     public string? DefaultModel => ModelDefaultFor(DefaultEndpoint);
 
     public string? ModelDefaultFor(string endpoint) =>
@@ -113,7 +130,7 @@ public sealed record GattoConfig(
 
     //the one statement of what gatto.json accepts, asserted against the schema in both directions, so a key added here needs a schema entry
     internal static readonly string[] TopKeys =
-        { "$schema", "endpoints", "default_endpoint", "default_model", "defaults", "llama_server", "context_files", "theme", "glyphs", "reasoning", "regions", "search", "weights_root", "think", "alt_screen", "dump_on_exit", "stop_server_on_exit", "mouse", "wheel_lines", "copy_on_select", "auto_compact", "deny_reason", "memory", "update_check", "extensions_off", "extension_repos", "default_role", "wild", "inbox", "inbox_pause", "sandbox", "sandbox_grants", "skills" };
+        { "$schema", "endpoints", "default_endpoint", "defaults", "llama_server", "context_files", "theme", "glyphs", "reasoning", "search", "weights_root", "think", "alt_screen", "on_exit", "mouse", "auto_compact", "deny_reason", "memory", "update_check", "extensions", "default_role", "wild", "inbox", "sandbox", "skills" };
     internal static readonly string[] ValidThemes = { "dark", "light", "auto" };
     //the same three-value shape as theme: auto asks the host, the two names answer for it
     internal static readonly string[] ValidGlyphs = { "auto", "unicode", "ascii" };
@@ -123,9 +140,14 @@ public sealed record GattoConfig(
     internal static readonly string[] SkillsKeys = { "list", "parents" };
     internal static readonly string[] SearchKeys = { "providers", "tavily", "searxng" };
     internal static readonly string[] MemoryKeys = { "enabled", "index_budget" };
+    internal static readonly string[] InboxKeys = { "enabled", "pause" };
+    internal static readonly string[] SandboxKeys = { "enabled", "grants" };
+    internal static readonly string[] MouseKeys = { "enabled", "wheel_lines", "copy_on_select" };
+    internal static readonly string[] ExtensionsKeys = { "off", "repos" };
+    internal static readonly string[] OnExitKeys = { "dump", "stop_server" };
     internal static readonly string[] ValidProviders = { "ddg", "tavily", "searxng" };
     //arrays rather than inline comparisons, so the schema has one statement of each key set to match
-    internal static readonly string[] TavilyKeys = { "apiKey" };
+    internal static readonly string[] TavilyKeys = { "api_key" };
     internal static readonly string[] SearxngKeys = { "url" };
 
     public static GattoConfig Load(string homePath)
@@ -245,24 +267,7 @@ public sealed record GattoConfig(
         var defaultEp = root.TryGetProperty("default_endpoint", out var de) && de.ValueKind == JsonValueKind.String
             ? de.GetString()! : throw new GattoConfigException("gatto.json needs default_endpoint");
 
-        string? legacyModel = null;
-        if (root.TryGetProperty("default_model", out var dm) && dm.ValueKind != JsonValueKind.Null)
-        {
-            if (dm.ValueKind != JsonValueKind.String)
-                throw new GattoConfigException("gatto.json has a \"default_model\" with the wrong type — must be a string");
-            legacyModel = dm.GetString();
-        }
-
         var defaults = ReadDefaults(root);
-        //the legacy key is the default endpoint's model, folded in here so every reader sees one table
-        if (legacyModel is not null)
-        {
-            defaults.TryGetValue(defaultEp, out var entry);
-            if (entry?.Model is { } tabled && tabled != legacyModel)
-                throw new GattoConfigException(
-                    $"gatto.json has \"default_model\" '{legacyModel}' and defaults.{defaultEp}.model '{tabled}'; remove one");
-            defaults[defaultEp] = new EndpointDefaults(legacyModel, entry?.Effort);
-        }
 
         string? llamaServer = null;
         if (root.TryGetProperty("llama_server", out var ls))
@@ -331,15 +336,12 @@ public sealed record GattoConfig(
         }
 
         //the session default for a Toggle-capable model's reasoning switch, where absent leaves the server's default and other models ignore it
-        string? think = null;
+        bool? think = null;
         if (root.TryGetProperty("think", out var tk))
         {
-            if (tk.ValueKind != JsonValueKind.String)
-                throw new GattoConfigException("gatto.json has a \"think\" with the wrong type — must be a string");
-            think = tk.GetString()!;
-            if (think is not ("on" or "off"))
-                throw new GattoConfigException(
-                    $"gatto.json has an invalid \"think\": '{think}' — valid values are on, off");
+            if (tk.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw new GattoConfigException("gatto.json has a \"think\" with the wrong type, it must be a boolean");
+            think = tk.GetBoolean();
         }
 
         //the search section is validated at startup, so a provider listed without its settings fails here rather than at the first search
@@ -383,10 +385,10 @@ public sealed record GattoConfig(
                     if (!TavilyKeys.Contains(k.Name))
                         throw new GattoConfigException(
                             $"unknown key in gatto.json search.tavily: {k.Name} — {ConfigSection.Known(TavilyKeys)}");
-                if (tav.TryGetProperty("apiKey", out var ak))
+                if (tav.TryGetProperty("api_key", out var ak))
                 {
                     if (ak.ValueKind != JsonValueKind.String)
-                        throw new GattoConfigException("gatto.json search.tavily.apiKey has the wrong type — must be a string");
+                        throw new GattoConfigException("gatto.json search.tavily.api_key has the wrong type — must be a string");
                     tavilyKey = ak.GetString();
                 }
             }
@@ -411,7 +413,7 @@ public sealed record GattoConfig(
             }
 
             if (providers.Contains("tavily") && string.IsNullOrWhiteSpace(tavilyKey))
-                throw new GattoConfigException("search.providers lists 'tavily' but search.tavily.apiKey is missing");
+                throw new GattoConfigException("search.providers lists 'tavily' but search.tavily.api_key is missing");
             if (providers.Contains("searxng") && string.IsNullOrWhiteSpace(searxngUrl))
                 throw new GattoConfigException("search.providers lists 'searxng' but search.searxng.url is missing");
 
@@ -427,7 +429,7 @@ public sealed record GattoConfig(
             weightsDir = md.GetString();
         }
 
-        //the alt-screen opt-out and dump-on-exit keys
+        //the alt-screen opt-out, then what quitting does
         var altScreen = true;
         if (root.TryGetProperty("alt_screen", out var asc))
         {
@@ -436,21 +438,9 @@ public sealed record GattoConfig(
             altScreen = asc.GetBoolean();
         }
 
-        var dumpOnExit = false;
-        if (root.TryGetProperty("dump_on_exit", out var doe))
-        {
-            if (doe.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has a \"dump_on_exit\" with the wrong type — must be a boolean");
-            dumpOnExit = doe.GetBoolean();
-        }
-
-        var stopServerOnExit = false;
-        if (root.TryGetProperty("stop_server_on_exit", out var ssoe))
-        {
-            if (ssoe.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("""gatto.json has a "stop_server_on_exit" with the wrong type — must be a boolean""");
-            stopServerOnExit = ssoe.GetBoolean();
-        }
+        var onExit = ConfigSection.Read(root, "on_exit", OnExitKeys, "gatto.json");
+        var dumpOnExit = ConfigSection.Flag(onExit, "on_exit", "dump", false);
+        var stopServerOnExit = ConfigSection.Flag(onExit, "on_exit", "stop_server", false);
 
         //the role a bare launch runs, absent means no role, and the launch refuses a name with no file
         string? defaultRole = null;
@@ -471,90 +461,47 @@ public sealed record GattoConfig(
             wildDefault = wd.GetBoolean();
         }
 
-        //the seat's inbox opened at launch and at /new, home only since a project must not arm its own mail
-        var inbox = false;
-        if (root.TryGetProperty("inbox", out var ib))
-        {
-            if (ib.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has an \"inbox\" with the wrong type, it must be a boolean");
-            inbox = ib.GetBoolean();
-        }
-
-        //the pause after K letters with no typed message, off unless the home asks for it
-        var inboxPause = false;
-        if (root.TryGetProperty("inbox_pause", out var ip))
-        {
-            if (ip.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has an \"inbox_pause\" with the wrong type, it must be a boolean");
-            inboxPause = ip.GetBoolean();
-        }
+        //the seat's inbox opened at launch and at /new, home only since a project must not arm its own mail, and the pause after K letters with no typed message
+        var inboxSection = ConfigSection.Read(root, "inbox", InboxKeys, "gatto.json");
+        var inbox = ConfigSection.Flag(inboxSection, "inbox", "enabled", false);
+        var inboxPause = ConfigSection.Flag(inboxSection, "inbox", "pause", false);
 
         //sandbox mode for every launch from this home. a project can turn it on too, never off
-        var sandbox = false;
-        if (root.TryGetProperty("sandbox", out var sb))
-        {
-            if (sb.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has a \"sandbox\" with the wrong type, it must be a boolean");
-            sandbox = sb.GetBoolean();
-        }
+        var sandboxSection = ConfigSection.Read(root, "sandbox", SandboxKeys, "gatto.json");
+        var sandbox = ConfigSection.Flag(sandboxSection, "sandbox", "enabled", false);
 
         //each grant an absolute path to a folder that exists, since a typo would otherwise surface as a refused write mid-session
         var sandboxGrants = new List<string>();
-        if (root.TryGetProperty("sandbox_grants", out var sg))
+        if (sandboxSection is { } sbs && sbs.TryGetProperty("grants", out var sg))
         {
             if (sg.ValueKind != JsonValueKind.Array)
-                throw new GattoConfigException("gatto.json has a \"sandbox_grants\" with the wrong type, it must be a list of folder paths");
+                throw new GattoConfigException("gatto.json has a \"sandbox.grants\" with the wrong type, it must be a list of folder paths");
             foreach (var g in sg.EnumerateArray())
             {
                 if (g.ValueKind != JsonValueKind.String || g.GetString() is not { Length: > 0 } grant
                     || !Path.IsPathFullyQualified(grant) || !Directory.Exists(grant))
-                    throw new GattoConfigException($"gatto.json has a \"sandbox_grants\" entry that is not an existing folder's full path: {g.GetRawText()}");
+                    throw new GattoConfigException($"gatto.json has a \"sandbox.grants\" entry that is not an existing folder's full path: {g.GetRawText()}");
                 sandboxGrants.Add(grant);
             }
         }
 
-        //a list of source names, since turning a script off is gatto's choice and not the script's
-        var extensionsOff = new List<string>();
-        if (root.TryGetProperty("extensions_off", out var eo))
-        {
-            if (eo.ValueKind != JsonValueKind.Array)
-                throw new GattoConfigException("gatto.json has an \"extensions_off\" with the wrong type, it must be a list of extension names");
-            foreach (var name in eo.EnumerateArray())
-            {
-                if (name.ValueKind != JsonValueKind.String || name.GetString() is not { Length: > 0 } off)
-                    throw new GattoConfigException($"gatto.json has an \"extensions_off\" entry that is not an extension name: {name.GetRawText()}");
-                extensionsOff.Add(off);
-            }
-        }
-
+        var extensionsOff = ReadExtensionsOff(root);
         var extensionRepos = ReadExtensionRepos(root);
 
         //mouse capture and the lines per wheel notch, with no cross-validation: mouse true and alt_screen false is a silent no-mouse
-        var mouse = true;
-        if (root.TryGetProperty("mouse", out var ms))
-        {
-            if (ms.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has a \"mouse\" with the wrong type — must be a boolean");
-            mouse = ms.GetBoolean();
-        }
+        var mouseSection = ConfigSection.Read(root, "mouse", MouseKeys, "gatto.json");
+        var mouse = ConfigSection.Flag(mouseSection, "mouse", "enabled", true);
+        //auto-copy on select, silent when the mouse is off
+        var copyOnSelect = ConfigSection.Flag(mouseSection, "mouse", "copy_on_select", false);
 
         var wheelLines = 3;
-        if (root.TryGetProperty("wheel_lines", out var wl))
+        if (mouseSection is { } mss && mss.TryGetProperty("wheel_lines", out var wl))
         {
             if (wl.ValueKind != JsonValueKind.Number || !wl.TryGetInt32(out var wlv))
-                throw new GattoConfigException("gatto.json has a \"wheel_lines\" with the wrong type — must be a number");
+                throw new GattoConfigException("gatto.json has a \"mouse.wheel_lines\" with the wrong type, it must be a number");
             if (wlv < 1)
-                throw new GattoConfigException($"gatto.json has an invalid \"wheel_lines\": {wlv} — must be >= 1");
+                throw new GattoConfigException($"gatto.json has an invalid \"mouse.wheel_lines\": {wlv}, it must be >= 1");
             wheelLines = wlv;
-        }
-
-        //auto-copy on select, boolean like mouse and checked the same way, with no cross-validation
-        var copyOnSelect = false;
-        if (root.TryGetProperty("copy_on_select", out var cos))
-        {
-            if (cos.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has a \"copy_on_select\" with the wrong type — must be a boolean");
-            copyOnSelect = cos.GetBoolean();
         }
 
         //deny_reason, off by default, which lets a Deny be followed by an optional one-line reason for the model
@@ -624,17 +571,33 @@ public sealed record GattoConfig(
         { Raw = root };
     }
 
+    //a list of source names, since turning a script off is gatto's choice and not the script's
+    public static IReadOnlyList<string> ReadExtensionsOff(JsonElement root)
+    {
+        var names = new List<string>();
+        if (ConfigSection.Read(root, "extensions", ExtensionsKeys, "gatto.json") is not { } section || !section.TryGetProperty("off", out var eo)) return names;
+        if (eo.ValueKind != JsonValueKind.Array)
+            throw new GattoConfigException("gatto.json has an \"extensions.off\" with the wrong type, it must be a list of extension names");
+        foreach (var name in eo.EnumerateArray())
+        {
+            if (name.ValueKind != JsonValueKind.String || name.GetString() is not { Length: > 0 } off)
+                throw new GattoConfigException($"gatto.json has an \"extensions.off\" entry that is not an extension name: {name.GetRawText()}");
+            names.Add(off);
+        }
+        return names;
+    }
+
     //the short form alone and folded to lower case, so a url or a stray word is an error at launch and two spellings are one entry
     public static IReadOnlyList<string> ReadExtensionRepos(JsonElement root)
     {
         var repos = new List<string>();
-        if (!root.TryGetProperty("extension_repos", out var er)) return repos;
+        if (ConfigSection.Read(root, "extensions", ExtensionsKeys, "gatto.json") is not { } section || !section.TryGetProperty("repos", out var er)) return repos;
         if (er.ValueKind != JsonValueKind.Array)
-            throw new GattoConfigException("gatto.json has an \"extension_repos\" with the wrong type, it must be a list of repositories");
+            throw new GattoConfigException("gatto.json has an \"extensions.repos\" with the wrong type, it must be a list of repositories");
         foreach (var entry in er.EnumerateArray())
         {
             if (entry.ValueKind != JsonValueKind.String || !Repos.RepoAddress.TryParseShort(entry.GetString(), out var a))
-                throw new GattoConfigException($"gatto.json has an \"extension_repos\" entry that is not <owner>/<repo>: {entry.GetRawText()}");
+                throw new GattoConfigException($"gatto.json has an \"extensions.repos\" entry that is not <owner>/<repo>: {entry.GetRawText()}");
             if (!repos.Contains(a.Text)) repos.Add(a.Text);
         }
         return repos;

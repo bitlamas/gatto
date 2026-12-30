@@ -226,7 +226,7 @@ public sealed record RoleFile(
         return segments.All(s => s != ".." && s.IndexOfAny(invalid) < 0);
     }
 
-    //the override wins, then the role's own model, then gatto.json's default_model, shared so the launch and doctor agree
+    //the override wins, then the role's own model, then gatto.json's default model, shared so the launch and doctor agree
     public static string? EffectiveModel(RoleFile role, string? cliOverride, string? defaultModel) =>
         cliOverride ?? role.Model ?? defaultModel;
 

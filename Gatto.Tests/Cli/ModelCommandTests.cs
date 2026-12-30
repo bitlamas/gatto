@@ -93,7 +93,7 @@ public class ModelCommandTests : IDisposable
             {
               "endpoints": { "local": { "base_url": "http://127.0.0.1:41235" } },
               "default_endpoint": "local",
-              "default_model": "gemma"{{(withEngine ? ",\n  \"llama_server\": " + JsonSerializer.Serialize(engine) : "")}}
+              "defaults": { "local": { "model": "gemma" } }{{(withEngine ? ",\n  \"llama_server\": " + JsonSerializer.Serialize(engine) : "")}}
             }
             """);
     }

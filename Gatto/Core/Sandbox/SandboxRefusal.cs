@@ -22,7 +22,7 @@ internal static class SandboxRefusal
     //a scratch state grants its own folder alone, so its line names neither the NuGet cache nor the grants
     public static string WriteLine(string project, bool scratch = false) => scratch
         ? $"sandbox: writes outside {project} are refused."
-        : $"sandbox: writes outside {project}, the NuGet cache and sandbox_grants are refused.";
+        : $"sandbox: writes outside {project}, the NuGet cache and sandbox.grants are refused.";
 
     public const string RegistryLine = "sandbox: writes to the registry are refused.";
 
@@ -56,7 +56,7 @@ internal static class SandboxRefusal
     }
 
     public static string LinuxWriteLine(string project) =>
-        $"sandbox: writes outside {project}, /tmp, the NuGet cache and sandbox_grants are refused.";
+        $"sandbox: writes outside {project}, /tmp, the NuGet cache and sandbox.grants are refused.";
 
     //a server left running with & is gone before the next command, and the model would look for it
     public const string EndedLine = "sandbox: what a command leaves running ends with it; run a server with background true.";

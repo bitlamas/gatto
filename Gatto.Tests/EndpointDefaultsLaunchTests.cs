@@ -183,7 +183,7 @@ public class EndpointDefaultsLaunchTests : IDisposable
     [Fact]
     public async Task A_local_launch_does_not_read_another_endpoints_legacy_default()
     {
-        WriteConfig("{\"endpoints\":{\"local\":{},\"r\":{\"base_url\":\"https://r.test\"}},\"default_endpoint\":\"r\",\"default_model\":\"remote-model\"}");
+        WriteConfig("{\"endpoints\":{\"local\":{},\"r\":{\"base_url\":\"https://r.test\"}},\"defaults\":{\"r\":{\"model\":\"remote-model\"}},\"default_endpoint\":\"r\"}");
 
         Assert.Equal(2, await GattoApp.RunAsync(new[] { "-e", "local", "-p", "hi" }));
         Assert.Contains("has no model for local endpoint", _err.ToString());

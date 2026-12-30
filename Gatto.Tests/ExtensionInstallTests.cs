@@ -20,11 +20,12 @@ public sealed class ExtensionInstallTests : IDisposable
 
     private const string Endpoint = "\"endpoints\":{\"local\":{\"base_url\":\"http://127.0.0.1:9\"}},\"default_endpoint\":\"local\"";
 
-    private void WriteConfig(params string[] repos) => WriteConfigWith(repos, "");
+    private void WriteConfig(params string[] repos) => WriteConfigWith(repos);
 
-    private void WriteConfigWith(string[] repos, string extra) =>
-        File.WriteAllText(Config, "{" + Endpoint + ",\"extension_repos\":[" + string.Join(",", repos.Select(r => "\"" + r + "\"")) + "]"
-            + (extra.Length > 0 ? "," + extra : "") + "}");
+    private void WriteConfigWith(string[] repos, params string[] off) =>
+        File.WriteAllText(Config, "{" + Endpoint + ",\"extensions\":{\"repos\":[" + Names(repos) + "],\"off\":[" + Names(off) + "]}}");
+
+    private static string Names(string[] names) => string.Join(",", names.Select(n => "\"" + n + "\""));
 
     private static string Sha(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
@@ -250,7 +251,7 @@ public sealed class ExtensionInstallTests : IDisposable
     [Fact]
     public async Task A_SHIPPED_NAME_IS_WRITTEN_FROM_THE_BINARY_AND_FETCHES_NOTHING()
     {
-        WriteConfigWith([], "\"extensions_off\":[\"bundled\"]");
+        WriteConfigWith([], "bundled");
         var host = new Host();
         string? Shipped(string n) => n == "bundled" ? "var b = 1;\nvar c = 2;\n" : null;
         var r = await Add("bundled", host, Shipped);
@@ -279,7 +280,7 @@ public sealed class ExtensionInstallTests : IDisposable
     [Fact]
     public async Task ADD_TAKES_THE_NAME_OUT_OF_EXTENSIONS_OFF_AND_LEAVES_THE_OTHERS()
     {
-        WriteConfigWith(["someone/tools"], "\"extensions_off\":[\"ink\",\"quill\"]");
+        WriteConfigWith(["someone/tools"], "ink", "quill");
         var host = new Host();
         host.Offer("someone/tools", ("quill", Quill));
         await Add("quill", host);
@@ -553,7 +554,7 @@ public sealed class ExtensionInstallTests : IDisposable
     [Fact]
     public void YES_DELETES_THE_SCRIPT_RECORD_SETTINGS_SECRETS_OFF_ENTRY_AND_CACHED_DLL()
     {
-        WriteConfigWith([], "\"extensions_off\":[\"quill\",\"ink\"]");
+        WriteConfigWith([], "quill", "ink");
         Plant("quill.csx");
         Plant("quill.json", "{}");
         Directory.CreateDirectory(Path.Combine(_home, "secrets"));

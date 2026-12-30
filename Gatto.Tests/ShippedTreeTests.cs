@@ -15,8 +15,8 @@ public class ShippedTreeTests
                 ("29333e4da565dab0b21f8892b6e5d1b142eb86207aee13153b093961ab9c4349",
                  6790, "28a86c20c76c376f6ecd52a2e58529e472b9f8a468f5ac6d6111809e5fa8a02c"),
             ["extensions/web_search.csx"] =
-                ("8c93b50793ea144c3c9781f75b571b29cc9cedfd35acc5c5da3df36fb65a4ba1",
-                 12148, "88788cfb89b7f19fb57d1ac152140f6c09cb5a256de0257f78a434e49e822c4c"),
+                ("b23446c130cae4d0395df02331ceb258488e9b3a9f961d9da468eadae6e94564",
+                 12150, "3c5c021848cf66e2ce8f7cffabff638a0e5ca9906fdbec1ab8ca5817a4c8be7e"),
             ["extensions/cards.csx"] =
                 ("93a8babecd5747e6f343e0b4cc3cc3bcf111acdf81d4cba8889732316ba044ad",
                  9028, "0edeefefbed2e9dddb7855634e2f452d086b5a894a5c1a8378ad4f9aa4022606"),
@@ -69,6 +69,26 @@ public class ShippedTreeTests
     [Fact]
     public void THE_ASK_USER_REVISION_BEFORE_THE_PREFIX_CUT_STAYS_VETTED() =>
         Assert.Contains("9ee8205f69c0d04e4c813296350407cde6da00368eedf8aea571c57eb68c3256", ShippedExtensions.VettedContentHashes);
+
+    //a home keeps its installed copy, and the copy before this one looks for the tavily key under a name the config refuses
+    [Fact]
+    public void AN_INSTALLED_WEB_SEARCH_THAT_READS_THE_OLD_TAVILY_NAME_IS_REPLACED_AT_LAUNCH()
+    {
+        const string key = "extensions/web_search.csx";
+        var home = Directory.CreateTempSubdirectory("gatto-shipped-").FullName;
+        try
+        {
+            ShippedExtensions.EnsureWritten(home);
+            var path = Path.Combine(home, "extensions", "web_search.csx");
+            File.WriteAllText(path, File.ReadAllText(path).Replace("api_key", "apiKey", StringComparison.Ordinal));
+            Assert.Equal([key], ShippedExtensions.StaleShippedPaths(home));
+
+            ShippedExtensions.EnsureWritten(home);
+
+            Assert.Equal(ShippedExtensions.Files[key], File.ReadAllText(path));
+        }
+        finally { Directory.Delete(home, recursive: true); }
+    }
 
     //the files as they are in the tree, which is what Windows writes. off Windows a role's example paths differ
     private static readonly Dictionary<string, string> Tree = ShippedExtensions.LoadShipped(windows: true);

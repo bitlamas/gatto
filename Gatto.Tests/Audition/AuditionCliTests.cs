@@ -66,9 +66,7 @@ public class AuditionCliTests : IDisposable
 
         Assert.Equal(2, exit);
         Assert.Contains("audition", err, StringComparison.OrdinalIgnoreCase);
-        Assert.True(err.Contains("default_model", StringComparison.OrdinalIgnoreCase)
-            || err.Contains("model", StringComparison.OrdinalIgnoreCase),
-            $"the message must point somewhere actionable; got: {err}");
+        Assert.Contains("defaults.local.model", err, StringComparison.Ordinal);
         //the refusal throws before the header opens, so stdout stays empty (the finally blank has no header to pair with)
         Assert.Equal(string.Empty, outp);
     }

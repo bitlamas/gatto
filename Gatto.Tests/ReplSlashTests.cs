@@ -1122,7 +1122,7 @@ public class ReplModelSlashTests : IDisposable
         //the picker receives exactly what listModels produced and adds nothing of its own
         Assert.Single(shown!);
         Assert.Equal("qwen", shown![0].Label);
-        //the legend keeps d, since gatto never changes default_model on its own
+        //the legend keeps d, since gatto never changes the default model on its own
     }
 
     //the d key writes the default for the row the cursor was on, so a handler that writes row zero would fail here

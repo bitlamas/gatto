@@ -42,9 +42,10 @@ public class SetupInputTests
 
     [Theory]
     [InlineData("{ not json", true)]
-    [InlineData("""{ "mouse": false }""", false)]
-    [InlineData("""{ "mouse": true }""", true)]
-    [InlineData("""{ "mouse": "yes" }""", true)]
+    [InlineData("""{ "mouse": { "enabled": false } }""", false)]
+    [InlineData("""{ "mouse": { "enabled": true } }""", true)]
+    [InlineData("""{ "mouse": { "enabled": "yes" } }""", true)]
+    [InlineData("""{ "mouse": false }""", true)]
     [InlineData("""[ 1, 2 ]""", true)]
     [InlineData(null, true)]
     public void THE_MOUSE_SETTING_IS_READ_WITHOUT_THE_CONFIG_LOADER(string? json, bool expected)

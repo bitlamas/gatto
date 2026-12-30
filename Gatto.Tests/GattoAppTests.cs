@@ -130,7 +130,13 @@ public class GattoAppTests : IDisposable
         File.WriteAllText(path, node.ToJsonString());
     }
 
-    private void UseDefaultModel(string id) => SetConfigKey("default_model", id);
+    private void UseDefaultModel(string id)
+    {
+        var path = Path.Combine(_home, "gatto.json");
+        var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        node["defaults"] = new System.Text.Json.Nodes.JsonObject { [node["default_endpoint"]!.GetValue<string>()] = new System.Text.Json.Nodes.JsonObject { ["model"] = id } };
+        File.WriteAllText(path, node.ToJsonString());
+    }
 
     private void UseDefaultRole(string name) => SetConfigKey("default_role", name);
 
@@ -849,14 +855,14 @@ public class GattoAppTests : IDisposable
         Assert.DoesNotContain("has no model for local endpoint", msg);
     }
 
-    //the effective model is -m, then the role file, then default_model, resolved before RoleFile.Validate. a role with no model key can still launch
+    //the effective model is -m, then the role file, then the default model, resolved before RoleFile.Validate. a role with no model key can still launch
 
     [Fact]
     public async Task Launch_BareRoleWithDefaultModel_LaunchesUsingConfigModel()
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"cfg-model"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"cfg-model"}},"default_endpoint":"local"}""");
         WriteModel("cfg-model", port: 1235);
         server.Enqueue(Completion("via-default"));
 
@@ -873,8 +879,8 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        //default_model names a model that is not on disk, so a wrong order makes Model.Load throw and the exit becomes 2
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"nonexistent-model"}""");
+        //the default model is one that is not on disk, so a wrong order makes Model.Load throw and the exit becomes 2
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"nonexistent-model"}},"default_endpoint":"local"}""");
         WriteModel("cli-model", port: 1235);
         server.Enqueue(Completion("via-cli"));
 
@@ -909,8 +915,8 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        //default_model names a model that is not on disk, so the role's model must win or the load throws and the exit becomes 2
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"nonexistent-model"}""");
+        //the default model is one that is not on disk, so the role's model must win or the load throws and the exit becomes 2
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"nonexistent-model"}},"default_endpoint":"local"}""");
         WriteModel("role-model", port: 1235);
         WriteRole("seat", """{"model":"role-model"}""");
         server.Enqueue(Completion("via-role"));
@@ -929,7 +935,7 @@ public class GattoAppTests : IDisposable
         await using var server = new FakeOpenAiServer();
         UseHome();
         //only the -m model exists on disk, so this row pins the whole precedence at once
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"nonexistent-default"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"nonexistent-default"}},"default_endpoint":"local"}""");
         WriteModel("cli-model", port: 1235);
         WriteRole("seat", """{"model":"nonexistent-role-model"}""");
         server.Enqueue(Completion("via-cli-full"));
@@ -1153,7 +1159,7 @@ public class GattoAppTests : IDisposable
         //name the endpoint something other than local, which takes the model branch. the stored window is smaller, so a min defect shows
         WriteConfig($$$"""
             {"endpoints":{"cloudy":{"base_url":"{{{server.BaseUrl}}}","context":32768}},
-             "default_endpoint":"cloudy","default_model":"served-model"}
+             "defaults":{"cloudy":{"model":"served-model"}},"default_endpoint":"cloudy"}
             """);
         //the body needs model_path, since the probe returns null without it, and the window sits under default_generation_settings
         server.PropsResponse = new FakeResponse(
@@ -1662,7 +1668,7 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"},"cloudy":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","extensions_off":["web_search","cards"]}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"},"cloudy":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","extensions":{"off":["web_search","cards"]}}""");
 
         var stderr = new StringWriter();
         Console.SetError(stderr);
@@ -1831,7 +1837,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         WriteConfig($$$"""
             {"endpoints":{"cloudy":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"cloudy","default_model":"served-model"}
+             "defaults":{"cloudy":{"model":"served-model"}},"default_endpoint":"cloudy"}
             """);
         arrange?.Invoke();
         server.Enqueue(Completion("ok"));
@@ -1887,7 +1893,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         WriteConfig($$$"""
             {"endpoints":{"cloudy":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"cloudy","default_model":"served-model"}
+             "defaults":{"cloudy":{"model":"served-model"}},"default_endpoint":"cloudy"}
             """);
         server.Enqueue(Completion("ok"));
 
@@ -1907,7 +1913,7 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"qwen-model"}},"default_endpoint":"local"}""");
         var port = new Uri(server.BaseUrl).Port;
         WriteModel("qwen-model", port, "\"auto_serve\":false");
         WriteModel("gemma-model", port, "\"auto_serve\":false");
@@ -1941,7 +1947,7 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"qwen-model"}},"default_endpoint":"local"}""");
         WriteModel("qwen-model", new Uri(server.BaseUrl).Port, "\"auto_serve\":false");
         foreach (var s in skills) HomeSkill(s);
         server.Enqueue(Completion("done"));
@@ -1983,7 +1989,7 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"qwen-model"}},"default_endpoint":"local"}""");
         var port = new Uri(server.BaseUrl).Port;
         WriteModel("qwen-model", port, "\"auto_serve\":false");
         WriteModel("gemma-model", port, "\"auto_serve\":false");
@@ -2011,7 +2017,7 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"qwen-model"}},"default_endpoint":"local"}""");
         WriteModel("qwen-model", new Uri(server.BaseUrl).Port, "\"auto_serve\":false");
         HomeSkill("deploy");
         Directory.CreateDirectory(Path.Combine(_home, "skills", "broken-one"));
@@ -2038,7 +2044,7 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model","glyphs":"unicode"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"qwen-model"}},"default_endpoint":"local","glyphs":"unicode"}""");
         WriteModel("qwen-model", new Uri(server.BaseUrl).Port, "\"auto_serve\":false");
         server.OnNextRequest = () => HomeSkill("dropped-in");
 
@@ -2056,7 +2062,7 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"qwen-model"}},"default_endpoint":"local"}""");
         WriteModel("qwen-model", new Uri(server.BaseUrl).Port, "\"auto_serve\":false");
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "zz_policy.csx"), "Gatto.Policy(\"POLICY-AT-LAUNCH\");");
@@ -2080,7 +2086,7 @@ public class GattoAppTests : IDisposable
     {
         //neither role declares a model, so both use the session's effective model. a stale value would refuse a role that pins nothing
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"defaults":{"local":{"model":"qwen-model"}},"default_endpoint":"local"}""");
         WriteModel("qwen-model", port: 1);
         WriteModel("gemma-model", port: 1);
         WriteRole("coder", "{}");
@@ -2128,7 +2134,7 @@ public class GattoAppTests : IDisposable
     {
         //the session model outranks a role's own pin, the same as -m. the command /model keeps that precedence, so the switch succeeds onto the session model
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"default_endpoint":"local","default_model":"qwen-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"defaults":{"local":{"model":"qwen-model"}},"default_endpoint":"local"}""");
         WriteModel("qwen-model", port: 1);
         WriteModel("gemma-model", port: 1);
         WriteRole("pinned-role", "{\"model\":\"qwen-model\"}");   //this role pins a model of its own, which the session model overrides.
@@ -2149,7 +2155,7 @@ public class GattoAppTests : IDisposable
     [Fact]
     public async Task ModelThenRole_AfterLaunchWithDashM_SessionModelWinsOverLaunchDashM()
     {
-        //the launch -m must not keep winning in ResolveRole once /model moves away. the order stays -m, then the role's model, then default_model
+        //the launch -m must not keep winning in ResolveRole once /model moves away. the order stays -m, then the role's model, then the default model
         UseHome();
         WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:1"}},"default_endpoint":"local"}""");
         WriteModel("qwen3.6-27b", port: 1);
@@ -2177,7 +2183,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         WriteConfig($$$"""
             {"endpoints":{"listed":{"base_url":"{{{server.BaseUrl}}}","models":["alpha-model","beta-model"]}},
-             "default_endpoint":"listed","default_model":"alpha-model"}
+             "defaults":{"listed":{"model":"alpha-model"}},"default_endpoint":"listed"}
             """);
         WriteModel("alpha-model", port: 65533, profileExtra: Qwen38ThinkingMap);
         File.WriteAllText(Path.Combine(_home, "models", "alpha-model", "system-append.md"), "ALPHA-APPEND");
@@ -2233,7 +2239,7 @@ public class GattoAppTests : IDisposable
     {
         //a shell child reads the launch's level, /effort moves one level, and the child must read the new one
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"default_endpoint":"local","default_model":"levels-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"defaults":{"local":{"model":"levels-model"}},"default_endpoint":"local"}""");
         WriteModel("levels-model", port: 65533, profileExtra: "\"thinking\":{\"low\":{},\"medium\":{},\"high\":{}}");
 
         Console.SetIn(new StringReader("/effort high\n/quit\n"));
@@ -2254,7 +2260,7 @@ public class GattoAppTests : IDisposable
     {
         //a level the switch does not know is refused, the variable keeps the name the launch wrote
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"default_endpoint":"local","default_model":"levels-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"defaults":{"local":{"model":"levels-model"}},"default_endpoint":"local"}""");
         WriteModel("levels-model", port: 65533, profileExtra: "\"thinking\":{\"low\":{},\"medium\":{},\"high\":{}}");
 
         Console.SetIn(new StringReader("/effort turbo\n/quit\n"));
@@ -2274,7 +2280,7 @@ public class GattoAppTests : IDisposable
     public async Task ModelSwitch_MovesGattoModelForAShellChild()
     {
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"default_endpoint":"local","default_model":"plain-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"defaults":{"local":{"model":"plain-model"}},"default_endpoint":"local"}""");
         WriteModel("plain-model", port: 65533);   //this profile declares no thinking map.
         WriteModel("thinky-model", port: 65533,
             profileExtra: "\"thinking\":{\"medium\":{\"chat_template_kwargs\":{\"enable_thinking\":true}}}");
@@ -2296,7 +2302,7 @@ public class GattoAppTests : IDisposable
     {
         //a name no shelf holds is refused, the variable keeps the id the launch wrote
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"default_endpoint":"local","default_model":"plain-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"defaults":{"local":{"model":"plain-model"}},"default_endpoint":"local"}""");
         WriteModel("plain-model", port: 65533);
 
         Console.SetIn(new StringReader("/model gamma-model\n/quit\n"));
@@ -2315,7 +2321,7 @@ public class GattoAppTests : IDisposable
     {
         //the role asks for a level the launch never ran, the committed switch moves the variable through the model's map
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"default_endpoint":"local","default_model":"levels-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"defaults":{"local":{"model":"levels-model"}},"default_endpoint":"local"}""");
         WriteModel("levels-model", port: 65533, profileExtra: "\"thinking\":{\"low\":{},\"medium\":{},\"high\":{}}");
         WriteRole("coder", "{\"thinking\":\"high\"}");
 
@@ -2336,7 +2342,7 @@ public class GattoAppTests : IDisposable
     {
         //a role on another address is refused before anything moves, so all three variables keep the launch's values
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"},"far":{"base_url":"http://127.0.0.1:65532"}},"default_endpoint":"local","default_model":"levels-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"},"far":{"base_url":"http://127.0.0.1:65532"}},"defaults":{"local":{"model":"levels-model"}},"default_endpoint":"local"}""");
         WriteModel("levels-model", port: 65533, profileExtra: "\"thinking\":{\"low\":{},\"medium\":{},\"high\":{}}");
         WriteRole("far-role", "{\"endpoint\":\"far\",\"model\":\"levels-model\"}");
 
@@ -2360,7 +2366,7 @@ public class GattoAppTests : IDisposable
     {
         UseHome();
         //the port is dead on purpose, so the capability sniff fails. that isolates the model's map from any live server answer.
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"default_endpoint":"local","default_model":"thinky-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"defaults":{"local":{"model":"thinky-model"}},"default_endpoint":"local"}""");
         //the launch model needs three on-levels (a single on-level map is a binary toggle and would change what /effort reports)
         WriteModel("thinky-model", port: 65533,
             profileExtra: "\"thinking\":{\"low\":{},\"medium\":{\"chat_template_kwargs\":{\"enable_thinking\":true}},\"high\":{}}");
@@ -2384,7 +2390,7 @@ public class GattoAppTests : IDisposable
     {
         UseHome();
         //the dead port makes the sniff report none, so /effort reads the model's own map instead of a live toggle switch
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"default_endpoint":"local","default_model":"plain-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"defaults":{"local":{"model":"plain-model"}},"default_endpoint":"local"}""");
         WriteModel("plain-model", port: 65533);   //this profile declares no thinking map.
         WriteModel("thinky-model", port: 65533,
             profileExtra: "\"thinking\":{\"medium\":{\"chat_template_kwargs\":{\"enable_thinking\":true}}}");
@@ -2427,7 +2433,7 @@ public class GattoAppTests : IDisposable
             UseHome();
             WriteConfig($$$"""
                 {"endpoints":{"listed":{"base_url":"{{{server.BaseUrl}}}","models":["plain-model","thinky-model"]}},
-                 "default_endpoint":"listed","default_model":"{{{launchModel}}}"}
+                 "defaults":{"listed":{"model":"{{{launchModel}}}"}},"default_endpoint":"listed"}
                 """);
             WriteModel("plain-model", port: 65533);
             WriteModel("thinky-model", port: 65533,
@@ -2451,7 +2457,7 @@ public class GattoAppTests : IDisposable
     {
         UseHome();
         //switching from a binary model to a multi-level one must recompute the capability. otherwise the toggle stays and the old map body is sent
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"default_endpoint":"local","default_model":"binary-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"defaults":{"local":{"model":"binary-model"}},"default_endpoint":"local"}""");
         WriteModel("binary-model", port: 65533,
             profileExtra: "\"thinking\":{\"none\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"none\"}},\"high\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"high\"}}}");
         WriteModel("levels-model", port: 65533,
@@ -2474,7 +2480,7 @@ public class GattoAppTests : IDisposable
     {
         UseHome();
         //a map with one on-level is a toggle, and the map decides that. typing its level name turns reasoning on and the display says on
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"default_endpoint":"local","default_model":"mistral-ish","think":"on"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65533"}},"defaults":{"local":{"model":"mistral-ish"}},"default_endpoint":"local","think":true}""");
         WriteModel("mistral-ish", port: 65533,
             profileExtra: "\"thinking\":{\"none\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"none\"}},\"high\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"high\"}}}");
 
@@ -2654,7 +2660,7 @@ public class GattoAppTests : IDisposable
             "\"thinking\":{\"none\":{\"chat_template_kwargs\":{\"enable_thinking\":false}}," +
             "\"low\":{\"chat_template_kwargs\":{\"enable_thinking\":true,\"reasoning_effort\":\"low\"}}," +
             "\"medium\":{\"chat_template_kwargs\":{\"enable_thinking\":true,\"reasoning_effort\":\"medium\"}}}}}," +
-            "\"default_endpoint\":\"cloudy\",\"default_model\":\"served-model\"}");
+            "\"defaults\":{\"cloudy\":{\"model\":\"served-model\"}},\"default_endpoint\":\"cloudy\"}");
         server.PropsResponse = new FakeResponse(Body: """{"model_path": "theirs.gguf"}""");
 
         Console.SetIn(new StringReader("/effort medium\n/quit\n"));
@@ -2674,8 +2680,8 @@ public class GattoAppTests : IDisposable
     public async Task Effort_BinaryToggle_TypedOn_PersistsTheModelsOwnOnLevel()
     {
         UseHome();
-        //the capability is computed above role resolution, so a test must select the model with default_model
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65502"}},"default_endpoint":"local","default_model":"mistral-ish"}""");
+        //the capability is computed above role resolution, so a test must select the model through the config
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65502"}},"defaults":{"local":{"model":"mistral-ish"}},"default_endpoint":"local"}""");
         WriteModel("mistral-ish", port: 65502,
             profileExtra: "\"thinking\":{\"none\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"none\"}},\"high\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"high\"}}}");
 
@@ -2695,7 +2701,7 @@ public class GattoAppTests : IDisposable
     public async Task Effort_BinaryToggle_TypedNone_PersistsNone()
     {
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65503"}},"default_endpoint":"local","default_model":"mistral-ish"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65503"}},"defaults":{"local":{"model":"mistral-ish"}},"default_endpoint":"local"}""");
         WriteModel("mistral-ish", port: 65503,
             profileExtra: "\"thinking\":{\"none\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"none\"}},\"high\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"high\"}}}," +
                           "\"default_effort\":\"high\"");
@@ -2718,7 +2724,7 @@ public class GattoAppTests : IDisposable
         await using var server = new FakeOpenAiServer();
         var port = new Uri(server.BaseUrl).Port;
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{}},"default_endpoint":"local","default_model":"mistral-ish"}""");
+        WriteConfig("""{"endpoints":{"local":{}},"defaults":{"local":{"model":"mistral-ish"}},"default_endpoint":"local"}""");
         WriteModel("mistral-ish", port: port,
             profileExtra: "\"thinking\":{\"none\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"none\"}},\"high\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"high\"}}}," +
                           "\"default_effort\":\"high\"");
@@ -2739,7 +2745,7 @@ public class GattoAppTests : IDisposable
     {
         //model-a has no persisted default and launches on, model-b defaults to off. a switch must read the new model's default rather than the old state
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65504"}},"default_endpoint":"local","default_model":"model-a"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65504"}},"defaults":{"local":{"model":"model-a"}},"default_endpoint":"local"}""");
         WriteModel("model-a", port: 65504,
             profileExtra: "\"thinking\":{\"none\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"none\"}},\"high\":{\"chat_template_kwargs\":{\"reasoning_effort\":\"high\"}}}");
         WriteModel("model-b", port: 65504,
@@ -2769,7 +2775,7 @@ public class GattoAppTests : IDisposable
         using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
         var port = new Uri(server.BaseUrl).Port;
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{}},"default_endpoint":"local","default_model":"qwen36-model"}""");
+        WriteConfig("""{"endpoints":{"local":{}},"defaults":{"local":{"model":"qwen36-model"}},"default_endpoint":"local"}""");
         WriteModel("qwen36-model", port: port);   //this model profile has no thinking map.
         server.PropsResponse = new FakeResponse(Body:
             $$"""{"model_path":"m.gguf","chat_template":"{{ToggleOnlyTemplate}}"}""");
@@ -2792,7 +2798,7 @@ public class GattoAppTests : IDisposable
         using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
         var port = new Uri(server.BaseUrl).Port;
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{}},"default_endpoint":"local","default_model":"qwen36-model"}""");
+        WriteConfig("""{"endpoints":{"local":{}},"defaults":{"local":{"model":"qwen36-model"}},"default_endpoint":"local"}""");
         WriteModel("qwen36-model", port: port, profileExtra: "\"default_effort\":\"max\"");
         server.PropsResponse = new FakeResponse(Body:
             $$"""{"model_path":"m.gguf","chat_template":"{{ToggleOnlyTemplate}}"}""");
@@ -2813,7 +2819,7 @@ public class GattoAppTests : IDisposable
     {
         //the sniff fails to none and no map exists, so there is nothing to act on. a typed level must refuse the way bare /effort does instead of pretending to apply
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65505"}},"default_endpoint":"local","default_model":"plain-model"}""");
+        WriteConfig("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:65505"}},"defaults":{"local":{"model":"plain-model"}},"default_endpoint":"local"}""");
         WriteModel("plain-model", port: 65505);   //this model profile has no thinking map.
 
         Console.SetIn(new StringReader("/effort high\n/quit\n"));
@@ -2836,7 +2842,7 @@ public class GattoAppTests : IDisposable
         using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
         var port = new Uri(server.BaseUrl).Port;
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{}},"default_endpoint":"local","default_model":"always-thinks"}""");
+        WriteConfig("""{"endpoints":{"local":{}},"defaults":{"local":{"model":"always-thinks"}},"default_endpoint":"local"}""");
         WriteModel("always-thinks", port: port);   //the profile sets no thinking map, so the template sniff decides.
         server.PropsResponse = new FakeResponse(Body:
             $$"""{"model_path":"m.gguf","chat_template":"{{AlwaysOnTemplate}}"}""");
@@ -2858,7 +2864,7 @@ public class GattoAppTests : IDisposable
         using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
         var port = new Uri(server.BaseUrl).Port;
         UseHome();
-        WriteConfig("""{"endpoints":{"local":{}},"default_endpoint":"local","default_model":"plain-model"}""");
+        WriteConfig("""{"endpoints":{"local":{}},"defaults":{"local":{"model":"plain-model"}},"default_endpoint":"local"}""");
         WriteModel("plain-model", port: port);   //this model profile has no thinking map.
         WriteModel("qwen38-model", port: port, profileExtra: Qwen38ThinkingMap);
         server.PropsResponse = new FakeResponse(Body:
@@ -3241,7 +3247,7 @@ public class GattoAppTests : IDisposable
     {
         UseHome();
         WriteConfig(
-            $$$"""{"endpoints":{"local":{"base_url":"{{{ModelSwitchBaseUrl}}}"}},"default_endpoint":"local","default_model":"{{{modelIds[0]}}}"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{ModelSwitchBaseUrl}}}"}},"defaults":{"local":{"model":"{{{modelIds[0]}}}"}},"default_endpoint":"local"}""");
         foreach (var id in modelIds) WriteModelModel(id, port: 1235);
         WriteRole("generalist", $$"""{"model":"{{modelIds[0]}}"}""");
         return _home;
@@ -3401,7 +3407,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         WriteConfig($$$"""
             {"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"local","default_model":"model-y"}
+             "defaults":{"local":{"model":"model-y"}},"default_endpoint":"local"}
             """);
         WriteModelWithOwnFile("model-x", port: 1);
         WriteModelWithOwnFile("model-y", port: 1);
@@ -3432,7 +3438,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         WriteConfig($$$"""
             {"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"local","default_model":"model-y"}
+             "defaults":{"local":{"model":"model-y"}},"default_endpoint":"local"}
             """);
         WriteModelWithOwnFile("model-x", port: 1);
         WriteModelWithOwnFile("model-y", port: 1);
@@ -3459,7 +3465,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         WriteConfig($$$"""
             {"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"local","default_model":"model-x"}
+             "defaults":{"local":{"model":"model-x"}},"default_endpoint":"local"}
             """);
         WriteModelWithOwnFile("model-x", port: 1);
         WriteModelWithOwnFile("model-y", port: 1);
@@ -3495,7 +3501,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         var port = new Uri(server.BaseUrl).Port;
         var local = pinnedBaseUrl ? $$$"""{"base_url":"{{{server.BaseUrl}}}"}""" : "{}";
-        WriteConfig($$$"""{"endpoints":{"local":{{{local}}}},"default_endpoint":"local","default_model":"model-x"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{{{local}}}},"defaults":{"local":{"model":"model-x"}},"default_endpoint":"local"}""");
         //auto_serve off, so an unanswered probe can never start a process on this machine
         WriteProfile("model-x", $$$"""{"files":[{"path":"model-x.gguf","active":true}],"port":{{{port}}},"context":8192,"auto_serve":false}""");
         WriteProfile("model-y", $$$"""{"files":[{"path":"model-y.gguf","active":true},{"path":"model-y-q8.gguf"}],"port":{{{(pinnedBaseUrl ? port : 1)}}},"context":16384,"auto_serve":false}""");
@@ -3537,7 +3543,7 @@ public class GattoAppTests : IDisposable
         await using var server = new FakeOpenAiServer();
         using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"model-x"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"model-x"}},"default_endpoint":"local"}""");
         WriteModelWithOwnFile("model-x", port: 1);
         WriteModelWithOwnFile("model-y", port: 1);
         server.PropsResponse = new FakeResponse(Body: """{"model_path": "model-y.gguf"}""");
@@ -3568,7 +3574,7 @@ public class GattoAppTests : IDisposable
         await using var server = new FakeOpenAiServer();
         using var probeRoom = GattoApp.ProbeDeadlineScope(TimeSpan.FromSeconds(30));   //the assertions read the probe's answer, so the suite's load must not turn them into a race
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"model-x"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"model-x"}},"default_endpoint":"local"}""");
         WriteModelWithOwnFile("model-x", port: 1);
         WriteModelWithOwnFile("model-y", port: 1);
         server.PropsResponse = new FakeResponse(Body: """{"model_path": "model-x.gguf"}""");
@@ -3701,7 +3707,7 @@ public class GattoAppTests : IDisposable
     {
         WriteConfig($$$"""
             {"endpoints":{"local":{"base_url":"{{{baseUrl ?? server.BaseUrl}}}"}},
-             "default_endpoint":"local","default_model":"model-x","stop_server_on_exit":true}
+             "defaults":{"local":{"model":"model-x"}},"default_endpoint":"local","on_exit":{"stop_server":true}}
             """);
         WriteModelWithOwnFile("model-x", port: 1);
         server.PropsResponse = new FakeResponse(Body: """{"model_path": "model-x.gguf"}""");
@@ -3861,7 +3867,7 @@ public class GattoAppTests : IDisposable
         var flag = key ? "true" : "false";
         WriteConfig($$$"""
             {"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"local","default_model":"model-x","stop_server_on_exit":{{{flag}}}}
+             "defaults":{"local":{"model":"model-x"}},"default_endpoint":"local","on_exit":{"stop_server":{{{flag}}}}}
             """);
         //with no server up the fake answers /props with 404, and a declined auto serve keeps the launch from starting one
         if (serverUp)
@@ -3900,7 +3906,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         WriteConfig($$$"""
             {"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"local","default_model":"model-x"}
+             "defaults":{"local":{"model":"model-x"}},"default_endpoint":"local"}
             """);
         WriteModel("model-x", port: 1, profileExtra: "#auto_serve#: false".Replace('#', '"'));
 
@@ -3933,7 +3939,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         WriteConfig($$$"""
             {"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"local","default_model":"model-x"}
+             "defaults":{"local":{"model":"model-x"}},"default_endpoint":"local"}
             """);
         WriteModel("model-x", port: 1, profileExtra: "#auto_serve#: false".Replace('#', '"'));
         var stderr = new StringWriter();
@@ -3956,7 +3962,7 @@ public class GattoAppTests : IDisposable
         UseHome();
         WriteConfig($$$"""
             {"endpoints":{"cloudy":{"base_url":"{{{server.BaseUrl}}}","context":32768}},
-             "default_endpoint":"cloudy","default_model":"served-model","stop_server_on_exit":true}
+             "defaults":{"cloudy":{"model":"served-model"}},"default_endpoint":"cloudy","on_exit":{"stop_server":true}}
             """);
         server.PropsResponse = new FakeResponse(Body: """{"model_path": "theirs.gguf"}""");
         //a live record on the endpoint's own port, which a stop that ran would kill and delete
@@ -3995,7 +4001,7 @@ public class GattoAppTests : IDisposable
 
         WriteConfig($$$"""
             {"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},
-             "default_endpoint":"local","default_model":"model-x","stop_server_on_exit":false}
+             "defaults":{"local":{"model":"model-x"}},"default_endpoint":"local","on_exit":{"stop_server":false}}
             """);
         WriteModelWithOwnFile("model-x", port: 1);
         server.PropsResponse = new FakeResponse(
@@ -4040,7 +4046,7 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"model-x"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"model-x"}},"default_endpoint":"local"}""");
         WriteModel("model-x", port: 1, profileExtra: "#auto_serve#: false".Replace('#', '"'));
         var folders = Directory.CreateTempSubdirectory("gatto-residue-").FullName;
         try
@@ -4569,7 +4575,7 @@ public class GattoAppTests : IDisposable
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
-        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model","default_role":"default"}""");
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local","default_role":"default"}""");
         WriteModel("test-model", port: 1235);
         server.Enqueue(Completion("ok"));
 

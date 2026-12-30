@@ -40,7 +40,7 @@ public sealed class ResumeFolderTests : IDisposable
     private void Config(FakeOpenAiServer server)
     {
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
     }
 

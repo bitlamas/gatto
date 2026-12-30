@@ -42,7 +42,7 @@ public sealed class ResumeEqualityTests : IDisposable
         File.WriteAllText(Path.Combine(modelDir, "profile.json"),
             $$"""{"files":[{"path":"m.gguf","active":true}],"port":1235,"context":8192,"reasoning_history":"{{reasoningHistory}}"{{thinking}}}""");
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         Environment.CurrentDirectory = _cwd;
     }

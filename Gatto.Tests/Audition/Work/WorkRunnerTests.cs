@@ -149,13 +149,13 @@ public sealed class WorkRunnerTests : IDisposable
         Assert.Equal("no model 'vintor-3' is in this home's models folder. The work audition measures a model this machine serves. Nothing was measured.", refused.Message);
 
         var config = Path.Combine(_home.Home, "gatto.json");
-        File.WriteAllText(config, """{ "endpoints": { "lorvane": { "base_url": "https://lorvane.example/v1" } }, "default_endpoint": "lorvane", "default_model": "vintor-3" }""");
+        File.WriteAllText(config, """{ "endpoints": { "lorvane": { "base_url": "https://lorvane.example/v1" } }, "defaults": { "lorvane": { "model": "vintor-3" } }, "default_endpoint": "lorvane" }""");
         refused = await Assert.ThrowsAsync<GattoConfigException>(() => Run(null));
         Assert.Equal("the default model is the endpoint 'lorvane''s, and the work audition measures a model this machine serves. Name a local model: gatto audition <model>.", refused.Message);
 
         File.WriteAllText(config, """{ "endpoints": { "local": { "base_url": "http://127.0.0.1:1" } }, "default_endpoint": "local" }""");
         refused = await Assert.ThrowsAsync<GattoConfigException>(() => Run(null));
-        Assert.Equal("gatto audition <model>: no model given and no \"default_model\" set in gatto.json", refused.Message);
+        Assert.Equal("gatto audition <model>: no model given and no defaults.local.model set in gatto.json", refused.Message);
         Assert.Equal(0, _home.Spawned);
         Assert.False(Directory.Exists(Path.Combine(_home.Home, "audition")));
     }

@@ -11,14 +11,17 @@ public static class ProjectFileConfig
     private static readonly string[] TopKeys = { "context_files", "memory", "auto_compact", "wild", "sandbox" };
     private static readonly string[] ContextFilesKeys = { "compat" };
     private static readonly string[] MemoryKeys = { "enabled" };
+    //no grants here, since a project must not widen where the shell writes
+    private static readonly string[] SandboxKeys = { "enabled" };
 
-    //rendered from the three arrays so it can't part from them, and it must stay below them, since static initializers run in textual order
+    //rendered from the arrays above so it can't part from them, and it stays below them, since static initializers run in textual order
     private static readonly string Accepts =
         ".gatto.json accepts only " + string.Join(", ",
             TopKeys.Select(k => k switch
             {
                 "context_files" => string.Join(", ", ContextFilesKeys.Select(s => $"context_files.{s}")),
                 "memory" => string.Join(", ", MemoryKeys.Select(s => $"memory.{s}")),
+                "sandbox" => string.Join(", ", SandboxKeys.Select(s => $"sandbox.{s}")),
                 _ => k,
             }));
 
@@ -102,18 +105,9 @@ public static class ProjectFileConfig
         return value.GetBoolean();
     }
 
-    //the sandbox setting this directory pins, or null when there is none. a top-level bare boolean like wild
-    public static bool? TryReadSandbox(string dir)
-    {
-        if (ReadRoot(dir) is not { } root) return null;
-        if (!root.TryGetProperty("sandbox", out var value)) return null;
-
-        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-            throw new GattoConfigException(
-                $"{Path.Combine(dir, FileName)} has a sandbox with the wrong type, it must be a boolean");
-
-        return value.GetBoolean();
-    }
+    //the sandbox.enabled setting this directory pins, or null when there is none
+    public static bool? TryReadSandbox(string dir) =>
+        TryReadFlag(dir, "sandbox", SandboxKeys, "enabled");
 
     //a project may turn the sandbox on and never off, so only a true counts and the nearest one is named. a false is read and ignored
     public static bool EffectiveSandbox(string cwd, out string? turnedOnBy)

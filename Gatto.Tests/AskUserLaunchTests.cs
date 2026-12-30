@@ -86,7 +86,7 @@ public class AskUserLaunchTests : IDisposable
     private void Arm(FakeOpenAiServer server, bool asksAnyway)
     {
         File.WriteAllText(Path.Combine(_home, "gatto.json"),
-            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local","default_model":"test-model"}""");
+            $$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"test-model"}},"default_endpoint":"local"}""");
         if (asksAnyway)
         {
             Directory.CreateDirectory(Path.Combine(_home, "extensions"));

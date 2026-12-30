@@ -376,7 +376,7 @@ internal sealed partial class SetupFlow(ISetupProbes probes)
 
     private ResumeStage _resumeStage = ResumeStage.ScaffoldPause;
 
-    //record that default_model reached disk, the leaving sentence must come from the completed write. set it only after the done-pause's write applies
+    //record that the default model reached disk, the leaving sentence must come from the completed write. set it only after the done-pause's write applies
     private bool _defaultLanded;
     private IReadOnlyList<ModelRow> _rows = [];
     //hold why the last search was empty when the engine can say, and read it with the row count (null covers both cases)

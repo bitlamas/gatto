@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Gatto.Core.Home;
 using Gatto.Core.Repos;
 using Gatto.Core.Tools;
 using Gatto.Extensions;
@@ -75,8 +76,7 @@ public static class ExtensionRows
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(home, "gatto.json")));
-            if (doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("extensions_off", out var list) && list.ValueKind == JsonValueKind.Array)
+            if (ConfigSection.TryGet(doc.RootElement, "extensions", "off", out var list) && list.ValueKind == JsonValueKind.Array)
                 foreach (var e in list.EnumerateArray())
                     if (e.ValueKind == JsonValueKind.String && e.GetString() is { Length: > 0 } n) off.Add(n);
         }

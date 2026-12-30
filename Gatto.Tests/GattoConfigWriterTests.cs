@@ -43,7 +43,7 @@ public class GattoConfigWriterTests : IDisposable
         //the config file legitimately holds keys this writer does not own. a typed record round-trip would drop them, so the edit stays surgical
         Write("""
             {"endpoints":{"server":{"base_url":"http://old","context":1024,"key_env":"MY_KEY","thinking":{"low":{}}}},
-             "default_endpoint":"server","regions":"accepted-and-ignored"}
+             "default_endpoint":"server","theme":"dark"}
             """);
 
         GattoConfigWriter.UpsertEndpoint(_home, "server", "http://new", 4096);
@@ -54,7 +54,7 @@ public class GattoConfigWriterTests : IDisposable
         Assert.Equal(4096, ep.GetProperty("context").GetInt32());
         Assert.Equal("MY_KEY", ep.GetProperty("key_env").GetString());
         Assert.True(ep.TryGetProperty("thinking", out _));
-        Assert.Equal("accepted-and-ignored", root.GetProperty("regions").GetString());
+        Assert.Equal("dark", root.GetProperty("theme").GetString());
     }
 
     [Fact]
@@ -106,13 +106,11 @@ public class GattoConfigWriterTests : IDisposable
     }
 
     [Fact]
-    public void SetEndpointDefaultModel_ReplacesTheLegacyKeysValue()
+    public void SetEndpointDefaultModel_ReplacesTheEntrysValue()
     {
-        Write("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:1235"}},"default_endpoint":"local","default_model":"qwen3.6-35b"}""");
+        Write("""{"endpoints":{"local":{"base_url":"http://127.0.0.1:1235"}},"default_endpoint":"local","defaults":{"local":{"model":"qwen3.6-35b"}}}""");
         GattoConfigWriter.SetEndpointDefaultModel(_home, "local", "gemma-4-26b");
-        var root = Root();
-        Assert.Equal("gemma-4-26b", root.GetProperty("defaults").GetProperty("local").GetProperty("model").GetString());
-        Assert.False(root.TryGetProperty("default_model", out _));
+        Assert.Equal("gemma-4-26b", Root().GetProperty("defaults").GetProperty("local").GetProperty("model").GetString());
     }
 
     [Fact]
@@ -125,7 +123,7 @@ public class GattoConfigWriterTests : IDisposable
 
     private JsonElement Root() => JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement;
 
-    //the regression from the cloud gate: a write for one endpoint must leave every other entry and the legacy key's meaning alone
+    //a write for one endpoint must leave every other entry alone
     [Fact]
     public void SetEndpointDefaultModel_WritesOnlyThatEndpointsEntry()
     {
@@ -142,19 +140,6 @@ public class GattoConfigWriterTests : IDisposable
     }
 
     [Fact]
-    public void Any_write_moves_the_legacy_key_into_the_endpoint_it_belonged_to()
-    {
-        Write("""{"endpoints":{"local":{},"r":{"base_url":"https://r.test"}},"default_endpoint":"local","default_model":"q"}""");
-
-        GattoConfigWriter.SetDefaultEndpoint(_home, "r");
-
-        var root = Root();
-        Assert.False(root.TryGetProperty("default_model", out _));
-        Assert.Equal("q", root.GetProperty("defaults").GetProperty("local").GetProperty("model").GetString());
-        Assert.Equal("r", root.GetProperty("default_endpoint").GetString());
-    }
-
-    [Fact]
     public void SetEndpointEffort_KeepsTheEntrysModelAndOtherLevels()
     {
         Write("""{"endpoints":{"local":{}},"default_endpoint":"local","defaults":{"acme":{"model":"acme-max","effort":{"acme-lite":"medium"}}}}""");
@@ -165,16 +150,6 @@ public class GattoConfigWriterTests : IDisposable
         Assert.Equal("acme-max", acme.GetProperty("model").GetString());
         Assert.Equal("high", acme.GetProperty("effort").GetProperty("acme-max").GetString());
         Assert.Equal("medium", acme.GetProperty("effort").GetProperty("acme-lite").GetString());
-    }
-
-    [Fact]
-    public void A_write_on_a_file_whose_two_keys_disagree_refuses_and_leaves_it()
-    {
-        var text = """{"endpoints":{"local":{}},"default_endpoint":"local","default_model":"q","defaults":{"local":{"model":"r"}}}""";
-        Write(text);
-
-        Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetLlamaServer(_home, "C:\\x.exe"));
-        Assert.Equal(text, File.ReadAllText(Path.Combine(_home, "gatto.json")));
     }
 
     [Fact]
@@ -222,21 +197,21 @@ public class GattoConfigWriterTests : IDisposable
     {
         Write("""
             {"endpoints":{"local":{"base_url":"http://127.0.0.1:1235"}},
-             "default_endpoint":"local","default_model":"qwen3.6-35b",
-             "regions":"on",
-             "search":{"providers":["ddg","tavily"],"tavily":{"apiKey":"dev-not-a-real-key"}}}
+             "defaults":{"local":{"model":"qwen3.6-35b"}},"default_endpoint":"local",
+             "theme":"dark",
+             "search":{"providers":["ddg","tavily"],"tavily":{"api_key":"dev-not-a-real-key"}}}
             """);
         GattoConfigWriter.SetEndpointDefaultModel(_home, "local", "gemma-4-26b");
 
         var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement;
         Assert.Equal("gemma-4-26b", root.GetProperty("defaults").GetProperty("local").GetProperty("model").GetString());
-        Assert.Equal("on", root.GetProperty("regions").GetString());
+        Assert.Equal("dark", root.GetProperty("theme").GetString());
 
         var search = root.GetProperty("search");
         Assert.Equal(
             new[] { "ddg", "tavily" },
             search.GetProperty("providers").EnumerateArray().Select(e => e.GetString()).ToArray());
-        Assert.Equal("dev-not-a-real-key", search.GetProperty("tavily").GetProperty("apiKey").GetString());
+        Assert.Equal("dev-not-a-real-key", search.GetProperty("tavily").GetProperty("api_key").GetString());
     }
 
     [Fact]
@@ -289,7 +264,7 @@ public class GattoConfigWriterTests : IDisposable
     {
         if (!OperatingSystem.IsWindows()) return;
 
-        var p = Write("""{"endpoints":{},"default_endpoint":"local","default_model":"orig"}""");
+        var p = Write("""{"endpoints":{},"defaults":{"local":{"model":"orig"}},"default_endpoint":"local"}""");
 
         var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
         var fileInfo = new FileInfo(p);
@@ -323,7 +298,7 @@ public class GattoConfigWriterTests : IDisposable
     [HeldFact]
     public void SetEndpointDefaultModel_WriteFailure_LeavesNoTempFileAndOriginalIntact()
     {
-        const string original = """{"endpoints":{},"default_endpoint":"local","default_model":"orig"}""";
+        const string original = """{"endpoints":{},"defaults":{"local":{"model":"orig"}},"default_endpoint":"local"}""";
         var p = Write(original);
 
         using (new Held(p))
@@ -351,11 +326,11 @@ public class GattoConfigWriterTests : IDisposable
     private string[] OffOnDisk()
     {
         var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement;
-        return root.TryGetProperty("extensions_off", out var off) ? [.. off.EnumerateArray().Select(e => e.GetString()!)] : [];
+        return root.TryGetProperty("extensions", out var e) && e.TryGetProperty("off", out var off) ? [.. off.EnumerateArray().Select(n => n.GetString()!)] : [];
     }
 
     [Fact]
-    public void SetExtensionOff_writes_the_list_sorted_and_removes_the_key_when_it_empties()
+    public void SetExtensionOff_writes_the_list_sorted_and_removes_the_section_when_it_empties()
     {
         Write("""{"endpoints":{},"default_endpoint":"local","search":{"providers":["ddg"]}}""");
 
@@ -368,14 +343,41 @@ public class GattoConfigWriterTests : IDisposable
         GattoConfigWriter.SetExtensionOff(_home, "cards", off: false);
         GattoConfigWriter.SetExtensionOff(_home, "web_search", off: false);
         var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement;
-        Assert.False(root.TryGetProperty("extensions_off", out _));
+        Assert.False(root.TryGetProperty("extensions", out _));
         Assert.Equal("local", root.GetProperty("default_endpoint").GetString());
+    }
+
+    //the two lists share a section, so an emptied one leaves the other and the section goes with the last of them
+    [Fact]
+    public void The_off_list_and_the_repositories_share_a_section_and_neither_write_takes_the_other()
+    {
+        Write("""{"endpoints":{},"default_endpoint":"local"}""");
+        GattoConfigWriter.SetExtensionOff(_home, "cards", off: true);
+        GattoConfigWriter.AddRepo(_home, "Someone/Tools");
+        var both = Root().GetProperty("extensions");
+        Assert.Equal("cards", both.GetProperty("off")[0].GetString());
+        Assert.Equal("someone/tools", both.GetProperty("repos")[0].GetString());
+
+        GattoConfigWriter.SetExtensionOff(_home, "cards", off: false);
+        Assert.False(Root().GetProperty("extensions").TryGetProperty("off", out _));
+        Assert.Equal("someone/tools", Root().GetProperty("extensions").GetProperty("repos")[0].GetString());
+
+        GattoConfigWriter.RemoveRepo(_home, "someone/tools");
+        Assert.False(Root().TryGetProperty("extensions", out _));
+    }
+
+    [Fact]
+    public void A_section_that_holds_no_object_is_replaced_by_the_list_written()
+    {
+        Write("""{"endpoints":{},"default_endpoint":"local","extensions":true}""");
+        GattoConfigWriter.SetExtensionOff(_home, "cards", off: true);
+        Assert.Equal(["cards"], OffOnDisk());
     }
 
     [Fact]
     public void SetExtensionOff_moves_its_one_name_and_keeps_the_others_the_file_holds()
     {
-        Write("""{"endpoints":{},"default_endpoint":"local","extensions_off":["a"]}""");
+        Write("""{"endpoints":{},"default_endpoint":"local","extensions":{"off":["a"]}}""");
         GattoConfigWriter.SetExtensionOff(_home, "c", off: true);
         Assert.Equal(["a", "c"], OffOnDisk());
     }
@@ -384,7 +386,7 @@ public class GattoConfigWriterTests : IDisposable
     [Fact]
     public void A_toggle_writes_its_one_name_and_never_the_session_s_launch_set()
     {
-        Write("""{"endpoints":{},"default_endpoint":"local","extensions_off":["a"]}""");
+        Write("""{"endpoints":{},"default_endpoint":"local","extensions":{"off":["a"]}}""");
         var armed = new Gatto.Core.Tools.ArmedSources(["a", "b"]);
 
         Assert.Null(Gatto.Cli.ExtensionToggle.Set(armed, _home, "c", on: false, AtATerminal));
@@ -458,8 +460,7 @@ public class GattoConfigWriterTests : IDisposable
         Assert.False(File.Exists(LockPath));
         Assert.Empty(Directory.GetFiles(_home, "*.tmp"));
 
-        Write("""{"endpoints":{},"default_endpoint":"local","default_model":"x","defaults":{"local":{"model":"y"}}}""");
-        Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetConsentKey(_home, "consent_x", false));
+        Assert.Throws<GattoConfigException>(() => GattoConfigWriter.SetEndpointDefaultModel(_home, " ", "m"));
         Assert.False(File.Exists(LockPath));
         Assert.Empty(Directory.GetFiles(_home, "*.tmp"));
     }

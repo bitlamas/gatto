@@ -152,7 +152,7 @@ public class ScreenReachabilityCensusTests
 
         //same class as above: returned, then consumed by the pause branch before the switch can render it.
         ["default.ready"] = new(Reach.KnownHole,
-            "the Done-pause: armed so default_model reaches disk BEFORE the completion screen "
+            "the Done-pause: armed so the default model reaches disk BEFORE the completion screen "
             + "claims it has. Returned and consumed by the pause branch, exactly like "
             + "model.ready, so it joins that class of return values rather than forming a new one",
             BackedBy: "THE_REUSE_WALK_LANDS_ITS_DEFAULT_MODEL"),

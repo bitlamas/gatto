@@ -48,8 +48,8 @@ public class ProjectFileConfigTests : IDisposable
 
     [Theory]
     [InlineData("inbox")]
-    [InlineData("inbox_pause")]
-    public void The_inbox_keys_are_home_only_and_a_project_file_refuses_them(string key)
+    [InlineData("extensions")]
+    public void A_home_only_key_is_refused_in_a_project_file(string key)
     {
         //a project that could open the inbox would arm its own mail when someone opens it
         Write("{\"" + key + "\":true}");

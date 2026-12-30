@@ -46,7 +46,7 @@ public static partial class ExtensionRepos
         if (!string.Equals(sha, entry.Sha256, StringComparison.OrdinalIgnoreCase)) return Failed([.. Mismatch(name, entry.Sha256, sha)]);
         if (Put(dir, name, bytes, replace: true) is { } failedMove) return Failed(failedMove);
 
-        //an update leaves extensions_off as it is, so the new file waits for the next launch and is never said to be on
+        //an update leaves extensions.off as it is, so the new file waits for the next launch and is never said to be on
         var lines = new List<RepoLine> { new([new Part("updated "), new Part(name, PartKind.Subject), new Part(", available at the next launch")]) };
         if (entry.Api > hostApi) lines.Add(NeedsApi(name, entry.Api, hostApi));
         if (!Record(home, r => r[name] = new Installed(a.Text, sha))) lines.Add(RepoLine.Of(NotWritten, Tone.Warn));

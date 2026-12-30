@@ -11,7 +11,7 @@ public sealed class TerminalOnlyTests : IDisposable
     private readonly string _home = Directory.CreateTempSubdirectory("gatto-terminal-only-").FullName;
 
     public TerminalOnlyTests() =>
-        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{},"default_endpoint":"local","extensions_off":["a"]}""");
+        File.WriteAllText(Path.Combine(_home, "gatto.json"), """{"endpoints":{},"default_endpoint":"local","extensions":{"off":["a"]}}""");
 
     public void Dispose()
     {
@@ -49,6 +49,6 @@ public sealed class TerminalOnlyTests : IDisposable
         Assert.False(armed.IsOn("a"));
         Assert.Equal(before, File.ReadAllBytes(Path.Combine(_home, "gatto.json")));
         Assert.Equal(["a"], JsonDocument.Parse(File.ReadAllText(Path.Combine(_home, "gatto.json"))).RootElement
-            .GetProperty("extensions_off").EnumerateArray().Select(e => e.GetString()));
+            .GetProperty("extensions").GetProperty("off").EnumerateArray().Select(e => e.GetString()));
     }
 }

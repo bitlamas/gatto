@@ -100,7 +100,7 @@ public class WriteSetAcceptanceTests : IDisposable
         TheConsentAnswerReachedDisk();
     }
 
-    //reuse arms no write pause, so the Done pause must write default_model unconditionally
+    //reuse arms no write pause, so the Done pause must write the default model unconditionally
     [Fact]
     public void THE_REUSE_WALK_LANDS_ITS_DEFAULT_MODEL()
     {

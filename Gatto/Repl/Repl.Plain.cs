@@ -24,7 +24,7 @@ public sealed partial class Repl
         Console.WriteLine("(/quit to exit, /new to reset, Ctrl+C aborts a turn)");
         //the note the rich banner carries at its edge, a line of its own here, where no row can be taken back
         if (memoryAside is not null) Console.WriteLine($"{_glyphs.Notice} " + memoryAside.Text);
-        if (updateNotice is { } update) Console.WriteLine($"{_glyphs.Notice} " + update.Text);
+        if (updateNotice is { } update) Console.WriteLine($"{_glyphs.Notice} gatto " + update.Text);   //no banner row beside it here, so the line names gatto again
         if (cloudNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + cloudNotice);
         if (servedNotice is not null) Console.WriteLine($"{_glyphs.Notice} " + servedNotice);
         foreach (var w in LaunchWarningsNow()) Console.WriteLine($"{_glyphs.Notice} " + TermText.Sanitize(w));   //an extension's error text reaches this list, so strip it like OnWarning does

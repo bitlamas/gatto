@@ -62,7 +62,7 @@ internal static class ModelSwitch
         var comp = RoleComposition.Compose(role, model, contextFiles, endpointThinking, model.Id, Gatto.Core.OsWords.Name(), sessionId, cwd: cwd, date: DateTime.Now,
             memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines, skills: cut?.Rows, skillsLeftOut: cut?.LeftOut ?? 0, policyLines: policyLines);
 
-        //the caller persists and recomposes after the server work, so a failed start never leaves default_model written for weights that never loaded
+        //the caller persists and recomposes after the server work, so a failed start never leaves the default model written for weights that never loaded
         return new ModelSwitchOutcome(true, model.Id, comp.SystemText, model.Profile.Context, null,
             model, comp);
     }

@@ -11,7 +11,7 @@ namespace Gatto.Cli;
 //gatto serve, and the start, stop and swap of a server that the launch and a model switch share
 internal static class ServeCommand
 {
-    //routes start|stop|status to ServeManager, where start without a target falls back to gatto.json's default_model. a config error exits 2, anything else 1
+    //routes start|stop|status to ServeManager, where start without a target falls back to gatto.json's default model. a config error exits 2, anything else 1
     internal static async Task<int> RunServeAsync(ParsedArgs args, CommandContext? context = null)
     {
         var ctx = context ?? CommandContext.Production();
@@ -43,7 +43,7 @@ internal static class ServeCommand
             {
                 case "start":
                     var modelId = args.Target ?? config.DefaultModel
-                        ?? throw new GattoConfigException(NeedsAModel);
+                        ?? throw new GattoConfigException(NeedsAModel(config));
                     var model = Model.Load(Path.Combine(home, "models"), modelId);
                     //print the exposure warning and continue, on stderr so redirecting a foreground start's log doesn't hide it
                     if (ServeArgs.ExposureWarning(model.Profile) is { } exposure)
@@ -88,8 +88,8 @@ internal static class ServeCommand
     }
 
 
-    private const string NeedsAModel =
-        "gatto serve start needs a model. Pass one (gatto serve start <model>) or set default_model in gatto.json";
+    private static string NeedsAModel(GattoConfig config) =>
+        $"gatto serve start needs a model. Pass one (gatto serve start <model>) or set defaults.{config.DefaultEndpoint}.model in gatto.json";
 
     //serve start --detach --json: stdout holds one object and nothing else, no header, no loading row and no closing blank
     private static async Task<int> StartJsonAsync(ParsedArgs args, CommandContext ctx)
@@ -99,7 +99,7 @@ internal static class ServeCommand
         {
             GattoHome.EnsureInitialized(ctx.Home);
             var config = GattoConfig.Load(ctx.Home);
-            modelId ??= config.DefaultModel ?? throw new GattoConfigException(NeedsAModel);
+            modelId ??= config.DefaultModel ?? throw new GattoConfigException(NeedsAModel(config));
             var model = Model.Load(Path.Combine(ctx.Home, "models"), modelId);
             if (ServeArgs.ExposureWarning(model.Profile) is { } exposure)
                 Console.Error.WriteLine(exposure);

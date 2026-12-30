@@ -231,7 +231,7 @@ public class WriteSetApplyTests : IDisposable
     [Fact]
     public void The_ORDER_IS_PACK_THEN_LLAMA_SERVER_and_default_model_is_a_SEPARATE_call()
     {
-        //the order is model then llama_server, with default_model written in the same apply
+        //the order is model then llama_server, with the default model written in the same apply
         GattoHome.EnsureInitialized(_home);
         var writes = new WriteSet
         {

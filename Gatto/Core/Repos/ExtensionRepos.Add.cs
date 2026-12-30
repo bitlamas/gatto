@@ -189,7 +189,7 @@ public static partial class ExtensionRepos
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    //the name out of extensions_off on disk when gatto.json holds it, since the user asked for it to load
+    //the name out of extensions.off on disk when gatto.json holds it, since the user asked for it to load
     private static void ClearOff(string home, string name, List<RepoLine> lines)
     {
         try
@@ -207,7 +207,7 @@ public static partial class ExtensionRepos
         var path = Path.Combine(home, "gatto.json");
         if (!File.Exists(path)) return false;
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
-        return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("extensions_off", out var off)
+        return ConfigSection.TryGet(doc.RootElement, "extensions", "off", out var off)
             && off.ValueKind == JsonValueKind.Array && off.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.String && e.GetString() == name);
     }
 }

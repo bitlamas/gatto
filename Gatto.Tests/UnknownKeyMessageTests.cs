@@ -68,11 +68,10 @@ public class UnknownKeyMessageTests
     [Fact]
     public void SITE_4_SEARCH_TAVILY_NAMES_ITS_ONE_KEY()
     {
-        var msg = LoadError($"{{{Eps},\"search\":{{\"tavily\":{{\"api_key\":\"x\"}}}}}}");
+        var msg = LoadError($"{{{Eps},\"search\":{{\"tavily\":{{\"key\":\"x\"}}}}}}");
 
-        Assert.Contains("unknown key in gatto.json search.tavily: api_key", msg);
-        Assert.Contains("known keys: apiKey", msg);
-        //apiKey is the only camelCase key, so a user typing api_key has to be shown that spelling
+        Assert.Contains("unknown key in gatto.json search.tavily: key", msg);
+        Assert.Contains("known keys: api_key", msg);
         Assert.DoesNotContain("providers", msg);
     }
 
@@ -141,7 +140,7 @@ public class UnknownKeyMessageTests
             .Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
 
         Assert.Equal(
-            new[] { "auto_compact", "context_files.compat", "memory.enabled", "sandbox", "wild" },
+            new[] { "auto_compact", "context_files.compat", "memory.enabled", "sandbox.enabled", "wild" },
             offered.OrderBy(s => s, StringComparer.Ordinal).ToArray());
     }
 }
