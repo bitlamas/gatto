@@ -74,7 +74,7 @@ An extension is a small C# script, a `.csx` file under `~\.gatto\extensions\`, c
 
 ## roles
 
-A role is a seat for gatto: a small JSON file that can name a model, append a prompt, arm a check or two, and give the model a cat and a colour. A bare `gatto` runs with no role, and gatto ships four role files: `raw`, `reader`, `researcher` and `reviewer`. You can add new roles, of course: drop `tester.json` into `~\.gatto\roles\` and `gatto tester` works. More at [gatto.computer/roles](https://gatto.computer/roles/). Also a work in progress.
+A role is a seat for gatto: a small JSON file that can name a model, append a prompt, arm a check or two, and give the model a cat and a colour. A bare `gatto` runs with no role, and gatto ships five role files: `guide`, `raw`, `reader`, `researcher` and `reviewer`. `guide` answers questions about gatto from its own manual, and the model calls it when you ask. You can add new roles, of course: drop `tester.json` into `~\.gatto\roles\` and `gatto tester` works. More at [gatto.computer/roles](https://gatto.computer/roles/). Also a work in progress.
 
 ## llama.cpp serving
 

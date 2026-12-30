@@ -4,7 +4,7 @@ using Gatto.Extensions;
 
 namespace Gatto.Tests;
 
-//the eight shipped files are real files under Gatto/Shipped, and these pins hold their exact bytes
+//the nine shipped files are real files under Gatto/Shipped, and these pins hold their exact bytes
 public class ShippedTreeTests
 {
     //the vetted hash folds newlines, so the byte and sha columns are what catch a line-ending change
@@ -23,6 +23,9 @@ public class ShippedTreeTests
             ["extensions/undo.csx"] =
                 ("fb109ce1147a4bbcaa4409f1023d009de7127a92234dddf5453a668a69458100",
                  29931, "0f57ad240e70a67a97c586f0aa1faafd9e48d9368da650aa507798ed7e029e99"),
+            ["roles/guide.json"] =
+                ("99a873bd4b65995f7f19feb6e9bf4a3e708328ccca580a8f273d3675cc7f6f69",
+                 1500, "2705306c64976a755489e64ebb42ee8e209f8165bd95ecb540fb1f732be3f3c5"),
             ["roles/raw.json"] =
                 ("ca3121440f2b159c3e9f633dfc675995e470e11c1831b7b921e6b640090b4c41",
                  16, "02cf45d5dc440c228801dcf7378a19136ed3e7315a6fd291ff34bff644d957ee"),
@@ -50,10 +53,10 @@ public class ShippedTreeTests
         finally { Directory.Delete(dir, recursive: true); }
     }
 
-    //raw, reader, researcher and reviewer are the role files a home receives, the seven gatto once shipped are gone from the tree
+    //guide, raw, reader, researcher and reviewer are the role files a home receives, the seven gatto once shipped are gone from the tree
     [Fact]
-    public void THE_FOUR_SHIPPED_ROLES_ARE_RAW_READER_RESEARCHER_AND_REVIEWER() =>
-        Assert.Equal(["roles/raw.json", "roles/reader.json", "roles/researcher.json", "roles/reviewer.json"],
+    public void THE_FIVE_SHIPPED_ROLES_ARE_GUIDE_RAW_READER_RESEARCHER_AND_REVIEWER() =>
+        Assert.Equal(["roles/guide.json", "roles/raw.json", "roles/reader.json", "roles/researcher.json", "roles/reviewer.json"],
             ShippedExtensions.Files.Keys.Where(k => k.StartsWith("roles/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray());
 
     [Fact]

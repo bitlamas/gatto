@@ -5,6 +5,7 @@ using Gatto.Core.Home;
 using Gatto.Core.Session;
 using Gatto.Core.Skills;
 using Gatto.Core.Loop;
+using Gatto.Core.Loop.Permissions;
 using Gatto.Core.Memory;
 using Gatto.Core.Tools;
 using Gatto.Repl;
@@ -224,16 +225,16 @@ internal sealed class LaunchState(
     }
 
     //one resolution of role, endpoint, model and composition, run at launch and by /role, which fails before any client is built
-    internal RoleResolution ResolveRole(string roleArg)
+    internal RoleResolution ResolveRole(string roleArg, IReadOnlyList<RoleFile>? roles = null)
     {
         //the seat with no role is built in code, so the folder is not read for it
-        if (RoleFile.IsDefault(roleArg)) return ResolveLoaded(RoleFile.Default);
+        if (RoleFile.IsDefault(roleArg)) return ResolveLoaded(RoleFile.Default, roles);
         var available = RoleFile.ListNames(rolesDir);
         if (!available.Contains(roleArg, StringComparer.OrdinalIgnoreCase))
             throw new GattoConfigException($"unknown role '{roleArg}'. Available roles: {string.Join(", ", available.Prepend(RoleFile.DefaultName))}");
         //the role name takes the on-disk casing here, since the checks below are ordinal and gatto ORACLE must report oracle
         roleArg = available.First(n => string.Equals(n, roleArg, StringComparison.OrdinalIgnoreCase));
-        return ResolveLoaded(RoleFile.Load(rolesDir, roleArg));
+        return ResolveLoaded(RoleFile.Load(rolesDir, roleArg), roles);
     }
 
     //an off script never ran, so gatto cannot know which endpoint it would have named, and the clause names where the user looks
@@ -244,8 +245,8 @@ internal sealed class LaunchState(
     internal static string EndpointNameFor(string? launchEndpoint, RoleFile role, GattoConfig config) =>
         launchEndpoint ?? role.Endpoint ?? config.DefaultEndpoint;
 
-    //the resolution of a role already in hand, so run_agent can check a merged role that was never a file
-    internal RoleResolution ResolveLoaded(RoleFile role)
+    //the resolution of a role already in hand, so run_agent can check a merged role that was never a file. roles is the list a launch or a /role is about to hold, else the one held
+    internal RoleResolution ResolveLoaded(RoleFile role, IReadOnlyList<RoleFile>? roles = null)
     {
         //the --effort flag wins over the role's own thinking, like -e wins over its endpoint
         if (args.Effort is { } flagEffort) role = role with { ThinkingRequested = flagEffort };
@@ -332,7 +333,7 @@ internal sealed class LaunchState(
         var memory = LoadMemory(model, endpointName, endpoint, modelString);
         MemoryTicks += System.Diagnostics.Stopwatch.GetTimestamp() - memoryFrom;
         var cut = CutSkills(skills, model, endpointName, endpoint, modelString);
-        var comp = RoleComposition.Compose(role, model, contextFiles, endpoint.Thinking, modelString, OsWords.Name(), SessionId, cwd: cwd, date: DateTime.Now,
+        var comp = RoleComposition.Compose(role, model, contextFiles, endpoint.Thinking, modelString, OsWords.Name(), SessionId, cwd: cwd, guideLine: GuideFor(role, roles ?? RoleFiles), date: DateTime.Now,
             memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines,
             skills: cut.Rows, skillsLeftOut: cut.LeftOut,
             policyLines: PolicyFor(role),
@@ -343,19 +344,35 @@ internal sealed class LaunchState(
         return new RoleResolution(role, model, endpoint, endpointName, modelString, comp, memory.TruncatedLines, skills) { MemoryShownLines = memory.ShownLines };
     }
 
-    //the role files run_agent may call, one warning per file that fails to load, since a broken file is never a dead launch
-    internal IReadOnlyList<RoleFile> LoadRoleFiles(string? warned = null)
+    //the role files run_agent may call and what is wrong with each one that fails to load, since a broken file is never a dead launch. nothing is said or kept here
+    internal (IReadOnlyList<RoleFile> Files, IReadOnlyList<string> Broken) ReadRoleFiles(string? warned = null)
     {
-        var loaded = new List<RoleFile>();
+        var (loaded, broken) = (new List<RoleFile>(), new List<string>());
         foreach (var name in RoleFile.ListNames(rolesDir))
         {
             try { loaded.Add(RoleFile.Load(rolesDir, name)); }
             catch (GattoConfigException ex)
             {
-                if (!string.Equals(name, warned, StringComparison.OrdinalIgnoreCase)) warn.Warn(ex.Message);
+                if (!string.Equals(name, warned, StringComparison.OrdinalIgnoreCase)) broken.Add(ex.Message);
             }
         }
-        return loaded;
+        return (loaded, broken);
+    }
+
+    //the role files of a launch or a switch that goes through, with one warning for each broken one
+    internal void HoldRoleFiles((IReadOnlyList<RoleFile> Files, IReadOnlyList<string> Broken) read)
+    {
+        RoleFiles = read.Files;
+        foreach (var message in read.Broken) warn.Warn(message);
+    }
+
+    //the line that sends a question on gatto to its guide. null when the seat could not follow it: it lacks one of the two tools, or no role here is the guide that reads the manual
+    internal string? GuideFor(RoleFile seat, IReadOnlyList<RoleFile> roles)
+    {
+        if (seat.Tools is { } held && !(held.Contains("run_agent") && held.Contains("read_file"))) return null;
+        return roles.Any(r => r.Name == GuidePages.Name && r.Callable && r.Append?.Replace('/', '\\').Contains(@"guide\index.md", StringComparison.Ordinal) == true)
+            ? RoleComposition.GuideLine(Path.Combine(GattoHome.Spelled(home), GuidePages.Name, "write-an-extension.md"))
+            : null;
     }
 
     //gatto starts, probes, sizes and stops only the server of the endpoint named local, a model folder found on another endpoint supplies its model parts alone
@@ -504,7 +521,7 @@ internal sealed class LaunchState(
         var cut = CutSkills(skills, Model);
         var composed = RoleComposition.Compose(
             Role, Model, contextFiles,
-            Endpoint.Thinking, ModelString, OsWords.Name(), sessionId, cwd: cwd, date: DateTime.Now,
+            Endpoint.Thinking, ModelString, OsWords.Name(), sessionId, cwd: cwd, guideLine: GuideFor(Role, RoleFiles), date: DateTime.Now,
             memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines,
             skills: cut.Rows, skillsLeftOut: cut.LeftOut,
             policyLines: PolicyFor(Role));
@@ -526,7 +543,8 @@ internal sealed class LaunchState(
     internal RoleSwitchResult SwitchRole(string requestedName)
     {
         RoleResolution res;
-        try { res = ResolveRole(requestedName); }
+        var files = ReadRoleFiles();   //read first, since the prompt says whether this home has a guide
+        try { res = ResolveRole(requestedName, files.Files); }
         catch (GattoConfigException ex) { return new RoleSwitchResult(false, "", null, null, ex.Message); }
 
         if (!string.Equals(res.Endpoint.BaseUrl, LaunchBaseUrl, StringComparison.OrdinalIgnoreCase))   //the client's base URL is fixed at construction, so a role on another URL is refused or it would talk to the old server
@@ -553,7 +571,7 @@ internal sealed class LaunchState(
         _loop.TraceRole = Role.Name;   //the next turn span names the role this switch armed
         EndpointName = res.EndpointName; ModelString = res.ModelString;
         Commit(res.Comp, res.Skills);   //updated here, the degrade target must follow the newly armed role
-        RoleFiles = LoadRoleFiles();   //only on a switch that commits, since run_agent's description rides every request and a refused switch must move no prefix
+        HoldRoleFiles(files);   //only on a switch that commits, since run_agent's description rides every request and a refused switch must move no prefix
         ArmSeatTools(Role);   //the manifest rides every request too, so only a committed switch may change it
         WarnSeatTools();
         WarnWriteDirShell();
@@ -654,7 +672,7 @@ internal sealed class LaunchState(
         //the index and the list are cut against the model being switched to, so each is a delegate rather than a value read up front
         var localBaseUrl = endpoints.TryGetValue("local", out var localEp) ? localEp.BaseUrl : null;
         var outcome = ModelSwitch.Decide(
-            modelsDir, home, requestedModel, Role, contextFiles, Endpoint.Thinking, LaunchBaseUrl, SessionId, cwd,
+            modelsDir, home, requestedModel, Role, contextFiles, Endpoint.Thinking, LaunchBaseUrl, SessionId, GuideFor(Role, RoleFiles), cwd,
             loadMemory: LoadMemory, policyLines: PolicyFor(Role),
             cutSkills: config.SkillsList ? m => SkillList.Cut(skills.Skills, SkillsBudget(m)) : null,
             addressPort: m => ServeCommand.PortOf(LocalAddress(m, localBaseUrl)));
@@ -1012,6 +1030,26 @@ internal sealed class LaunchState(
         return null;
     }
 
+    //what the seat holds now, which bounds every child it starts
+    internal SeatBound Bound => new(Role.Tools, Role.WriteDir);
+
+    //whether a run_agent call runs with nobody asked. true for a child that can only read, on this session's own endpoint and model. true too for a call that starts no child, which the tool refuses in its own words
+    internal bool RunsUnasked(ToolCall call)
+    {
+        RoleFile called;
+        try
+        {
+            using var doc = JsonDocument.Parse(call.ArgumentsJson.Length > 0 ? call.ArgumentsJson : "{}");
+            called = RunAgentTool.Asked(doc.RootElement, RoleFiles).Role;
+        }
+        catch (JsonException) { return false; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; }
+        //what the child reads goes to the server that answers it, so another endpoint asks, and so does another model, since one endpoint can front several providers
+        return EndpointNameFor(launchEndpoint, RoleMerge.ForChild(called, Role), config) == EndpointName
+            && (called.Model is null || string.Equals(called.Model, ModelString, StringComparison.OrdinalIgnoreCase))
+            && SubagentWiring.Held(called, Bound, SubagentWiring.Builtins()).All(PermissionGate.OnlyReads);
+    }
+
     //a child is a fresh conversation, so the context files read at its call move no prefix the caller holds. no extension tool reaches it, so no policy line does
     internal (Composition Comp, string ModelString) ComposeChild(RoleFile called)
     {
@@ -1021,13 +1059,13 @@ internal sealed class LaunchState(
             ? ContextFiles.Collect(cwd, config.ContextCompat, config.ContextHome ? Path.Combine(home, "GATTO.md") : null)
             : Array.Empty<(string Path, string Content)>();
         if (called.Model is null)
-            return (RoleComposition.Compose(merged, Model, files, Endpoint.Thinking, ModelString, OsWords.Name(), SessionId, cwd: cwd, date: DateTime.Now,
+            return (RoleComposition.Compose(merged, Model, files, Endpoint.Thinking, ModelString, OsWords.Name(), SessionId, cwd: cwd, guideLine: null, date: DateTime.Now,
                 memoryIndex: null, skills: null, policyLines: null,
                 savedEffort: EndpointName == "local" ? null
                     : SavedOffered(EndpointName, ModelString, SavedCloudEffort(config, home, EndpointName, OwnerOf(EndpointName), ModelString), Model?.Profile.Thinking ?? Endpoint.Thinking)), ModelString);
         //the refusal check resolved the same merged role before this runs, so a throw here is a file changed in between and the loop reports it
         var res = ResolveLoaded(called.ThinkingRequested is null ? merged with { ThinkingRequested = Comp.Thinking } : merged);   //another model with no level of its own takes the session's, and --effort still wins inside
-        return (RoleComposition.Compose(res.Role, res.Model, files, res.Endpoint.Thinking, res.ModelString, OsWords.Name(), SessionId, cwd: cwd, date: DateTime.Now,
+        return (RoleComposition.Compose(res.Role, res.Model, files, res.Endpoint.Thinking, res.ModelString, OsWords.Name(), SessionId, cwd: cwd, guideLine: null, date: DateTime.Now,
             memoryIndex: null, skills: null, policyLines: null,
             savedEffort: res.EndpointName == "local" ? null : SavedCloudEffort(config, home, res.EndpointName, OwnerOf(res.EndpointName), res.ModelString)), res.ModelString);
     }

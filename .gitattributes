@@ -10,6 +10,10 @@ Gatto/Shipped/** -text
 # git must not translate it or the written bytes depend on the building machine
 Gatto/Core/Home/gatto.schema.json -text
 
+# the manual's pages are written into the user's home byte for byte
+# git must not translate them or the written bytes depend on the building machine
+Gatto/Core/Home/Guide/** -text
+
 # a golden is a byte-for-byte record of a rendered screen
 # git must not translate it or a fresh checkout measures a carriage return as a visible cell
 Gatto.Tests/Setup/Tui/Goldens/** -text

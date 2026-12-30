@@ -9,7 +9,8 @@ namespace Gatto.Core.Loop.Permissions;
 public sealed class PermissionGate(
     PermissionStore store, IPermissionPrompter? prompter, bool autoYes,
     WildState? wild = null, string? home = null, string? profile = null,
-    Func<IReadOnlyList<Gatto.Core.Skills.Skill>>? skills = null)   //the session's held skills, read at each check, whose folders --yes reads like the working folder
+    Func<IReadOnlyList<Gatto.Core.Skills.Skill>>? skills = null,   //the session's held skills, read at each check, whose folders --yes reads like the working folder
+    Func<ToolCall, bool>? agentRunsUnasked = null)   //whether a run_agent call can do no more than the reading tools, which this gate cannot see. null asks for every one
 {
     //the working folder and the project's write grants, and gatto's own folder when the caller names it, spelled from the user's folder
     private readonly WorkspaceBoundary _boundary = new(store.ProjectRoot, p => store.AllowsWrite(p, FinalPath.OnDisk), home, profile);
@@ -51,6 +52,9 @@ public sealed class PermissionGate(
     //read-class status granted for this session, kept apart from the built-ins so an unvetted extension can never widen them
     private readonly HashSet<string> _instanceReadClass = new(StringComparer.Ordinal);
 
+    //true for a built-in tool that only reads, so a caller can tell what a list of tools could do
+    internal static bool OnlyReads(string toolName) => ReadClass.Contains(toolName);
+
     //lets a tool pass without a prompt, called only for a tool a vetted shipped extension declared read-class
     public void AllowReadClass(string toolName) => _instanceReadClass.Add(toolName);
 
@@ -71,6 +75,7 @@ public sealed class PermissionGate(
 
         if (ReadClass.Contains(call.Name) || BoundedWriteClass.Contains(call.Name) || _instanceReadClass.Contains(call.Name))
             return Task.CompletedTask;                                   //1. read-class or bounded-write, both pass without asking
+        if (call.Name == "run_agent" && agentRunsUnasked?.Invoke(call) == true) return Task.CompletedTask;   //and an agent that can only read, whose own calls come through here too
         if (!home && (autoYes || wild?.On == true)) return Task.CompletedTask;     //2. the --yes flag or wild mode, both pass
 
         var c = Classify(call);
@@ -204,8 +209,11 @@ public sealed class PermissionGate(
         ? _boundary.NamesHomeOutside(command, [.. (skills?.Invoke() ?? []).Where(s => s.Place == Gatto.Core.Skills.SkillPlace.Home && !s.FolderIsLink).Select(s => s.Folder)], WildOpenPlaces)
         : _boundary.NamesHome(command);
 
-    //a read under --yes passes inside the working folder, a grant, or the folder of a skill the session holds, so the list never names a file it is refused
-    private bool Readable(string full) => _boundary.Inside(full) || (skills is not null && _boundary.InSkill(full, skills()));
+    //what a tool may read of gatto's own folder under --yes, the manual, which holds nothing of the user's
+    private static readonly string[] YesOpenReads = [Gatto.Core.Home.GuidePages.Name];
+
+    //a read under --yes passes inside the working folder, a grant or the manual. the folder of a skill the session holds passes too, so the list never names a file it is refused
+    private bool Readable(string full) => _boundary.Inside(full) || _boundary.InHomePlace(full, YesOpenReads) || (skills is not null && _boundary.InSkill(full, skills()));
 
     //gatto's own folder is written only on a yes, so under --yes or with no terminal the call is refused here and never reaches a pass
     private HomeGuard AskedOrRefused(string refusal, HomeGuard guard) =>

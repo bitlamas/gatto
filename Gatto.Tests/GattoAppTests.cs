@@ -1527,6 +1527,124 @@ public class GattoAppTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_cwd, "a.txt")));
     }
 
+    //through the real launch: the home gets the pages and the role, the seat gets the line, and what the line and the role name can be read
+    [Fact]
+    public async Task THE_LINE_REACHES_EVERY_PREFIX_OF_A_SESSION_AND_LEADS_TO_THE_PAGES()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local"}""");
+        WriteModel("test-model", port: 1235);
+        UseDefaultModel("test-model");
+        server.Enqueue(ToolCallThenStop("p1", "run_agent", "{\"role\":\"guide\",\"task\":\"what can gatto do?\"}"));
+        server.Enqueue(ToolCallThenStop("k1", "read_file", System.Text.Json.JsonSerializer.Serialize(new { path = Path.Combine(_home, "guide", "index.md") })));
+        foreach (var said in new[] { "source: index.md", "one", "two", "three", "four" }) server.Enqueue(Completion(said));
+
+        Console.SetIn(new StringReader("what can gatto do?\n/new\nagain\n/role reader\nagain\n/role raw\nagain\n/quit\n"));
+        Console.SetOut(new StringWriter());
+        Assert.Equal(0, await GattoApp.RunAsync(Array.Empty<string>()));
+
+        string PromptOf(int i) => server.RequestBodies[i].GetProperty("messages")[0].GetProperty("content").GetString()!;
+        var line = RoleComposition.GuideLine(Path.Combine(Gatto.Core.Home.GattoHome.Spelled(_home), "guide", "write-an-extension.md"));
+        Assert.True(File.Exists(Path.Combine(_home, "guide", "write-an-extension.md")));
+        Assert.Contains("\n- guide: ", ToolDescriptionOfRequest(server, 0), StringComparison.Ordinal);
+        Assert.Equal([true, false, false, true, true, true, false], Enumerable.Range(0, 7).Select(i => PromptOf(i).Contains(line, StringComparison.Ordinal)));
+        var read = server.RequestBodies[2].GetProperty("messages").EnumerateArray().Single(m => m.GetProperty("role").GetString() == "tool").GetProperty("content").GetString()!;
+        Assert.StartsWith("# gatto", read, StringComparison.Ordinal);
+    }
+
+    //a line of input that does something on the disk before it is read, as a user would between two turns
+    private sealed class ActingReader(params (string Line, Action? Before)[] lines) : TextReader
+    {
+        private int _i;
+        public override string? ReadLine()
+        {
+            if (_i >= lines.Length) return null;
+            var (line, before) = lines[_i++];
+            before?.Invoke();
+            return line;
+        }
+    }
+
+    //each way to change the seat composes again, and each takes the line from the roles there are now
+    [Fact]
+    public async Task A_MODEL_SWITCH_KEEPS_THE_LINE_AND_A_ROLE_SWITCH_READS_THE_ROLES_AGAIN()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"defaults":{"local":{"model":"qwen-model"}},"default_endpoint":"local"}""");
+        var port = new Uri(server.BaseUrl).Port;
+        WriteModel("qwen-model", port, "\"auto_serve\":false");
+        WriteModel("gemma-model", port, "\"auto_serve\":false");
+        for (var i = 0; i < 3; i++) server.Enqueue(Completion("ok"));
+        var guide = Path.Combine(_home, "roles", "guide.json");
+
+        Console.SetIn(new ActingReader(("one", null), ("/model gemma-model", null), ("two", null),
+            ("/role reader", () => { File.Delete(guide); WriteRole("broken", "{oops"); }), ("three", null), ("/quit", null)));
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        Console.SetOut(stdout);
+        Console.SetError(stderr);
+        Assert.Equal(0, await GattoApp.RunAsync(Array.Empty<string>()));
+
+        Assert.Equal(["qwen-model", "gemma-model", "gemma-model"], server.RequestBodies.Select(b => b.GetProperty("model").GetString()));
+        Assert.Equal([true, true, false], server.RequestBodies.Select(b => b.GetProperty("messages")[0].GetProperty("content").GetString()!.Contains("run_agent with the role guide", StringComparison.Ordinal)));
+        Assert.DoesNotContain("- guide: ", ToolDescriptionOfRequest(server, 2), StringComparison.Ordinal);
+        Assert.Contains("role 'broken'", stdout.ToString() + stderr, StringComparison.Ordinal);
+    }
+
+    //a file where the folder belongs, as a stray one can be, costs the manual and not the session
+    [Fact]
+    public async Task PAGES_THAT_CANNOT_BE_WRITTEN_ARE_A_WARNING_AND_THE_LAUNCH_GOES_ON()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local"}""");
+        WriteModel("test-model", port: 1235);
+        UseDefaultModel("test-model");
+        File.WriteAllText(Path.Combine(_home, "guide"), "not a folder");
+        server.Enqueue(Completion("fine"));
+        var (stdout, stderr) = (new StringWriter(), new StringWriter());
+        Console.SetOut(stdout);
+        Console.SetError(stderr);
+
+        Assert.Equal(0, await GattoApp.RunAsync(new[] { "-p", "hi" }));
+
+        Assert.Contains("fine", stdout.ToString(), StringComparison.Ordinal);
+        Assert.Contains("! guide: could not write the manual's pages: ", stderr.ToString(), StringComparison.Ordinal);
+        Assert.Equal("not a folder", File.ReadAllText(Path.Combine(_home, "guide")));
+    }
+
+    private static string ToolDescriptionOfRequest(FakeOpenAiServer server, int request) =>
+        server.RequestBodies[request].GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("function"))
+            .Single(f => f.GetProperty("name").GetString() == "run_agent").GetProperty("description").GetString()!;
+
+    //nobody can answer a prompt here and no --yes was given, so the child that only reads is the one that runs
+    [Fact]
+    public async Task A_ONE_SHOT_RUNS_A_CHILD_THAT_ONLY_READS_AND_REFUSES_ONE_THAT_CAN_WRITE()
+    {
+        await using var server = new FakeOpenAiServer();
+        UseHome();
+        WriteConfig($$$"""{"endpoints":{"local":{"base_url":"{{{server.BaseUrl}}}"}},"default_endpoint":"local"}""");
+        WriteModel("test-model", port: 1235);
+        UseDefaultModel("test-model");
+        WriteRole("looker", """{"tools":["read_file","glob","grep"]}""");
+        server.Enqueue(ToolCallThenStop("p1", "run_agent", "{\"role\":\"looker\",\"task\":\"look\"}"));
+        server.Enqueue(Completion("child done"));
+        server.Enqueue(ToolCallThenStop("p2", "run_agent", "{\"role\":\"default\",\"task\":\"write\"}"));
+        server.Enqueue(ToolCallThenStop("p3", "run_agent", "{\"role\":\"Looker\",\"task\":\"look\"}"));
+        server.Enqueue(Completion("done"));
+
+        Console.SetOut(new StringWriter());
+        Assert.Equal(0, await GattoApp.RunAsync(new[] { "-p", "go" }));
+
+        Assert.Equal(5, server.RequestBodies.Count);
+        var results = server.RequestBodies[4].GetProperty("messages").EnumerateArray().Where(m => m.GetProperty("role").GetString() == "tool").Select(m => m.GetProperty("content").GetString()!).ToList();
+        Assert.Equal("child done", results[0]);
+        Assert.StartsWith("blocked: no interactive terminal to grant permission", results[1], StringComparison.Ordinal);
+        Assert.StartsWith("no role named 'Looker'", results[2], StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task RoleSwitch_LocalModelChange_SameBaseUrl_IsRefused_NamingBothModelsAndRestart()
     {
@@ -3266,7 +3384,7 @@ public class GattoAppTests : IDisposable
         var baseUrl = config.Endpoints["local"].BaseUrl;
 
         var outcome = ModelSwitch.Decide(
-            modelsDir, home, requestedModel, role, Array.Empty<(string, string)>(), null, baseUrl, sessionId: null);
+            modelsDir, home, requestedModel, role, Array.Empty<(string, string)>(), null, baseUrl, sessionId: null, guideLine: null);
         if (!outcome.Success || outcome.Model is null)
             return new SwitchHarnessResult(outcome.Success, outcome.ModelId, outcome.SystemText,
                 outcome.ContextBudget, outcome.Message);

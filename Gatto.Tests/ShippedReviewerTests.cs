@@ -38,7 +38,7 @@ public sealed class ShippedReviewerTests : IDisposable
 
     //the roles as the launch hands them to run_agent, every file of the folder in its order, and researcher is the one a call cannot reach
     [Fact]
-    public void RUN_AGENT_LISTS_DEFAULT_RAW_READER_AND_REVIEWER()
+    public void RUN_AGENT_LISTS_DEFAULT_GUIDE_RAW_READER_AND_REVIEWER()
     {
         var reviewer = Reviewer();
         var roles = RoleFile.ListNames(RolesDir).Select(n => RoleFile.Load(RolesDir, n)).ToList();
@@ -54,8 +54,8 @@ public sealed class ShippedReviewerTests : IDisposable
 
         var lines = tool.Description.Split('\n').Skip(1).ToArray();
 
-        Assert.Equal(["- default", "- raw", "- reader", "- reviewer"], lines.Select(l => l.Split(':')[0]));
-        Assert.Equal("- reviewer: " + reviewer.Description, lines[3]);
+        Assert.Equal(["- default", "- guide", "- raw", "- reader", "- reviewer"], lines.Select(l => l.Split(':')[0]));
+        Assert.Equal("- reviewer: " + reviewer.Description, lines[^1]);
     }
 
     //composed as LaunchState.ComposeChild composes it: merged with a caller, a folder and a date given, one context file found
@@ -66,7 +66,7 @@ public sealed class ShippedReviewerTests : IDisposable
         var merged = RoleMerge.ForChild(reviewer, RoleFile.Default);
 
         var text = RoleComposition.Compose(merged, null, [("GATTO.md", "the project's own notes")], null,
-            modelName: "test-model", os: "Windows", sessionId: "s-1", cwd: _home, date: DateTime.Now).SystemText;
+            modelName: "test-model", os: "Windows", sessionId: "s-1", guideLine: null, cwd: _home, date: DateTime.Now).SystemText;
 
         Assert.StartsWith(reviewer.Append!, text, StringComparison.Ordinal);
         Assert.DoesNotContain("test-model", text, StringComparison.Ordinal);   //the identity line names the model

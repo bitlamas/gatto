@@ -56,12 +56,22 @@ public class RoleCompositionTests
         Role(gates: new[] { "citations" }, raw: raw, append: "ROLE APPEND", thinking: ThinkingLevel.High),
         Pk(systemAppend: "MODEL APPEND", profileSampling: Json("""{"temperature":0.3}"""),
             profileThinking: Map(("high", """{"reasoning":true}"""))),
-        new[] { (@"C:\p\GATTO.md", "CONTEXT BODY") }, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p",
+        new[] { (@"C:\p\GATTO.md", "CONTEXT BODY") }, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: "GUIDE LINE", cwd: @"C:\p",
         date: new DateTime(2026, 1, 2), memoryIndex: "- MEMORY FACT",
         policyLines: new[] { ("ask_user", "POLICY LINE") });
 
+    //gatto's own words come first, so a model's folder and a role keep the last word over them
     [Fact]
-    public void A_RAW_ROLE_DROPS_THE_TWO_PARTS_GATTO_WRITES_AND_KEEPS_THE_REST()
+    public void THE_GUIDES_LINE_IS_PART_OF_THE_SYSTEM_PROMPT_AHEAD_OF_THE_MODEL_AND_THE_ROLE()
+    {
+        var c = RoleComposition.Compose(Role(append: "ROLE"), Pk(systemAppend: "MODEL"), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p", guideLine: "THE GUIDE");
+
+        Assert.EndsWith("Working directory: C:\\p.\n\nTHE GUIDE\n\nMODEL\n\nROLE", c.SystemText, StringComparison.Ordinal);
+        Assert.EndsWith("\n\nTHE GUIDE", c.SystemParts!.Single(p => p.Label == "system prompt").Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_RAW_ROLE_DROPS_THE_THREE_PARTS_GATTO_WRITES_AND_KEEPS_THE_REST()
     {
         var raw = Full(raw: true).SystemText;
         var plain = Full(raw: false).SystemText;
@@ -69,7 +79,8 @@ public class RoleCompositionTests
         var blocks = plain.Split("\n\n");
         Assert.Equal(Head, blocks[0]);
         Assert.StartsWith("Today's date:", blocks[1], StringComparison.Ordinal);
-        Assert.Equal(string.Join("\n\n", blocks.Skip(2)), raw);
+        Assert.Equal("GUIDE LINE", blocks[2]);
+        Assert.Equal(string.Join("\n\n", blocks.Skip(3)), raw);
         foreach (var kept in new[] { "MODEL APPEND", "ROLE APPEND", "POLICY LINE", "CONTEXT BODY", "MEMORY FACT" })
             Assert.Contains(kept, raw, StringComparison.Ordinal);
     }
@@ -90,7 +101,7 @@ public class RoleCompositionTests
         Assert.Null(Full(raw: true).Sources.Date);
         Assert.Equal("2026-01-02", Full(raw: false).Sources.Date);
 
-        Composition On(DateTime day) => RoleComposition.Compose(Role(raw: true), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p", date: day);
+        Composition On(DateTime day) => RoleComposition.Compose(Role(raw: true), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p", date: day);
         var delta = Gatto.Core.Session.ResumePlan.Delta(On(new DateTime(2026, 1, 2)).Sources, On(new DateTime(2026, 1, 3)).Sources);
         Assert.Null(delta.Date);
     }
@@ -118,7 +129,7 @@ public class RoleCompositionTests
         return RoleComposition.Compose(
             Gatto.Roles.Agents.RoleMerge.ForChild(called, caller),
             Pk(systemAppend: "MODEL APPEND"),
-            contextFiles, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p",
+            contextFiles, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p",
             date: new DateTime(2026, 1, 2), memoryIndex: null,
             policyLines: null);
     }
@@ -161,7 +172,7 @@ public class RoleCompositionTests
     [Fact]
     public void Gates_match_case_insensitively()
     {
-        var c = RoleComposition.Compose(Role(gates: new[] { "Citations" }), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(gates: new[] { "Citations" }), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Single(c.Gates);
         Assert.Contains("citations", c.Gates);   //membership checks are case-insensitive.
@@ -171,14 +182,14 @@ public class RoleCompositionTests
     [Fact]
     public void Gates_empty_role_and_no_model_yields_empty_set()
     {
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
         Assert.Empty(c.Gates);
     }
 
     [Fact]
     public void Gates_no_model_uses_role_only()
     {
-        var c = RoleComposition.Compose(Role(gates: new[] { "citations" }), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(gates: new[] { "citations" }), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
         Assert.Single(c.Gates);
         Assert.Contains("citations", c.Gates);
     }
@@ -191,7 +202,7 @@ public class RoleCompositionTests
         var ctxPath = @"C:\proj\AGENTS.md";
         var ctx = new[] { (ctxPath, "ground rules") };
 
-        var c = RoleComposition.Compose(role, model, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         var expected = Head
             + "\n\nSYSAPPEND\n\nROLE"
@@ -205,7 +216,7 @@ public class RoleCompositionTests
         var role = Role(append: "ROLE");
         var model = Pk(systemAppend: "SYSAPPEND");
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         var iModel = c.SystemText.IndexOf("SYSAPPEND", StringComparison.Ordinal);
         var iRole = c.SystemText.IndexOf("ROLE", StringComparison.Ordinal);
@@ -215,7 +226,7 @@ public class RoleCompositionTests
     [Fact]
     public void SystemText_degenerates_to_the_head_when_all_appends_empty_and_no_context()
     {
-        var c = RoleComposition.Compose(Role(append: null), Pk(systemAppend: null), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(append: null), Pk(systemAppend: null), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
         Assert.Equal(Head, c.SystemText);   //equality holds only with no trailing blank lines.
     }
 
@@ -225,7 +236,7 @@ public class RoleCompositionTests
         var role = Role(append: "REAL");
         var model = Pk(systemAppend: "\n\t ");
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Equal(Head + "\n\nREAL", c.SystemText);
     }
@@ -237,7 +248,7 @@ public class RoleCompositionTests
         var near = (@"C:\proj\sub\AGENTS.md", "near rules");
         var ctx = new[] { root, near };   //the caller passes context root-first.
 
-        var c = RoleComposition.Compose(Role(), null, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(), null, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         var expected = Head
             + "\n\n## Context: " + root.Item1 + "\nroot rules"
@@ -249,14 +260,14 @@ public class RoleCompositionTests
     public void SystemText_context_file_with_empty_content_keeps_label()
     {
         var ctx = new[] { (@"C:\proj\AGENTS.md", "") };
-        var c = RoleComposition.Compose(Role(), null, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(), null, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
         Assert.Equal(Head + "\n\n## Context: " + @"C:\proj\AGENTS.md" + "\n", c.SystemText);
     }
 
     [Fact]
     public void Date_supplied_renders_exact_line()
     {
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, date: new DateTime(2026, 3, 4));
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, date: new DateTime(2026, 3, 4));
         Assert.Contains("Today's date: 2026-03-04.", c.SystemText);
     }
 
@@ -266,7 +277,7 @@ public class RoleCompositionTests
         var role = Role(append: "ROLE");
         var model = Pk(systemAppend: "SYSAPPEND");
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, date: new DateTime(2026, 3, 4));
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, date: new DateTime(2026, 3, 4));
 
         var iBase = c.SystemText.IndexOf(RoleComposition.BasePrompt, StringComparison.Ordinal);
         var iDate = c.SystemText.IndexOf("Today's date:", StringComparison.Ordinal);
@@ -281,8 +292,8 @@ public class RoleCompositionTests
         var role = Role(append: "ROLE");
         var model = Pk(systemAppend: "SYSAPPEND");
 
-        var withoutDateArg = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
-        var withExplicitNull = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var withoutDateArg = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
+        var withExplicitNull = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.DoesNotContain("Today's date:", withoutDateArg.SystemText);
         Assert.Equal(withoutDateArg.SystemText, withExplicitNull.SystemText);
@@ -292,14 +303,14 @@ public class RoleCompositionTests
     public void Cwd_supplied_renders_exact_line()
     {
         //if the prompt omits the working directory, the model infers a wrong location from context headers. the prompt must state the real one.
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\proj\sub");
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\proj\sub");
         Assert.Contains(@"Working directory: C:\proj\sub." + "\n", c.SystemText + "\n", StringComparison.Ordinal);
     }
 
     [Fact]
     public void Cwd_sits_with_the_date_after_BasePrompt_and_before_model_and_role_appends()
     {
-        var c = RoleComposition.Compose(Role(append: "ROLE"), Pk(systemAppend: "SYSAPPEND"), NoContext, null, date: new DateTime(2026, 3, 4), modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\proj");
+        var c = RoleComposition.Compose(Role(append: "ROLE"), Pk(systemAppend: "SYSAPPEND"), NoContext, null, date: new DateTime(2026, 3, 4), modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\proj");
 
         var iBase = c.SystemText.IndexOf(RoleComposition.BasePrompt, StringComparison.Ordinal);
         var iDate = c.SystemText.IndexOf("Today's date:", StringComparison.Ordinal);
@@ -312,7 +323,7 @@ public class RoleCompositionTests
     public void Cwd_and_date_share_one_block_so_they_cost_one_blank_line()
     {
         //date and working directory are session-start facts, so they read as one stanza rather than two paragraphs
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\proj", date: new DateTime(2026, 3, 4));
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\proj", date: new DateTime(2026, 3, 4));
         Assert.Contains("Today's date: 2026-03-04.\nWorking directory: C:\\proj.", c.SystemText, StringComparison.Ordinal);
     }
 
@@ -321,7 +332,7 @@ public class RoleCompositionTests
     public void THE_FIRST_LINE_NAMES_THE_MODEL_AND_NO_STANZA_LINE_DOES()
     {
         var model = new Model("qwen3.5-9b", Pk().Profile, null, null);
-        var c = RoleComposition.Compose(Role(), model, NoContext, null, modelName: "qwen3.5-9b", os: "Windows", sessionId: null, cwd: @"C:\proj", date: new DateTime(2026, 3, 4));
+        var c = RoleComposition.Compose(Role(), model, NoContext, null, modelName: "qwen3.5-9b", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\proj", date: new DateTime(2026, 3, 4));
         Assert.StartsWith("You are qwen3.5-9b, running through gatto, a local agent harness, on Windows.", c.SystemText, StringComparison.Ordinal);
         Assert.Contains("Today's date: 2026-03-04.\nWorking directory: C:\\proj.", c.SystemText, StringComparison.Ordinal);
         Assert.DoesNotContain("Model:", c.SystemText, StringComparison.Ordinal);
@@ -331,7 +342,7 @@ public class RoleCompositionTests
     [Fact]
     public void A_CLOUD_MODEL_IS_NAMED_BY_ITS_ENDPOINT_STRING()
     {
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "vendor/model-x", os: "Linux", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "vendor/model-x", os: "Linux", sessionId: null, guideLine: null, cwd: null);
         Assert.StartsWith("You are vendor/model-x, running through gatto, a local agent harness, on Linux.", c.SystemText, StringComparison.Ordinal);
     }
 
@@ -339,8 +350,8 @@ public class RoleCompositionTests
     [Fact]
     public void THE_SESSION_LINE_IS_LAST_AND_ABSENT_WITHOUT_A_SESSION()
     {
-        var with = RoleComposition.Compose(Role(), null, [(@"C:\p\GATTO.md", "rules")], null, modelName: "test-model", os: "Windows", sessionId: "6f1c2a3b-0000-4000-8000-000000000001", cwd: @"C:\p", memoryIndex: "- a fact");
-        var without = RoleComposition.Compose(Role(), null, [(@"C:\p\GATTO.md", "rules")], null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p", memoryIndex: "- a fact");
+        var with = RoleComposition.Compose(Role(), null, [(@"C:\p\GATTO.md", "rules")], null, modelName: "test-model", os: "Windows", sessionId: "6f1c2a3b-0000-4000-8000-000000000001", guideLine: null, cwd: @"C:\p", memoryIndex: "- a fact");
+        var without = RoleComposition.Compose(Role(), null, [(@"C:\p\GATTO.md", "rules")], null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p", memoryIndex: "- a fact");
         Assert.EndsWith("\n\nThis is session 6f1c2a3b-0000-4000-8000-000000000001.", with.SystemText, StringComparison.Ordinal);
         Assert.True(with.SystemText.IndexOf("## Memory", StringComparison.Ordinal) < with.SystemText.IndexOf("This is session", StringComparison.Ordinal));
         Assert.DoesNotContain("This is session", without.SystemText, StringComparison.Ordinal);
@@ -353,14 +364,14 @@ public class RoleCompositionTests
     [Fact]
     public void A_RAW_ROLE_KEEPS_THE_SESSION_LINE_AND_DROPS_THE_FIRST()
     {
-        var c = RoleComposition.Compose(Role(raw: true), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: "6f1c2a3b-0000-4000-8000-000000000001", cwd: null);
+        var c = RoleComposition.Compose(Role(raw: true), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: "6f1c2a3b-0000-4000-8000-000000000001", guideLine: null, cwd: null);
         Assert.Equal("This is session 6f1c2a3b-0000-4000-8000-000000000001.", c.SystemText);
     }
 
     [Fact]
     public void WITHOUT_A_MODEL_THE_STANZA_HOLDS_NO_MODEL_LINE()
     {
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\proj", date: new DateTime(2026, 3, 4));
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\proj", date: new DateTime(2026, 3, 4));
         Assert.DoesNotContain("Model:", c.SystemText, StringComparison.Ordinal);
         Assert.Contains("Today's date: 2026-03-04.\nWorking directory: C:\\proj.", c.SystemText, StringComparison.Ordinal);
     }
@@ -369,11 +380,11 @@ public class RoleCompositionTests
     public void Cwd_omitted_or_blank_yields_no_line_and_is_byte_identical()
     {
         var role = Role(append: "ROLE");
-        var baseline = RoleComposition.Compose(role, null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var baseline = RoleComposition.Compose(role, null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.DoesNotContain("Working directory:", baseline.SystemText);
-        Assert.Equal(baseline.SystemText, RoleComposition.Compose(role, null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null).SystemText);
-        Assert.Equal(baseline.SystemText, RoleComposition.Compose(role, null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: "   ").SystemText);
+        Assert.Equal(baseline.SystemText, RoleComposition.Compose(role, null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null).SystemText);
+        Assert.Equal(baseline.SystemText, RoleComposition.Compose(role, null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: "   ").SystemText);
     }
 
     [Fact]
@@ -385,7 +396,7 @@ public class RoleCompositionTests
             foreach (var name in new[] { "fr-FR", "de-DE" })
             {
                 CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(name);
-                var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, date: new DateTime(2026, 3, 4));
+                var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, date: new DateTime(2026, 3, 4));
                 Assert.Contains("Today's date: 2026-03-04.", c.SystemText);
             }
         }
@@ -398,7 +409,7 @@ public class RoleCompositionTests
     [Fact]
     public void Thinking_with_a_model_uses_role_request()
     {
-        var c = RoleComposition.Compose(Role(thinking: ThinkingLevel.High), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(thinking: ThinkingLevel.High), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Equal(ThinkingLevel.High, c.Thinking);
     }
@@ -406,7 +417,7 @@ public class RoleCompositionTests
     [Fact]
     public void Thinking_no_model_uses_role_request()
     {
-        var c = RoleComposition.Compose(Role(thinking: ThinkingLevel.XHigh), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(thinking: ThinkingLevel.XHigh), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
         Assert.Equal(ThinkingLevel.XHigh, c.Thinking);
     }
 
@@ -417,7 +428,7 @@ public class RoleCompositionTests
         var role = Role(thinking: null);
         var model = Pk(profileDefaultEffort: ThinkingLevel.XHigh);
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Equal(ThinkingLevel.XHigh, c.Thinking);
     }
@@ -429,7 +440,7 @@ public class RoleCompositionTests
         var role = Role(thinking: null);
         var model = Pk();   //this profile has no default_effort
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Equal(ThinkingLevel.Medium, c.Thinking);
     }
@@ -437,7 +448,7 @@ public class RoleCompositionTests
     [Fact]
     public void Thinking_role_absent_and_no_model_at_all_uses_medium()
     {
-        var c = RoleComposition.Compose(Role(thinking: null), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(thinking: null), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
         Assert.Equal(ThinkingLevel.Medium, c.Thinking);
     }
 
@@ -448,7 +459,7 @@ public class RoleCompositionTests
         var role = Role(thinking: ThinkingLevel.Low);
         var model = Pk(profileDefaultEffort: ThinkingLevel.XHigh);
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Equal(ThinkingLevel.Low, c.Thinking);
     }
@@ -460,7 +471,7 @@ public class RoleCompositionTests
         var role = Role(thinking: ThinkingLevel.Max);
         var model = Pk(profileThinking: Map(("none", null), ("low", """{ "reasoning_effort": "low" }""")));
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Equal(ThinkingLevel.Low, c.Thinking);
     }
@@ -471,7 +482,7 @@ public class RoleCompositionTests
         var model = Pk(profileThinking: Map(("high", """{ "reasoning_effort": "high" }"""), ("none", null)));
         var role = Role(thinking: ThinkingLevel.High);
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.NotNull(c.ThinkingBody);
         Assert.Equal("high", c.ThinkingBody!.Value.GetProperty("reasoning_effort").GetString());
@@ -484,7 +495,7 @@ public class RoleCompositionTests
         var model = Pk(profileThinking: Map(("high", """{ "reasoning_effort": "high" }"""), ("none", null)));
         var role = Role(thinking: ThinkingLevel.None);
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Null(c.ThinkingBody);
     }
@@ -495,7 +506,7 @@ public class RoleCompositionTests
         var endpoint = Map(("high", """{ "reasoning_effort": "cloud-high" }"""));
         var role = Role(thinking: ThinkingLevel.High);
 
-        var c = RoleComposition.Compose(role, null, NoContext, endpoint, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, null, NoContext, endpoint, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.NotNull(c.ThinkingBody);
         Assert.Equal("cloud-high", c.ThinkingBody!.Value.GetProperty("reasoning_effort").GetString());
@@ -508,7 +519,7 @@ public class RoleCompositionTests
         var endpoint = Map(("high", """{ "src": "endpoint" }"""));
         var role = Role(thinking: ThinkingLevel.High);
 
-        var c = RoleComposition.Compose(role, model, NoContext, endpoint, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, endpoint, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Equal("model", c.ThinkingBody!.Value.GetProperty("src").GetString());
     }
@@ -516,7 +527,7 @@ public class RoleCompositionTests
     [Fact]
     public void ThinkingBody_null_when_no_map_anywhere()
     {
-        var c = RoleComposition.Compose(Role(thinking: ThinkingLevel.High), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(thinking: ThinkingLevel.High), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
         Assert.Null(c.ThinkingBody);
     }
 
@@ -528,7 +539,7 @@ public class RoleCompositionTests
             ("low",  """{"chat_template_kwargs":{"enable_thinking":true},"prompt_suffix":"/think"}""")));
         var role = Role(thinking: ThinkingLevel.Max);   //the map lacks Max, so the level falls back to low.
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Equal("/think", c.ThinkingSuffix);
         Assert.NotNull(c.ThinkingBody);
@@ -541,7 +552,7 @@ public class RoleCompositionTests
         var model = Pk(profileThinking: Map(("low", """{"prompt_suffix":"/no_think"}""")));
         var role = Role(thinking: ThinkingLevel.Low);
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Null(c.ThinkingBody);
         Assert.Equal("/no_think", c.ThinkingSuffix);
@@ -553,7 +564,7 @@ public class RoleCompositionTests
         var model = Pk(profileThinking: Map(("high", """{ "reasoning_effort": "high" }""")));
         var role = Role(thinking: ThinkingLevel.High);
 
-        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(role, model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.Null(c.ThinkingSuffix);
     }
@@ -561,7 +572,7 @@ public class RoleCompositionTests
     [Fact]
     public void ThinkingSuffix_null_when_no_map_anywhere()
     {
-        var c = RoleComposition.Compose(Role(thinking: ThinkingLevel.High), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(thinking: ThinkingLevel.High), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
         Assert.Null(c.ThinkingSuffix);
     }
 
@@ -571,7 +582,7 @@ public class RoleCompositionTests
     {
         var model = Pk(profileSampling: Json("""{ "temperature": 0.9 }"""));
 
-        var c = RoleComposition.Compose(Role(), model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(), model, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
 
         Assert.NotNull(c.Sampling);
         Assert.Equal(0.9, c.Sampling!.Value.GetProperty("temperature").GetDouble());
@@ -580,27 +591,27 @@ public class RoleCompositionTests
     [Fact]
     public void Sampling_is_null_with_no_model_or_a_profile_without_it()
     {
-        Assert.Null(RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null).Sampling);
-        Assert.Null(RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null).Sampling);
+        Assert.Null(RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null).Sampling);
+        Assert.Null(RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null).Sampling);
     }
 
     [Fact]
     public void RepairArmed_true_when_model_has_repair()
     {
-        var c = RoleComposition.Compose(Role(), Pk(repair: Json("""{ "pattern": "retry" }""")), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null);
+        var c = RoleComposition.Compose(Role(), Pk(repair: Json("""{ "pattern": "retry" }""")), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null);
         Assert.True(c.RepairArmed);
     }
 
     [Fact]
     public void RepairArmed_false_when_model_has_no_repair()
     {
-        Assert.False(RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null).RepairArmed);
+        Assert.False(RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null).RepairArmed);
     }
 
     [Fact]
     public void RepairArmed_false_when_no_model()
     {
-        Assert.False(RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null).RepairArmed);
+        Assert.False(RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null).RepairArmed);
     }
 
     [Fact]
@@ -608,7 +619,7 @@ public class RoleCompositionTests
     {
         var ctx = new[] { (@"C:\proj\GATTO.md", "rules") };
 
-        var c = RoleComposition.Compose(Role(), null, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: "- seeded fact");
+        var c = RoleComposition.Compose(Role(), null, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, memoryIndex: "- seeded fact");
 
         var iCtx = c.SystemText.IndexOf("## Context: ", StringComparison.Ordinal);
         var iMem = c.SystemText.IndexOf("## Memory (project notes gatto keeps between sessions):", StringComparison.Ordinal);
@@ -623,7 +634,7 @@ public class RoleCompositionTests
     public void MemoryBlock_OmittedWhenNull()
     {
         //an empty or whitespace-only index must omit the whole block. an empty heading could read as an invitation to invent notes.
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: null);
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, memoryIndex: null);
         Assert.DoesNotContain("## Memory", c.SystemText, StringComparison.Ordinal);
     }
 
@@ -631,7 +642,7 @@ public class RoleCompositionTests
     public void MemoryBlock_RendersForEmptyStringIndexCarryingOnlyTheTruncationNote()
     {
         //an empty non-null index means nothing fit though the file exists. the block must still render the warning.
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: "", memoryTruncatedLines: 7);
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, memoryIndex: "", memoryTruncatedLines: 7);
 
         Assert.Contains("## Memory (project notes gatto keeps between sessions):", c.SystemText, StringComparison.Ordinal);
         Assert.Contains("[7 more facts are not listed here]", c.SystemText, StringComparison.Ordinal);
@@ -640,7 +651,7 @@ public class RoleCompositionTests
     [Fact]
     public void MemoryBlock_TruncationNoteWhenTruncated()
     {
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: "- a\n- b", memoryTruncatedLines: 3);
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, memoryIndex: "- a\n- b", memoryTruncatedLines: 3);
 
         Assert.EndsWith(
             "## Memory (project notes gatto keeps between sessions):\n"
@@ -653,7 +664,7 @@ public class RoleCompositionTests
     [Fact]
     public void MemoryBlock_ASingleFactLeftOutReadsInTheSingular()
     {
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: "- a", memoryTruncatedLines: 1);
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, memoryIndex: "- a", memoryTruncatedLines: 1);
 
         Assert.EndsWith("- a\n[1 more fact is not listed here]", c.SystemText, StringComparison.Ordinal);
     }
@@ -662,7 +673,7 @@ public class RoleCompositionTests
     [Fact]
     public void MemoryBlock_CarriesTheStalenessFraming_BetweenHeadingAndFacts()
     {
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: "- a fact");
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, memoryIndex: "- a fact");
 
         Assert.EndsWith(
             "## Memory (project notes gatto keeps between sessions):\n"
@@ -685,7 +696,7 @@ public class RoleCompositionTests
     [Fact]
     public void MemoryBlock_NoTruncationNoteWhenNothingTruncated()
     {
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: null, memoryIndex: "- a", memoryTruncatedLines: 0);
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: null, memoryIndex: "- a", memoryTruncatedLines: 0);
         Assert.DoesNotContain("not listed here]", c.SystemText, StringComparison.Ordinal);
     }
 
@@ -693,7 +704,7 @@ public class RoleCompositionTests
     public void The_system_text_never_names_memory_write_even_with_facts_in_the_block()
     {
         //the save instruction rides the tool, so the prompt keeps the notes and no instruction about writing them
-        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p", memoryIndex: "- a fact");
+        var c = RoleComposition.Compose(Role(), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p", memoryIndex: "- a fact");
         Assert.Contains("- a fact", c.SystemText, StringComparison.Ordinal);
         Assert.DoesNotContain("memory_write", c.SystemText, StringComparison.Ordinal);
     }
@@ -748,7 +759,7 @@ public class RoleCompositionTests
         var model = Pk(systemAppend: "SYSAPPEND");
         var ctx = new[] { (@"C:\proj\GATTO.md", "rules") };
 
-        var c = RoleComposition.Compose(role, model, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\proj", date: new DateTime(2026, 3, 4));
+        var c = RoleComposition.Compose(role, model, ctx, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\proj", date: new DateTime(2026, 3, 4));
 
         const string golden =
             "You are test-model, running through gatto, a local agent harness, on Windows. Use the provided tools; keep answers grounded in what you actually read or ran.\n"
@@ -763,7 +774,7 @@ public class RoleCompositionTests
     [Fact]
     public void THE_OS_IS_NAMED_BY_THE_IDENTITY_AND_THE_SHELL_BY_ITS_TOOL()
     {
-        var text = RoleComposition.Compose(Role(), Pk(), [], null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\proj",
+        var text = RoleComposition.Compose(Role(), Pk(), [], null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\proj",
             date: new DateTime(2026, 3, 4)).SystemText;
 
         Assert.Contains("a local agent harness, on Windows.", text, StringComparison.Ordinal);
@@ -777,8 +788,8 @@ public class RoleCompositionTests
     [Fact]
     public void Zero_policy_lines_compose_byte_identically_to_today()
     {
-        var a = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\proj");
-        var b = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\proj",
+        var a = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\proj");
+        var b = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\proj",
             policyLines: Array.Empty<(string, string)>());
 
         Assert.Equal(a.SystemText, b.SystemText);
@@ -789,7 +800,7 @@ public class RoleCompositionTests
     {
         var text = RoleComposition.Compose(
             Role(append: "ROLE-MARK"), Pk(),
-            new[] { (@"C:\p\GATTO.md", "PROJECT-MARK") }, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p",
+            new[] { (@"C:\p\GATTO.md", "PROJECT-MARK") }, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p",
             policyLines: new[] { ("ask_user", "POLICY-MARK") }).SystemText;
 
         var role = text.IndexOf("ROLE-MARK", StringComparison.Ordinal);
@@ -804,7 +815,7 @@ public class RoleCompositionTests
     [Fact]
     public void Lines_render_in_ordinal_extension_order_whatever_order_they_arrive_in()
     {
-        var text = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p",
+        var text = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p",
             policyLines: new[] { ("zeta", "Z-LINE"), ("alpha", "A-LINE") }).SystemText;
 
         Assert.True(text.IndexOf("A-LINE", StringComparison.Ordinal)
@@ -816,7 +827,7 @@ public class RoleCompositionTests
     public void The_block_carries_no_heading()
     {
         //the block must have no heading. each line already names its own tool.
-        var text = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p",
+        var text = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p",
             policyLines: new[] { ("ask_user", "POLICY-MARK") }).SystemText;
 
         var block = text.Split("\n\n").Single(b => b.Contains("POLICY-MARK", StringComparison.Ordinal));
@@ -827,7 +838,7 @@ public class RoleCompositionTests
     public void Two_extensions_share_one_block_rather_than_taking_a_block_each()
     {
         //two extensions share one block (two blocks would spend extra prefix newlines and read as unrelated stanzas)
-        var text = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p",
+        var text = RoleComposition.Compose(Role(), Pk(), NoContext, null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p",
             policyLines: new[] { ("alpha", "A-LINE"), ("zeta", "Z-LINE") }).SystemText;
 
         Assert.Contains("A-LINE\nZ-LINE", text, StringComparison.Ordinal);
@@ -837,7 +848,7 @@ public class RoleCompositionTests
         [new("deploy", "ship the site", @"C:\h\skills\deploy\SKILL.md"), new("lint", "check the code", @"C:\p\.gatto\skills\lint\SKILL.md")];
 
     private static Composition WithSkills(RoleFile role, IReadOnlyList<Gatto.Core.Skills.SkillRow>? rows) => RoleComposition.Compose(
-        role, Pk(), [("C:\\p\\GATTO.md", "notes")], null, modelName: "test-model", os: "Windows", sessionId: "s-1", cwd: @"C:\p",
+        role, Pk(), [("C:\\p\\GATTO.md", "notes")], null, modelName: "test-model", os: "Windows", sessionId: "s-1", guideLine: null, cwd: @"C:\p",
         date: new DateTime(2026, 3, 1), memoryIndex: "- a fact", skills: rows);
 
     [Fact]

@@ -69,11 +69,7 @@ internal static class SetupCommand
                 Console.Out, notes: () => face.CapturedNotes, command: wizardCommand, inputMode: input.Mode);
 
             //the shipped files are written after the wizard and only when the home exists, since writing them is what creates it
-            if (Directory.Exists(home))
-            {
-                try { ShippedExtensions.EnsureWritten(home); }
-                catch (Exception ex) { Console.Error.WriteLine($"! setup: could not write shipped files: {ex.Message}"); }
-            }
+            if (Directory.Exists(home)) ShippedExtensions.EnsureHome(home, (_, why) => Console.Error.WriteLine($"! setup: {why}"));
 
             //the caller launches the REPL, and a server setup started stays up for the session
             if (!flow.StartReplWhenDone) return (exit, false);   //false when entered at the model segment, which has no REPL to start

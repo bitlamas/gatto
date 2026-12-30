@@ -110,11 +110,11 @@ public sealed class InboxStateTests : IDisposable
         first!.Dispose();
         Assert.True(State.LockFree(_sid));
 
-        //the lock's release on death: a child holds the lock, the kill frees it
+        //the lock's release on death: a child holds the lock, the kill frees it. it tries until it has it, since the wait below opens the same file
         var path = Path.Combine(StateDir, "claude-" + _sid + ".lock");
         var start = OperatingSystem.IsWindows()
             ? new System.Diagnostics.ProcessStartInfo("powershell.exe",
-                $"-NoProfile -Command \"$f=[IO.File]::Open('{path}','OpenOrCreate','ReadWrite','None'); Start-Sleep 60\"")
+                $"-NoProfile -Command \"$f=$null; while(-not $f){{ try {{ $f=[IO.File]::Open('{path}','OpenOrCreate','ReadWrite','None') }} catch {{ }} }}; Start-Sleep 60\"")
             : new System.Diagnostics.ProcessStartInfo("flock", ["-F", path, "sleep", "60"]);   //the flag holds the lock in the process the kill ends
         start.UseShellExecute = false;
         start.CreateNoWindow = true;

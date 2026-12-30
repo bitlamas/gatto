@@ -364,7 +364,7 @@ public class PolicyLineLaunchTests : IDisposable
     }
 
     //match the marker by its argument, so a differently written assignment still counts and the /role path stays out
-    private const string ResolveMarker = "ResolveRole(launchRole)";
+    private const string ResolveMarker = "ResolveRole(launchRole";
 
     private static int Occurrences(string haystack, string needle)
     {
@@ -380,8 +380,8 @@ public class PolicyLineLaunchTests : IDisposable
     {
         var role = new RoleFile("r", "p", null, new[] { "grounding" }, false, null, ThinkingLevel.Medium, null, null, 10, true, null, null, null, null);
 
-        var without = RoleComposition.Compose(role, null, Array.Empty<(string, string)>(), null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p");
-        var with = RoleComposition.Compose(role, null, Array.Empty<(string, string)>(), null, modelName: "test-model", os: "Windows", sessionId: null, cwd: @"C:\p",
+        var without = RoleComposition.Compose(role, null, Array.Empty<(string, string)>(), null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p");
+        var with = RoleComposition.Compose(role, null, Array.Empty<(string, string)>(), null, modelName: "test-model", os: "Windows", sessionId: null, guideLine: null, cwd: @"C:\p",
             policyLines: new[] { ("ask_user", Line) });
 
         Assert.NotEqual(without.SystemText, with.SystemText);          //the policy block must change the system text.

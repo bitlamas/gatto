@@ -33,6 +33,14 @@ public static class RoleComposition
     //the one line under the identity, the tool's voice. the shell is named by the shell tool and the OS by the identity line. don't reword without a gate
     public const string BasePrompt = "Be direct; say what you conclude, and when you are unsure say so.";
 
+    //what sends a question on gatto to the guide role, since a model answers one from memory when nothing says otherwise. page is the one it reads itself. don't reword without a gate
+    public static string GuideLine(string page) =>
+        "You run inside gatto, a terminal program. When the user asks about gatto itself, by name or as this program, you or here "
+        + "(what it can do, its commands, settings, models, web search, memory, permissions, problems, how to continue, name or shorten a "
+        + "conversation), call run_agent with the role guide and the user's question before you answer, and never answer it from memory. Every other question, on git, code, another program "
+        + "or the user's own project, you answer yourself, without the guide. One exception: when the user asks you to write or change an "
+        + $"extension or a tool for gatto, read {page} whole yourself, then write it.";
+
     //the heading says what the block is and who wrote it, so the model doesn't read its own notes as instructions
     private const string MemoryHeading = "## Memory (project notes gatto keeps between sessions):";
 
@@ -57,6 +65,8 @@ public static class RoleComposition
         string? sessionId,
         //required, and null means no working-directory line, since an optional parameter is one a call site can silently omit
         string? cwd,
+        //required for the same reason, the line that sends a question on gatto to its guide, null for a child and for a seat that cannot follow it
+        string? guideLine,
         DateTime? date = null,
         string? memoryIndex = null,
         int memoryTruncatedLines = 0,
@@ -95,8 +105,9 @@ public static class RoleComposition
         //fixed order, empty parts skipped. the date sits before any model/role text so model and role keep the last word. each block keeps the source /context names it by
         var labelled = new (string Label, string? Detail, string? Text)[]
             {
-                //a raw role leaves out the two blocks gatto writes on its own, and every block the user or a file supplies stays
+                //a raw role leaves out the three blocks gatto writes on its own, and every block the user or a file supplies stays
                 ("system prompt", null, role.Raw ? null : IdentityLine(modelName, os) + "\n" + BasePrompt), ("system prompt", null, role.Raw ? null : envLine),
+                ("system prompt", null, role.Raw ? null : guideLine),
                 ("model folder", null, model?.SystemAppend), ("role", role.Name, role.Append),
                 ("extension policy", null, policyBlock),
             }

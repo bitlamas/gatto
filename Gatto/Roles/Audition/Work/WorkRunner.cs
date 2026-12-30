@@ -245,7 +245,7 @@ internal static class WorkRunner
         {
             var (model, profile) = (setup.Model, setup.Model.Profile);
             var role = setup.Effort is { } effort ? RoleFile.Default with { ThinkingRequested = effort } : RoleFile.Default;
-            var comp = RoleComposition.Compose(role, model, contextFiles: [], endpointThinkingMap: null, modelName: model.Id, os: OsWords.Name(), sessionId: null, cwd: work, date: DateTime.Today);
+            var comp = RoleComposition.Compose(role, model, contextFiles: [], endpointThinkingMap: null, modelName: model.Id, os: OsWords.Name(), sessionId: null, cwd: work, guideLine: null, date: DateTime.Today);
             var tools = AuditionRunner.StandardTools();
             var hooks = new HookBus();
             hooks.On(HookEvent.ToolCall, new ScratchBoundary(folder, shell: false).CheckAsync);

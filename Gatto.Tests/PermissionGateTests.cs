@@ -1370,6 +1370,35 @@ public sealed class PermissionGateSkillTests : IDisposable
         await Refused(yes, Call("read_file", new { path = Path.Combine(HomeSkills, "SKILL.md") }), PermissionGate.OutsideFolder);
     }
 
+    //the manual holds nothing of the user's, so a run with nobody to ask reads it, and the rest of gatto's own folder stays closed
+    [Fact]
+    public async Task UNDER_YES_THE_MANUAL_IS_READ_AND_NOT_WRITTEN_AND_NOTHING_BESIDE_IT_IS()
+    {
+        var folder = Path.Combine(Home, "guide");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "index.md"), "index");
+        Links.Junction(Path.Combine(folder, "out"), Path.Combine(_top, "away"));
+        Directory.CreateDirectory(Path.Combine(Home, "guide-mine"));
+        File.WriteAllText(Path.Combine(Home, "gatto.json"), "{}");
+        var yes = Gate(autoYes: true);
+
+        await Check(yes, Call("read_file", new { path = Path.Combine(folder, "index.md") }));
+        await Check(yes, Call("glob", new { pattern = "*", root = folder }));
+        await Check(yes, Call("grep", new { pattern = "x", root = folder }));
+        foreach (var path in new[] { Path.Combine(folder, "out", "x.md"), Path.Combine(folder, "..", "gatto.json"), Path.Combine(Home, "guide-mine", "x.md"), Home })
+            await Refused(yes, Call("read_file", new { path }), PermissionGate.OutsideFolder);
+        await Refused(yes, Call("grep", new { pattern = "x", root = Home }), PermissionGate.OutsideFolder);
+        await Refused(yes, Call("write_file", new { path = Path.Combine(folder, "index.md"), content = "x" }), PermissionGate.HomeWrite);
+    }
+
+    [Fact]
+    public async Task UNDER_YES_A_MANUAL_THAT_IS_A_LINK_TO_ANOTHER_FOLDER_IS_NOT_READ()
+    {
+        Links.Junction(Path.Combine(Home, "guide"), Path.Combine(_top, "away"));
+
+        await Refused(Gate(autoYes: true), Call("read_file", new { path = Path.Combine(Home, "guide", "x.md") }), PermissionGate.OutsideFolder);
+    }
+
     [Fact]
     public async Task UNDER_YES_THE_FOLDER_THAT_LOST_A_NAME_GETS_NO_PASS_AND_A_PROJECT_SKILLS_SCRIPT_RUNS()
     {

@@ -86,19 +86,19 @@ public sealed class RunAgentTool : ITool
     public bool IsAvailable => true;
 
     //the names the description lists, which both refusals name, so the model is never pointed at a role it cannot call
-    private string Callable(IReadOnlyList<RoleFile> roles) =>
+    private static string Callable(IReadOnlyList<RoleFile> roles) =>
         string.Join(", ", roles.Where(r => r.Callable).Select(r => r.Name).Prepend(RoleFile.DefaultName));
 
     public JsonElement ParametersSchema => ToolArgs.Schema("""
         {"type":"object","properties":{"role":{"type":"string"},"task":{"type":"string"}},"required":["role","task"]}
         """);
 
-    public async Task<ToolResult> ExecuteAsync(JsonElement args, IToolContext ctx, CancellationToken ct)
+    //the role and the task a call names, read here for the tool and for the gate, so the role that was judged is the role that runs. each throw is what the model reads
+    internal static (RoleFile Role, string Task) Asked(JsonElement args, IReadOnlyList<RoleFile> roles)
     {
         var roleName = ToolArgs.RequiredString(args, "role");
         var task = ToolArgs.RequiredString(args, "task");
 
-        var roles = _roles();
         //matched exactly like every other name here, so Default answers only to its own spelling
         var role = roleName == RoleFile.DefaultName ? RoleFile.Default : roles.FirstOrDefault(r => r.Name == roleName);
         if (role is null)
@@ -106,6 +106,12 @@ public sealed class RunAgentTool : ITool
             throw new ArgumentException($"no role named '{roleName}' — available: {Callable(roles)}");
         if (!role.Callable)
             throw new InvalidOperationException($"role '{role.Name}' cannot be called by run_agent — available: {Callable(roles)}");
+        return (role, task);
+    }
+
+    public async Task<ToolResult> ExecuteAsync(JsonElement args, IToolContext ctx, CancellationToken ct)
+    {
+        var (role, task) = Asked(args, _roles());
         if (_refuseRole(role) is { } why) throw new InvalidOperationException(why);
 
         //the child starts from its own composition and no parent history, sharing the parent's tool context

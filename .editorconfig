@@ -8,6 +8,10 @@ charset = utf-8
 [Gatto/Core/Home/gatto.schema.json]
 charset = utf-8
 
+# the manual's pages are written into every home as they are
+[Gatto/Core/Home/Guide/**]
+charset = utf-8
+
 # an adopted analyzer rule is error or none, never warning, so a fresh build that counts zero
 # warnings still means a clean tree
 [*.cs]

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Gatto.Core.Home;
 
 namespace Gatto.Extensions;
 
@@ -44,7 +45,31 @@ public static class ShippedExtensions
 
     //a role is prose for a model, so off Windows its example paths are the ones that model can use. an extension is code and keeps every byte
     internal static string Worded(string key, string text, bool windows) =>
-        windows || !key.StartsWith("roles/", StringComparison.Ordinal) ? text : text.Replace(@"\\", "/", StringComparison.Ordinal);
+        windows || !IsRole(key) ? text : text.Replace(@"\\", "/", StringComparison.Ordinal);
+
+    private static bool IsRole(string key) => key.StartsWith("roles/", StringComparison.Ordinal);
+
+    //a path as a JSON string holds it, which is how a role file names one
+    private static string InJson(string path) => path.Replace("\\", @"\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+
+    //a role names the home it is in, so what the model reads is a path it can open there. an extension keeps every byte
+    private static string ForHome(string relPath, string text, string spelled) =>
+        IsRole(relPath) ? GattoHome.Renamed(text, InJson(GattoHome.Written), InJson(spelled)) : text;
+
+    //the names this home may have been written under, its own and the one in the pages' record, which a copied home still has from the home it came from
+    private static string[] NamesOf(string homePath) =>
+        [.. new[] { GattoHome.Spelled(homePath), GuidePages.WrittenFor(homePath) }.OfType<string>().Where(n => n.Length > 0).Distinct(StringComparer.Ordinal)];
+
+    //true for a copy nobody edited that is not what this program writes here: an older revision, or a role that names another home
+    private static bool Outdated(string relPath, byte[] onDisk, string text, string[] names, IReadOnlySet<string> historical)
+    {
+        var hash = SingleFileContentHash(relPath, onDisk);
+        if (hash == VettedHashFor(relPath, ForHome(relPath, text, names[0]))) return false;
+        if (!IsRole(relPath)) return historical.Contains(hash);
+        var shipped = VettedHashFor(relPath, text);
+        var held = Encoding.UTF8.GetString(onDisk);
+        return names.Select(n => VettedHashFor(relPath, GattoHome.Renamed(held, InJson(n), InJson(GattoHome.Written)))).Any(h => h == shipped || historical.Contains(h));
+    }
 
     //bytes to canonical text, and its own method so a test can drive the BOM refusal
     internal static string DecodeShipped(string key, byte[] bytes)
@@ -132,14 +157,11 @@ public static class ShippedExtensions
         string homePath, IReadOnlyDictionary<string, string> files, IReadOnlySet<string> historical)
     {
         var stale = new List<string>();
+        var names = NamesOf(homePath);
         foreach (var (relPath, text) in files)
         {
             var full = Path.Combine(homePath, relPath.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(full)) continue;
-
-            var onDiskHash = SingleFileContentHash(relPath, File.ReadAllBytes(full));
-            var currentHash = SingleFileContentHash(relPath, Encoding.UTF8.GetBytes(text));
-            if (onDiskHash != currentHash && historical.Contains(onDiskHash)) stale.Add(relPath);
+            if (File.Exists(full) && Outdated(relPath, File.ReadAllBytes(full), text, names, historical)) stale.Add(relPath);
         }
         return stale;
     }
@@ -177,6 +199,7 @@ public static class ShippedExtensions
             }
 
         var manifestChanged = false;
+        var names = NamesOf(homePath);
 
         foreach (var (relPath, text) in files)
         {
@@ -188,7 +211,7 @@ public static class ShippedExtensions
                     continue;                                   //shipped once and recorded in the manifest, so the user's deletion stands
 
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-                File.WriteAllText(full, text);                  //first run for this file, write it and record it in the manifest
+                File.WriteAllText(full, ForHome(relPath, text, names[0]));   //first run for this file, write it and record it in the manifest
                 manifest.Add(relPath);
                 manifestLines.Add(relPath);
                 manifestChanged = true;
@@ -203,10 +226,8 @@ public static class ShippedExtensions
             }
 
             //only an unmodified old shipped copy is upgraded, a user edit stays
-            var onDiskHash = SingleFileContentHash(relPath, File.ReadAllBytes(full));
-            var currentHash = SingleFileContentHash(relPath, Encoding.UTF8.GetBytes(text));
-            if (onDiskHash != currentHash && historical.Contains(onDiskHash))
-                File.WriteAllText(full, text);
+            if (Outdated(relPath, File.ReadAllBytes(full), text, names, historical))
+                File.WriteAllText(full, ForHome(relPath, text, names[0]));
         }
 
         if (manifestChanged)
@@ -214,6 +235,16 @@ public static class ShippedExtensions
             Directory.CreateDirectory(homePath);
             File.WriteAllText(manifestPath, string.Join('\n', manifestLines) + '\n');
         }
+    }
+
+    //all that gatto brings to a home. the manual comes last, since the roles read the home's old name from its record, and a failure in one half costs the other nothing
+    internal static void EnsureHome(string homePath, Action<string, string> failed)
+    {
+        var rolesWritten = false;
+        try { EnsureWritten(homePath); rolesWritten = true; }
+        catch (Exception ex) { failed("extension", $"could not write shipped files: {ex.Message}"); }
+        try { GuidePages.EnsureWritten(homePath, rolesWritten: rolesWritten); }
+        catch (Exception ex) { failed("guide", $"could not write the manual's pages: {ex.Message}"); }
     }
 
     //build the allow-list from a file map plus the historical hashes, a seam so a test can vet without the empty production Files

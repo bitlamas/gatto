@@ -100,7 +100,7 @@ public class ModelSwitchTests : IDisposable
         Assert.False(File.Exists(configPath));
 
         var outcome = ModelSwitch.Decide(_modelsDir, _home, "qwen3.6-35b", MinimalRole(),
-            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: null);
+            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: null, guideLine: null);
 
         Assert.True(outcome.Success);
         Assert.False(File.Exists(configPath));
@@ -112,7 +112,8 @@ public class ModelSwitchTests : IDisposable
     {
         CreateModel("qwen3.6-35b");
         var outcome = ModelSwitch.Decide(_modelsDir, _home, "qwen3.6-35b", MinimalRole(),
-            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: "6f1c2a3b-0000-4000-8000-000000000001", cwd: @"C:\proj");
+            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: "6f1c2a3b-0000-4000-8000-000000000001", guideLine: "THE GUIDE", cwd: @"C:\proj");
+        Assert.Contains("THE GUIDE", outcome.SystemText, StringComparison.Ordinal);   //the seat's line about the guide comes along
 
         Assert.True(outcome.Success);
         Assert.StartsWith("You are qwen3.6-35b, running through gatto, a local agent harness, on ", outcome.SystemText, StringComparison.Ordinal);
@@ -126,7 +127,7 @@ public class ModelSwitchTests : IDisposable
     {
         CreateModel("qwen3.6-35b");
         var outcome = ModelSwitch.Decide(_modelsDir, _home, "qwen3.6-35b", MinimalRole(),
-            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: null,
+            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: null, guideLine: null,
             policyLines: [("ask_user", "stop and ask when a choice is the user's")]);
 
         Assert.True(outcome.Success);
@@ -140,7 +141,7 @@ public class ModelSwitchTests : IDisposable
         CreateModel("qwen3.6-35b");
         int? window = null;
         var outcome = ModelSwitch.Decide(_modelsDir, _home, "qwen3.6-35b", MinimalRole(),
-            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: null,
+            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: null, guideLine: null,
             cutSkills: m =>
             {
                 window = m.Profile.Context;

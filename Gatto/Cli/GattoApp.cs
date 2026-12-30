@@ -557,8 +557,7 @@ public static class GattoApp
             modelsDir = Path.Combine(home, "models");
             //shipped files are written before anything reads them, a user edit survives, and a write failure warns rather than aborting the launch
             var shippedFrom = Stopwatch.GetTimestamp();
-            try { if (!bare) ShippedExtensions.EnsureWritten(home); }
-            catch (Exception ex) { err.WriteLine($"! extension: could not write shipped files: {ex.Message}"); }
+            if (!bare) ShippedExtensions.EnsureHome(home, (area, why) => err.WriteLine($"! {area}: {why}"));
             shippedTicks = Stopwatch.GetTimestamp() - shippedFrom;
 
             //an id names the session's folder, so the process moves there first and every read below takes that folder
@@ -884,7 +883,8 @@ public static class GattoApp
 
             launchRole = picked.Role;
             string? brokenName = picked.BrokenName, brokenMessage = picked.BrokenMessage;
-            try { launchRes = state.ResolveRole(launchRole); }
+            var roleFiles = state.ReadRoleFiles(brokenName);   //read before the prompt is composed, since it says whether this home has a guide
+            try { launchRes = state.ResolveRole(launchRole, roleFiles.Files); }
             catch (GattoConfigException ex)
             {
                 //a fallback that fails too leaves nothing to run, so both messages go out
@@ -894,7 +894,7 @@ public static class GattoApp
             }
             if (brokenMessage is not null) warn.Warn(brokenMessage + $", running {launchRole} instead");
             //read here and at each /role, so a file added mid-session reaches run_agent at the next /role
-            state.RoleFiles = state.LoadRoleFiles(brokenName);
+            state.HoldRoleFiles(roleFiles);
             //a file cannot take the name of the seat with no role, so the launch says once that it is not loaded
             if (RoleFile.DefaultFileOnDisk(rolesDir) is { } shadow) warn.Warn($"role 'default' is gatto with no role, so {Path.Combine("roles", shadow)} is not loaded");
             //a session continues on the endpoint it was recorded on, checked before anything starts. a record with no endpoint is from before the field and gets no check
@@ -1141,7 +1141,7 @@ public static class GattoApp
             wildState = new WildState { On = (permissions.Wild || config.Wild) && wildForbiddenBy is null, ForbiddenBy = wildForbiddenBy };
 
             gate = new PermissionGate(permissions, permPrompter, autoYes: args.Yes, wild: wildState, home: home, profile: state.Profile,
-                skills: () => state.Skills.Skills);
+                skills: () => state.Skills.Skills, agentRunsUnasked: state.RunsUnasked);
             //ahead of the gate, so a write outside the role's folder is refused before anyone is asked. the role is read at each call, so a /role moves the limit
             hooks.On(HookEvent.ToolCall, payload =>
                 state.Role?.WriteDir is { } dir && payload.Call is { } call && RoleWriteLimit.Refusal(cwd, [dir], call, RoleWriteLimit.OnDisk) is { } refusal
@@ -1404,7 +1404,7 @@ public static class GattoApp
             roles: () => state.RoleFiles,
             refuseRole: state.RefuseRole,
             composeChild: state.ComposeChild,
-            subagentWiring: SubagentWiring.Build(gate, cwd, diag: warn.Warn, bound: () => new SeatBound(state.Role.Tools, state.Role.WriteDir), parent: hooks),   //a fresh registry per call over the shared gate, which tags each of its prompts with the role's name
+            subagentWiring: SubagentWiring.Build(gate, cwd, diag: warn.Warn, bound: () => state.Bound, parent: hooks),   //a fresh registry per call over the shared gate, which tags each of its prompts with the role's name
             client: client,
             requestSettings: state.RequestSettings,
             parentCtx: toolCtx,
