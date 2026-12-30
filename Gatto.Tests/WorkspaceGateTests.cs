@@ -29,7 +29,7 @@ public sealed class WorkspaceGateTests : IDisposable
     private const string HomeWords = "that path is in gatto's own folder, which a tool writes only when the user says yes, and nobody is asked in this run";
     private const string ShellHomeWords = "that command names gatto's own folder, which a command touches only when the user says yes, and nobody is asked in this run; read_file can read a file there";
     private const string OutsideWords = "that path is outside the working folder, and with --yes a tool works only inside it";
-    private const string LeavesWords = "that command reaches outside the working folder, and with --yes a command works only inside it";
+    private const string LeavesWords = ", and with --yes a command works only inside the working folder";
 
     [Fact]
     public async Task With_yes_a_read_outside_the_working_folder_is_refused_and_one_inside_or_granted_passes()
@@ -61,7 +61,7 @@ public sealed class WorkspaceGateTests : IDisposable
         var gate = Gate(autoYes: true);
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             Call(gate, "shell", new { command = "Get-ChildItem C:\\ -Recurse" }));
-        Assert.Equal(LeavesWords + ": it names C:\\", ex.Message);
+        Assert.Equal("it names C:\\" + LeavesWords, ex.Message);
         await Call(gate, "shell", new { command = "Get-ChildItem . -Recurse" });
     }
 
@@ -77,7 +77,7 @@ public sealed class WorkspaceGateTests : IDisposable
     {
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             Call(Gate(autoYes: true), "shell", new { command }));
-        Assert.Equal(LeavesWords + ": " + cause, ex.Message);
+        Assert.Equal(cause + LeavesWords, ex.Message);
     }
 
     [LinuxTheory]
@@ -92,7 +92,7 @@ public sealed class WorkspaceGateTests : IDisposable
     public async Task With_yes_a_bash_command_reaching_outside_or_reading_the_environment_is_refused(string command, string cause)
     {
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Call(Gate(autoYes: true), "shell", new { command }));
-        Assert.Equal(LeavesWords + ": " + cause, ex.Message);
+        Assert.Equal(cause + LeavesWords, ex.Message);
         await Call(Gate(autoYes: false), "shell", new { command });
         await Call(Gate(autoYes: true), "shell", new { command = "ls -R . && awk -F/ '{print $1}' a.txt" });
     }
@@ -105,7 +105,7 @@ public sealed class WorkspaceGateTests : IDisposable
     {
         command = command.Replace("HOMEDIR", Home);
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Call(Gate(autoYes: true), "shell", new { command }));
-        Assert.Equal(named ? ShellHomeWords : LeavesWords + ": it names ~/.gatto/gatto.json", ex.Message);   //the tilde is the test user's folder, where this home is not
+        Assert.Equal(named ? ShellHomeWords : "it names ~/.gatto/gatto.json" + LeavesWords, ex.Message);   //the tilde is the test user's folder, where this home is not
 
         var prompter = new YesPrompter();
         await Call(Gate(autoYes: false, wild: new WildState { On = true }, prompter: prompter), "shell", new { command });

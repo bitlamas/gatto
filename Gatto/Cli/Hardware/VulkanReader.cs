@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Gatto.Cli.Hardware;
 
-//two Vulkan 1.0 calls, the device type and the memory heaps, and no logical device. the suite never runs Dump, the live check is what proves this port. the loader has another file name on Linux and the same calls
+//the device type, the memory heaps and which card a device is, and no logical device. the suite never runs Dump, the live check is what proves this port. the loader has another file name on Linux and the same calls
 internal static class VulkanReader
 {
     private const string Loader = "vulkan-1.dll";
@@ -38,6 +38,9 @@ internal static class VulkanReader
     private static extern void vkGetPhysicalDeviceProperties(IntPtr device, IntPtr props);
 
     [DllImport(Loader)]
+    private static extern void vkGetPhysicalDeviceProperties2(IntPtr device, IntPtr props);
+
+    [DllImport(Loader)]
     private static extern void vkGetPhysicalDeviceMemoryProperties(IntPtr device, IntPtr props);
 
     [DllImport(Loader)]
@@ -46,6 +49,62 @@ internal static class VulkanReader
     //the device's extension list, no layer and no logical device, which is where a card says whether it has matrix cores the engine can use
     [DllImport(Loader)]
     private static extern int vkEnumerateDeviceExtensionProperties(IntPtr device, IntPtr layerName, ref uint count, IntPtr props);
+
+    //version 1.1, the first that tells which card a device is
+    private const uint Api11 = (1u << 22) | (1u << 12);
+
+    //the ordinals of the three structs that carry a card's identity and its driver's number
+    private const int Properties2 = 1000059001, IdProperties = 1000071004, DriverProperties = 1000196000;
+
+    //which card a device is and which driver lists it. the ids stay in this process, since one can name a single card in the world
+    private sealed record Identity(string Uuid, string? Luid, uint Driver)
+    {
+        public bool SameCard(Identity other) => Uuid == other.Uuid || (Luid is not null && Luid == other.Luid);
+    }
+
+    //null when the loader or the device is older than 1.1 or the driver gives no id, and then the device counts as a card of its own
+    private static Identity? IdentityOf(IntPtr device, uint api)
+    {
+        if (api < Api11) return null;
+        const int idAt = 1024, driverAt = 1088, size = 1624;   //the properties need 840 bytes, the id's struct 64 and the driver's 536
+        var chain = Marshal.AllocHGlobal(size);
+        try
+        {
+            Zero(chain, size);
+            Marshal.WriteInt32(chain, Properties2);
+            Marshal.WriteIntPtr(chain, 8, chain + idAt);
+            Marshal.WriteInt32(chain, idAt, IdProperties);
+            Marshal.WriteIntPtr(chain, idAt + 8, chain + driverAt);
+            Marshal.WriteInt32(chain, driverAt, DriverProperties);
+            vkGetPhysicalDeviceProperties2(device, chain);
+
+            var id = new byte[64];
+            Marshal.Copy(chain + idAt, id, 0, id.Length);
+            var uuid = id[16..32];
+            if (uuid.All(b => b == 0)) return null;
+            var luid = BitConverter.ToUInt32(id, 60) != 0 ? Convert.ToHexString(id, 48, 8) : null;
+            return new(Convert.ToHexString(uuid), luid, (uint)Marshal.ReadInt32(chain, driverAt + 16));
+        }
+        catch (EntryPointNotFoundException) { return null; }
+        finally { Marshal.FreeHGlobal(chain); }
+    }
+
+    //an instance that asks for 1.1, and a plain one from a loader that refuses it, on which the 1.1 call must not be made
+    private static int CreateInstance(out IntPtr instance, out bool knows11)
+    {
+        var app = Marshal.AllocHGlobal(48);
+        try
+        {
+            Zero(app, 48);
+            Marshal.WriteInt32(app, 44, unchecked((int)Api11));
+            var info = new VkInstanceCreateInfo { SType = InstanceCreateInfo, PApplicationInfo = app };
+            knows11 = vkCreateInstance(ref info, IntPtr.Zero, out instance) == 0;
+            if (knows11) return 0;
+            info.PApplicationInfo = IntPtr.Zero;
+            return vkCreateInstance(ref info, IntPtr.Zero, out instance);
+        }
+        finally { Marshal.FreeHGlobal(app); }
+    }
 
     //the extension record is a 256-byte name then a 4-byte version
     private const int ExtensionStride = 260;
@@ -90,8 +149,7 @@ internal static class VulkanReader
         var instance = IntPtr.Zero;
         try
         {
-            var info = new VkInstanceCreateInfo { SType = InstanceCreateInfo };
-            var hr = vkCreateInstance(ref info, IntPtr.Zero, out instance);
+            var hr = CreateInstance(out instance, out var knows11);
             if (hr != 0)
             {
                 sb.AppendLine("vulkan=create_instance_failed result=" + hr);
@@ -109,6 +167,7 @@ internal static class VulkanReader
             try
             {
                 vkEnumeratePhysicalDevices(instance, ref count, list);
+                var seen = new List<(Identity? Id, int Card)>();
                 for (uint i = 0; i < count; i++)
                 {
                     var device = Marshal.ReadIntPtr(list, (int)i * IntPtr.Size);
@@ -129,6 +188,14 @@ internal static class VulkanReader
                     sb.AppendLine($"device_{i}_vendor=0x{vendor:X4} device_id=0x{deviceId:X4}");
                     sb.AppendLine($"device_{i}_api={(api >> 22) & 0x7F}.{(api >> 12) & 0x3FF}.{api & 0xFFF}"
                         + $" driver_raw={driver}");
+
+                    //a card that two drivers list appears twice, so a later listing says which one it repeats
+                    var identity = knows11 ? IdentityOf(device, api) : null;
+                    var first = identity is null ? -1 : seen.FindIndex(s => s.Id is not null && s.Id.SameCard(identity));
+                    if (first >= 0) first = seen[first].Card;   //a third listing names the first one too
+                    seen.Add((identity, first >= 0 ? first : (int)i));
+                    if (identity is not null) sb.AppendLine($"device_{i}_driver={identity.Driver}");
+                    if (first >= 0) sb.AppendLine($"device_{i}_same_as={first}");
 
                     //what the engine's flash attention can use on this device, read from the extension list rather than guessed from the name
                     var ext = Extensions(device);
@@ -188,8 +255,6 @@ internal static class VulkanReader
         return sb.ToString();
     }
 
-    private static void Zero(IntPtr buffer, int bytes)
-    {
-        for (var i = 0; i < bytes; i += 8) Marshal.WriteInt64(buffer, i, 0);
-    }
+    //byte by byte to the length given, since an extension list is not always a multiple of eight long
+    internal static void Zero(IntPtr buffer, int bytes) => Marshal.Copy(new byte[bytes], 0, buffer, bytes);
 }

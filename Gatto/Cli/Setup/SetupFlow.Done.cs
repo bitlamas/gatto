@@ -683,16 +683,14 @@ internal sealed partial class SetupFlow
 
             //a card too small to hold a model says so straight, don't say about 0 GB
             Gatto.Core.Hardware.MachineShape.Discrete when c.GpuBudgetBytes == 0 =>
-                $"{installed} {Glyphs.Dot} a {SizeWords.WholeGb(hw.GraphicsMemoryBytes ?? 0)} card, too "
+                $"{installed} {Glyphs.Dot} " + (hw.Cards > 1 ? $"{hw.Cards} cards with {SizeWords.WholeGb(hw.CardsBytes)} together, too "
+                    : $"a {SizeWords.WholeGb(hw.CardsBytes)} card, too ")
                 + $"small for a model {Glyphs.Dot} about {SizeWords.WholeGb(c.RamBudgetBytes)} for a model",
 
-            //don't default card memory to 0, this arm always has one, a printed 0 GB would be a wrong number
+            //a budget needs a heap behind it, so this arm always has a card's memory to print
             Gatto.Core.Hardware.MachineShape.Discrete =>
-                $"{installed} {Glyphs.Dot} a graphics card with "
-                + $"{SizeWords.WholeGb(hw.GraphicsMemoryBytes ?? throw new InvalidOperationException(
-                    "a discrete machine with no readable card memory: the parser reports the discrete "
-                    + "kind only with a heap behind it, so this arm cannot be reached without one$"))} {Glyphs.Dot} "
-                + $"about {SizeWords.WholeGb(c.GpuBudgetBytes)} for a model on the card",
+                $"{installed} {Glyphs.Dot} {CardsWithMemory(hw)} {Glyphs.Dot} "
+                + $"about {SizeWords.WholeGb(c.GpuBudgetBytes)} for a model on the {(hw.Cards > 1 ? "cards" : "card")}",
 
             //say no usable graphics driver, that's a fact about the machine, the old wording described the probe
             _ => $"{installed} {Glyphs.Dot} no graphics driver gatto can use {Glyphs.Dot} about "
@@ -846,14 +844,13 @@ internal sealed partial class SetupFlow
 
             //a card whose budget rounds to zero is too small, say that rather than offering about 0 GB
             Gatto.Core.Hardware.MachineShape.Discrete when c.GpuBudgetBytes == 0 =>
-                $"This machine: {installed} of memory, and a graphics card with "
-                + $"{WholeGb(hw.GraphicsMemoryBytes ?? 0)} that is too small for a model, so models "
+                $"This machine: {installed} of memory, and {CardsWithMemory(hw)} "
+                + $"that {(hw.Cards > 1 ? "are" : "is")} too small for a model, so models "
                 + $"run in system memory, about {WholeGb(c.RamBudgetBytes)} of it.",
 
             Gatto.Core.Hardware.MachineShape.Discrete =>
-                $"This machine: {installed} of memory, and a graphics card with "
-                + $"{WholeGb(hw.GraphicsMemoryBytes ?? 0)}, a model can use about "
-                + $"{WholeGb(c.GpuBudgetBytes)} on the card, or about {WholeGb(c.RamBudgetBytes)} "
+                $"This machine: {installed} of memory, and {CardsWithMemory(hw)}, a model can use about "
+                + $"{WholeGb(c.GpuBudgetBytes)} on the {(hw.Cards > 1 ? "cards" : "card")}, or about {WholeGb(c.RamBudgetBytes)} "
                 + "more slowly in memory.",
 
             //a machine with no usable driver says so as a fact and names the memory models get
@@ -861,6 +858,10 @@ internal sealed partial class SetupFlow
                  + $"models run in system memory, about {WholeGb(c.RamBudgetBytes)} of it.",
         };
     }
+
+    //the budget counts every card, so the sentence beside it names all their memory
+    private static string CardsWithMemory(Gatto.Core.Hardware.HardwareSnapshot hw) =>
+        hw.Cards > 1 ? $"{hw.Cards} graphics cards with {WholeGb(hw.CardsBytes)} together" : $"a graphics card with {WholeGb(hw.CardsBytes)}";
 
     //this delegates, fact rows and the summary sentence must print one answer
     private static string WholeGb(ulong bytes) => Gatto.Cli.SizeWords.WholeGb(bytes);

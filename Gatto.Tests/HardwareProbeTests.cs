@@ -195,6 +195,65 @@ public class HardwareProbeTests
         Assert.Equal(2 * (card - 1_610_612_736UL), c.GpuBudgetBytes);
     }
 
+    //an extension list is not always a multiple of eight long, and a write past its end corrupts the heap
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(64)]
+    [InlineData(260)]
+    public void CLEARING_A_BUFFER_STOPS_AT_ITS_LAST_BYTE(int length)
+    {
+        var buffer = System.Runtime.InteropServices.Marshal.AllocHGlobal(length + 16);
+        try
+        {
+            var bytes = Enumerable.Repeat((byte)0xAB, length + 16).ToArray();
+            System.Runtime.InteropServices.Marshal.Copy(bytes, 0, buffer, bytes.Length);
+            Gatto.Cli.Hardware.VulkanReader.Zero(buffer, length);
+            System.Runtime.InteropServices.Marshal.Copy(buffer, bytes, 0, bytes.Length);
+            Assert.All(bytes[..length], b => Assert.Equal(0, b));
+            Assert.All(bytes[length..], b => Assert.Equal(0xAB, b));
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer); }
+    }
+
+    private static string Card(int i, string name, ulong heap, string more = "", string vendor = "1002") =>
+        $"device_{i}_name={name}\ndevice_{i}_type=DISCRETE_GPU (2)\ndevice_{i}_vendor=0x{vendor} device_id=0x1\n{more}device_{i}_heap_count=1 type_count=1\ndevice_{i}_heap_0={heap} flags=0x01 DEVICE_LOCAL\n";
+
+    //two drivers installed for one card list it twice, and its memory is there once
+    [Theory]
+    [InlineData("1002", 2, 3, "second")]
+    [InlineData("1002", 3, 2, "first")]
+    [InlineData("1002", 0, 0, "first")]
+    [InlineData("10DE", 24, 4, "second")]
+    [InlineData("8086", 5, 6, "second")]
+    [InlineData("1002", 23, 1, "second")]
+    public void ONE_CARD_WITH_TWO_DRIVERS_COUNTS_ONCE_BY_THE_DRIVER_THE_ENGINE_TAKES(string vendor, int first, int second, string kept)
+    {
+        const ulong card = 6UL << 30;
+        var r = HardwareProbe.ParseReport("visible=16535624089\nvulkan=ok physical_devices=2\n"
+            + Card(0, "first", card, $"device_0_driver={first}\n", vendor)
+            + Card(1, "second", card, $"device_1_driver={second}\ndevice_1_same_as=0\n", vendor));
+
+        Assert.Equal(kept, r.GpuName);
+        Assert.Null(r.Snapshot!.MoreDiscreteHeaps);
+        Assert.Equal(card - 1_610_612_736UL, HardwareClassifier.Classify(r.Snapshot).GpuBudgetBytes);
+    }
+
+    //a second card of the same model is a card of its own, and a double nobody can use hides nothing
+    [Fact]
+    public void ONLY_THE_DOUBLE_OF_A_CARD_IS_LEFT_OUT()
+    {
+        const ulong card = 6UL << 30;
+        var r = HardwareProbe.ParseReport("visible=16535624089\nvulkan=ok physical_devices=3\n"
+            + Card(0, "a", card, "device_0_driver=3\n") + Card(1, "b", card, "device_1_driver=3\n") + Card(2, "a again", card, "device_2_driver=2\ndevice_2_same_as=0\n"));
+        Assert.Equal("a + b", r.GpuName);
+        Assert.Equal(new[] { card }, r.Snapshot!.MoreDiscreteHeaps);
+
+        var unusable = HardwareProbe.ParseReport("visible=16535624089\nvulkan=ok physical_devices=2\n"
+            + "device_0_name=a\ndevice_0_type=OTHER (0)\ndevice_0_driver=3\n" + Card(1, "a again", card, "device_1_driver=2\ndevice_1_same_as=0\n"));
+        Assert.Equal("a again", unusable.GpuName);
+    }
+
     //the largest heap is what one allocation can reach, so it feeds the budget. the sum is what the operating system cannot see, so it feeds the carve-out check
     [Fact]
     public void A_CARVE_OUT_MACHINE_SPLITS_ITS_CARVE_OUT_ACROSS_TWO_HEAPS()

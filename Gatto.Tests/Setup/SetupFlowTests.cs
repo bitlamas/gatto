@@ -4021,6 +4021,24 @@ ew.gguf", model.GgufPath);
         Assert.Contains(budgetPhrase, body, StringComparison.Ordinal);
     }
 
+    //the budget adds the cards up, so a sentence that named the memory of one would set 6 GB beside 9
+    [Theory]
+    [InlineData(6, "This machine: 16 GB of memory, and 2 graphics cards with 12 GB together, a model can use about 9 GB on the cards, or about 8 GB more slowly in memory.",
+        "card a + card b, 12 GB together; 1.5 GB of each stays free", "about 9 GB for a model across the cards, full speed")]
+    [InlineData(1, "This machine: 16 GB of memory, and 2 graphics cards with 2 GB together that are too small for a model, so models run in system memory, about 8 GB of it.",
+        "card a + card b, 2 GB together; 1.5 GB of each stays free", "too small for a model; the cards still help part-way")]
+    public void TWO_CARDS_ARE_NAMED_WITH_THE_MEMORY_OF_BOTH(int gb, string sentence, string graphics, string onTheCard)
+    {
+        var card = (ulong)gb << 30;
+        var hw = new Gatto.Core.Hardware.HardwareSnapshot(16UL << 30, 16UL << 30, Gatto.Core.Hardware.GpuKind.Discrete, card, "1002", card, [card]);
+        var flow = new SetupFlow(new FakeProbes { Snapshot = hw });
+        Assert.Contains(sentence, string.Join(" ", Assert.IsType<SetupScreen.Choice>(flow.Start()).BodyRows!.Select(r => r.Text)), StringComparison.Ordinal);
+
+        var rows = Gatto.Cli.Setup.MachineFacts.Rows(hw, new("a processor", "card a + card b"), 100).Select(r => r.Text).ToList();
+        Assert.Contains(rows, r => r.StartsWith("graphics", StringComparison.Ordinal) && r.EndsWith(graphics, StringComparison.Ordinal));
+        Assert.Contains(rows, r => r.StartsWith("on the card", StringComparison.Ordinal) && r.EndsWith(onTheCard, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void THE_ZERO_BUDGET_MACHINE_IS_NEVER_TOLD_IT_HAS_ABOUT_0_GB()
     {

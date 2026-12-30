@@ -4,7 +4,12 @@ namespace Gatto.Core.Hardware;
 internal sealed record HardwareSnapshot(ulong? InstalledBytes, ulong OsVisibleBytes, GpuKind GraphicsKind,
     ulong? GraphicsMemoryBytes, string? GraphicsVendorId = null, ulong? GraphicsLocalTotalBytes = null,
     IReadOnlyList<ulong>? MoreDiscreteHeaps = null,
-    CoopmatKind GraphicsCoopmat = CoopmatKind.Unknown);   //what the counted device offers the engine's attention, unknown when the report does not say
+    CoopmatKind GraphicsCoopmat = CoopmatKind.Unknown)   //what the counted device offers the engine's attention, unknown when the report does not say
+{
+    //every card the budget counts and their memory added up, so a sentence never sets one card's size beside the budget of two
+    public int Cards => 1 + (MoreDiscreteHeaps?.Count ?? 0);
+    public ulong CardsBytes => (MoreDiscreteHeaps ?? []).Aggregate(GraphicsMemoryBytes ?? 0, (sum, heap) => sum + heap);
+}
 
 //the matrix extensions a device offers, in the order the engine tries them. unknown is a report with no reading
 internal enum CoopmatKind { Unknown, None, Khr, Nv2 }
@@ -91,8 +96,11 @@ internal static class HardwareProbe
 
     //one device's lines: the vulkan type ordinal and every device-local heap, the largest and the sum read off the list once the report is whole
     private sealed record VkDevice(int Index, string? Name, uint TypeCode, string? Vendor, IReadOnlyList<ulong> LocalHeaps,
-        CoopmatKind Coopmat = CoopmatKind.Unknown)
+        CoopmatKind Coopmat = CoopmatKind.Unknown, int? SameAs = null, uint Driver = 0)
     {
+        //the first index that listed this card, its own when no other did
+        public int Card => SameAs ?? Index;
+
         public ulong LargestLocalHeap => LocalHeaps.Count == 0 ? 0 : LocalHeaps.Max();
         public ulong LocalHeapSum => LocalHeaps.Aggregate(0UL, (sum, heap) => sum + heap);
     }
@@ -132,7 +140,10 @@ internal static class HardwareProbe
         var capped = devices.Values.Select(d => installed is { } cap ? d with { LocalHeaps = [.. d.LocalHeaps.Where(h => h <= cap)] } : d);
 
         //index order first, so the stable sorts below keep the earlier device on a tie
-        var usable = capped.Where(d => d.TypeCode is 1 or 2 && d.LargestLocalHeap > 0).OrderBy(d => d.Index).ToList();
+        var listed = capped.Where(d => d.TypeCode is 1 or 2 && d.LargestLocalHeap > 0).OrderBy(d => d.Index);
+
+        //a card with two drivers is listed twice and its memory is there once, so only the listing the engine takes is kept
+        var usable = listed.GroupBy(d => d.Card).Select(g => g.OrderBy(DriverRank).First()).OrderBy(d => d.Index).ToList();
         var cards = usable.Where(d => d.TypeCode == 2).OrderByDescending(d => d.LargestLocalHeap).ToList();
         var integrated = usable.Where(d => d.TypeCode == 1).OrderByDescending(d => d.LargestLocalHeap).FirstOrDefault();
 
@@ -159,6 +170,16 @@ internal static class HardwareProbe
 
         return new ProbeReading(together, cpuName, names.Length > 0 ? names : null);
     }
+
+    //the order in which llama.cpp prefers the drivers of one card, by Vulkan's driver number, and any other comes last
+    private static int DriverRank(VkDevice d) => (d.Vendor, d.Driver) switch
+    {
+        ("1002", 3) or ("8086", 6) or ("10DE", 4) => 1,
+        ("1002", 2) or ("8086", 5) or ("10DE", 24) => 2,
+        ("1002", 1) => 3,
+        (_, 23) => 100,   //the driver that runs over Direct3D
+        _ => int.MaxValue,
+    };
 
     //the child prints none extensions=148. a list of 0 is a failed enumeration, not a device without the extensions, and that reading must not pick the slow path
     private static CoopmatKind CoopmatOf(string rest)
@@ -213,6 +234,12 @@ internal static class HardwareProbe
                 devices[idx] = dev with { Vendor = IsVendorId(hex) ? hex : null };
                 break;
             }
+            case "same_as":
+                if (int.TryParse(rest, out var first) && first >= 0 && first < idx) devices[idx] = dev with { SameAs = first };
+                break;
+            case "driver":
+                if (uint.TryParse(rest, out var driver)) devices[idx] = dev with { Driver = driver };
+                break;
             case "coopmat":
                 devices[idx] = dev with { Coopmat = CoopmatOf(rest) };
                 break;

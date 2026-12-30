@@ -20,7 +20,8 @@ public sealed class PermissionGate(
     internal const string ClaudeSkillsWrite = "that path is in another program's skills folder, which a tool writes only when the user says yes, and nobody is asked in this run";
     internal const string ShellNamesHome = "that command names gatto's own folder, which a command touches only when the user says yes, and nobody is asked in this run; read_file can read a file there";
     internal const string OutsideFolder = "that path is outside the working folder, and with --yes a tool works only inside it";
-    internal const string CommandLeaves = "that command reaches outside the working folder, and with --yes a command works only inside it";
+    //the cause opens the line, since a row on screen cuts the end of a long one
+    internal static string CommandLeaves(string cause) => cause + ", and with --yes a command works only inside the working folder";
     internal const string UnopenedWrite = "that path runs through an entry that is there and cannot be opened, which a file tool does not write through";
 
     //the places of gatto's own folder a command may name unasked in wild mode. a command is read as text, so a delete there passes too
@@ -198,7 +199,7 @@ public sealed class PermissionGate(
                 return null;
             case "shell" when TryGetString(args, "command", out var command):
                 if (NamesHomeHere(command)) return AskedOrRefused(ShellNamesHome, HomeGuard.Command);
-                if (autoYes && _boundary.Reach(command) is { } cause) throw new InvalidOperationException(CommandLeaves + ": " + cause);
+                if (autoYes && _boundary.Reach(command) is { } cause) throw new InvalidOperationException(CommandLeaves(cause));
                 return null;
         }
         return null;

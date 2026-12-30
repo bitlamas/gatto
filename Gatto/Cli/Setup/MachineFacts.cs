@@ -93,24 +93,23 @@ internal static class MachineFacts
     private static IReadOnlyList<SetupRow> Discrete(
         HardwareSnapshot hw, HardwareClass c, string cpu, string gpu, bool compact)
     {
-        var vram = hw.GraphicsMemoryBytes ?? 0;
+        var several = hw.Cards > 1;
+        var helps = (several ? "the cards" : "the card") + (compact ? "" : " still") + (several ? " help part-way" : " helps part-way");
         return
         [
             Fact("cpu", cpu),
-            Fact("graphics", gpu + ", its own " + Gb(vram)
+            Fact("graphics", several
+                ? gpu + ", " + Gb(hw.CardsBytes) + " together; 1.5 GB of each stays free"
+                : gpu + ", its own " + Gb(hw.CardsBytes)
                 + (compact ? "; 1.5 GB stays with the display" : "; 1.5 GB of it stays with the display")),
             Fact("memory", $"{Gb(hw.InstalledBytes ?? hw.OsVisibleBytes)} installed"),
             //a card whose budget clamped to zero says it is too small for a model, rather than printing about 0 GB
             c.GpuBudgetBytes == 0
-                ? Fact("on the card", compact
-                    ? "too small for a model; the card helps part-way"
-                    : "too small for a model; the card still helps part-way")
-                : Fact("on the card", $"about {Gb(c.GpuBudgetBytes)}" + (compact
+                ? Fact("on the card", "too small for a model; " + helps)
+                : Fact("on the card", $"about {Gb(c.GpuBudgetBytes)}" + (several ? " for a model across the cards, full speed" : compact
                     ? " for a model, full speed"
                     : " for a model, at the card's full speed")),
-            Fact("in memory", $"about {Gb(c.RamBudgetBytes)}" + (compact
-                ? " more, visibly slower; the card helps part-way"
-                : " more, visibly slower; the card still helps part-way")),
+            Fact("in memory", $"about {Gb(c.RamBudgetBytes)} more, visibly slower; {helps}"),
         ];
     }
 
