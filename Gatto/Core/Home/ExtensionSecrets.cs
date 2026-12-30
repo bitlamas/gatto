@@ -9,6 +9,15 @@ public sealed class ExtensionSecrets(string home, string name, ISecretSeal seal)
 {
     public string Path { get; } = System.IO.Path.Combine(home, "secrets", name + ".bin");
 
+    //whether any extension kept a secret in a home. a folder that can't be read may hold one
+    internal static bool AnyIn(string home)
+    {
+        //asking first if the folder exists would say no for one inside a home that can't be read
+        try { return Directory.EnumerateFiles(System.IO.Path.Combine(home, "secrets"), "*.bin").Any(); }
+        catch (DirectoryNotFoundException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+    }
+
     public string? Get(string key) =>
         Read().TryGetPropertyValue(key, out var node) && node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 

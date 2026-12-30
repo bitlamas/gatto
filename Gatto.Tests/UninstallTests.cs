@@ -1,3 +1,4 @@
+using Gatto.Core.Home;
 using Gatto.Tests.Support;
 using Gatto.Cli;
 using Gatto.Cli.Install;
@@ -115,6 +116,73 @@ public class UninstallTests
         //the fourth row states that gatto never removes model files, so a machine with no model still gets that answer
         Assert.Equal(4, map.Count);   //exe, PATH entry, records, the weights line
         Assert.True(Uninstall.RemovesAnything(map));
+    }
+
+    //the keyring's key is one for the user, so the probe looks for logins in every gatto folder beside this one
+    [Fact]
+    public void ONLY_ANOTHER_FOLDER_WITH_A_LOGIN_HOLDS_THE_KEYRINGS_KEY()
+    {
+        var profile = Directory.CreateTempSubdirectory("gatto-uninstall-key-").FullName;
+        try
+        {
+            string Folder(string name, bool login)
+            {
+                var secrets = Directory.CreateDirectory(Path.Combine(profile, name, "secrets")).FullName;
+                if (login) File.WriteAllBytes(Path.Combine(secrets, "x.bin"), [1]);
+                return Path.Combine(profile, name);
+            }
+            var home = Folder(".gatto", login: true);
+            Folder(".gatto-b", login: false);
+            Folder("other", login: true);
+            Assert.False(UninstallSite.OthersKeepLogins(home, profile));
+            Assert.False(UninstallSite.OthersKeepLogins(home + Path.DirectorySeparatorChar, profile));
+
+            var third = Folder(".gatto-c", login: true);
+            Assert.True(UninstallSite.OthersKeepLogins(home, profile));
+            Assert.True(UninstallSite.OthersKeepLogins(third, profile));
+            Assert.False(UninstallSite.OthersKeepLogins(home, Path.Combine(profile, "none")));
+
+            //a login in the folder answers by itself, and the keyring is asked about a key left over only when the folder goes
+            var asked = 0;
+            bool Holds() { asked++; return true; }
+            var none = Path.Combine(profile, ".gatto-b");
+            Assert.True(UninstallSite.LoginKeyThere(home, removing: true, Holds));
+            Assert.True(UninstallSite.LoginKeyThere(home, removing: false, Holds));
+            Assert.False(UninstallSite.LoginKeyThere(none, removing: false, Holds));
+            Assert.Equal(0, asked);
+            Assert.True(UninstallSite.LoginKeyThere(none, removing: true, Holds));
+            Assert.False(UninstallSite.LoginKeyThere(none, removing: true, () => false));
+        }
+        finally { Directory.Delete(profile, recursive: true); }
+    }
+
+    //the uninstall goes on over a folder it can't read, and the key stays since a login may be in it
+    [LinuxFact]
+    public void A_SECRETS_FOLDER_THAT_CANNOT_BE_READ_COUNTS_AS_HOLDING_A_LOGIN()
+    {
+        if (Environment.IsPrivilegedProcess) return;   //root reads any folder
+        var home = Directory.CreateTempSubdirectory("gatto-uninstall-key-").FullName;
+        var secrets = Directory.CreateDirectory(Path.Combine(home, "secrets")).FullName;
+        try
+        {
+            Assert.False(ExtensionSecrets.AnyIn(home));
+            Assert.False(UninstallSite.OthersKeepLogins(Path.Combine(home, "x"), secrets));
+            File.SetUnixFileMode(secrets, UnixFileMode.None);
+            Assert.True(ExtensionSecrets.AnyIn(home));
+            Assert.True(UninstallSite.OthersKeepLogins(Path.Combine(home, "x"), secrets));   //a user's folder that can't be listed
+
+            //a home that can't be read hides its secrets folder too
+            File.SetUnixFileMode(secrets, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Assert.False(ExtensionSecrets.AnyIn(home));
+            File.SetUnixFileMode(home, UnixFileMode.None);
+            Assert.True(ExtensionSecrets.AnyIn(home));
+        }
+        finally
+        {
+            File.SetUnixFileMode(home, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(secrets, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(home, recursive: true);
+        }
     }
 
     //a yes that removes nothing

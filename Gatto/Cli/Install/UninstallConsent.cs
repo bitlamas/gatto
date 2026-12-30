@@ -58,7 +58,7 @@ internal static class UninstallConsent
             cli.Row((word.PadRight(Uninstall.MarkColumn), Ink(item.Mark)),
                     (rows[0][Uninstall.MarkColumn..], Theme.Bright));
 
-            //a second row is always a path someone can check, so nothing else may go in that slot
+            //a second row is always a place someone can check, so nothing else may go in that slot
             if (rows.Count > 1) cli.Row((rows[1], Theme.Dim));
         }
     }

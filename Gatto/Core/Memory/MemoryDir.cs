@@ -72,7 +72,7 @@ public static class MemoryDir
         Gatto.Core.Home.GattoFolder.EnsureIgnore(path);   //the folder stays out of git from its first fact
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, finalText);
-        File.Move(tmp, path, overwrite: true);
+        Gatto.Core.Home.FileRetry.Retried(() => File.Move(tmp, path, overwrite: true));
 
         return newContent
             .Split('\n')

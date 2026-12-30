@@ -14,6 +14,7 @@ internal enum OwnedKind
     Other,
     Weights,
     Engine,
+    LoginKey,
 }
 
 //semantic colour for this map: removed red, stays green, stopped warn, because a misread here is unrecoverable. it is scoped to this map alone
@@ -31,7 +32,9 @@ internal sealed record RemovalFailure(string Path, string Why);
 internal readonly record struct InstallFacts(bool ExePresent, long? ExeBytes, bool OnPath,
     IReadOnlyList<(string What, string Where)>? Entries = null,   //what makes the command findable where that is no PATH entry
     string? Unpacked = null,   //the folder a single-file program runs its native libraries from
-    bool UnpackedHeld = false);   //another gatto runs from that folder too, so it stays
+    bool UnpackedHeld = false,   //another gatto runs from that folder too, so it stays
+    bool LoginKey = false,   //the Linux keyring's entry that opens the logins extensions kept
+    bool LoginKeyShared = false);   //another gatto folder holds logins under the same key, so it stays
 
 //what gatto owns, what it does not, and what it is about to do. gatto never deletes software it did not install, and the deletion reads this same map
 internal static class Uninstall
@@ -62,6 +65,12 @@ internal static class Uninstall
         //the home row is always shown. keep the wording "model setups": the word "models" here means the 46 GB of GGUFs
         items.Add(new("your settings, model setups, sessions and memory", home,
             deleteHome ? UninstallMark.Removed : UninstallMark.Stays));
+
+        //the key goes only with the logins it opens, since a kept login could never be opened again without it
+        if (install.LoginKey)
+            items.Add(new("the key to your extensions' logins" + (deleteHome && install.LoginKeyShared ? ", which another gatto folder uses" : ""),
+                $"your keyring, as {Gatto.Core.Home.KeyringSeal.Label}",
+                deleteHome && !install.LoginKeyShared ? UninstallMark.Removed : UninstallMark.Stays, Kind: OwnedKind.LoginKey));
 
         //the fetched engine is named gatto's when it sits under the home's llama folder, and its mark follows the home's answer
         if (!string.IsNullOrWhiteSpace(llamaServerPath))
@@ -179,7 +188,7 @@ internal static class Uninstall
     {
         var kept = new List<string>();
         foreach (var item in map)
-            if (item.Mark == UninstallMark.Stays && item.Where is { Length: > 0 } where
+            if (item.Mark == UninstallMark.Stays && item.Kind != OwnedKind.LoginKey && item.Where is { Length: > 0 } where
                 && Gatto.Core.Acquire.ModelLocation.IsInside(home, where))
                 kept.Add(where);
 

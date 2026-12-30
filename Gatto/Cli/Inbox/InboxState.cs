@@ -313,7 +313,7 @@ internal sealed class InboxState
         Directory.CreateDirectory(_dir);
         var tmp = path + ".tmp-" + Guid.NewGuid();
         File.WriteAllText(tmp, text, new UTF8Encoding(false));
-        File.Move(tmp, path, overwrite: true);
+        Gatto.Core.Home.FileRetry.Retried(() => File.Move(tmp, path, overwrite: true));
     }
 
     //the session ids are read off the file names, only the six session extensions count, so an arm or a temp names nothing

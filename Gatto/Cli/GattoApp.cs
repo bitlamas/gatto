@@ -338,7 +338,7 @@ public static class GattoApp
         if (args.Command == "status") return await StatusCommand.RunStatusAsync(ctx);
         if (args.Command == "model") return await SetupCommand.RunModelAsync(args, ctx);
         if (args.Command == "audition") return await AuditionCommand.RunAuditionAsync(args);
-        if (args.Command == "uninstall") return UninstallCommand.RunUninstall(ctx);
+        if (args.Command == "uninstall") return await UninstallCommand.RunUninstallAsync(ctx);
         if (args.Command == "sessions") return await SessionsCommand.RunAsync(args, ctx);
         if (args.Command == "extensions") return await ExtensionsCommand.RunAsync(args, ctx);
         if (args.Command == "update")

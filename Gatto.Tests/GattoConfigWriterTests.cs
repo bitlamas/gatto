@@ -431,6 +431,42 @@ public class GattoConfigWriterTests : IDisposable
         }
     }
 
+    //another program, as a virus scanner, can hold a file open for a moment, and Windows refuses to replace it until then
+    [WindowsTheory]
+    [InlineData("gatto.json")]
+    [InlineData("profile.json")]
+    [InlineData("a session")]
+    public void A_file_another_program_holds_for_a_moment_is_still_saved(string kind)
+    {
+        var path = Write("""{"endpoints":{},"default_endpoint":"local"}""");
+        Action save = () => GattoConfigWriter.SetConsentKey(_home, "consent_x", true);
+        var saved = "consent_x";
+        if (kind == "profile.json")
+        {
+            path = Path.Combine(_home, "models", "m", "profile.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, """{"files":[{"path":"m.gguf","active":true}],"port":1,"context":8192}""");
+            save = () => Gatto.Roles.Models.ModelDefaultEffort.Set(Path.Combine(_home, "models"), "m", Gatto.Roles.Models.ThinkingLevel.High);
+            saved = "default_effort";
+        }
+        else if (kind == "a session")
+        {
+            var store = new Gatto.Core.Session.SessionStore(_home, _home);
+            store.WriteLines(["first"]);
+            path = store.CurrentPath!;
+            save = () => store.WriteLines(["first", "second"]);
+            saved = "second";
+        }
+
+        var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        //a thread of its own, since a busy pool could let the file go after the last try
+        var release = new Thread(() => { Thread.Sleep(60); held.Dispose(); });
+        release.Start();
+        save();
+        release.Join();
+        Assert.Contains(saved, File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_lock_held_briefly_delays_the_write_and_one_held_past_the_bound_fails_it()
     {

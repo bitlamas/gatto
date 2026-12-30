@@ -19,10 +19,13 @@ public sealed class KeyringSealTests
         {
             Calls.Add(string.Join(' ', args));
             if (Error.Length > 0) return (1, "", Error);
+            //a search answers for a locked keyring too, without the secret, and exits 0 when it finds nothing
+            if (args[0] == "search") return Held is null ? (0, "", "") : (0, "[/1]\nlabel = x\n", Locked ? "secret-tool: Cannot get secret of a locked object" : "");
             if (args[0] == "store" && OpensForAStore) Locked = false;
             if (Locked) return (1, "", args[0] == "store" ? "secret-tool: Cannot create an item in a locked collection" : "");
             if (args[^1].EndsWith("-check", StringComparison.Ordinal)) return (0, "", "");
             if (args[0] == "store") { Held = input; KeysStored++; return (0, "", ""); }
+            if (args[0] == "clear") { var had = Held is not null; Held = null; return (had ? 0 : 1, "", ""); }
             return Held is null ? (1, "", "") : (0, Held, "");
         }
     }
@@ -50,6 +53,80 @@ public sealed class KeyringSealTests
         Assert.NotEqual(one, seal.Seal([1, 2, 3]));
         one[^1] ^= 1;
         Assert.Contains("x.bin", Assert.Throws<SecretLostException>(() => seal.Unseal(one, "x.bin")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void THE_KEY_IS_FOUND_AND_FORGOTTEN()
+    {
+        var ring = new Ring();
+        var seal = New(ring);
+        Assert.False(seal.Holds());
+        Assert.Null(seal.Forget());
+
+        var sealedBytes = seal.Seal([1]);
+        Assert.True(seal.Holds());
+        Assert.Null(seal.Forget());
+        Assert.Null(ring.Held);
+        Assert.Throws<SecretLostException>(() => seal.Unseal(sealedBytes, "x.bin"));   //the copy this process held went too
+    }
+
+    //the tool clears nothing in a locked keyring and says nothing about it
+    [Fact]
+    public void A_KEY_LEFT_IN_A_LOCKED_KEYRING_IS_SAID()
+    {
+        var ring = new Ring();
+        var seal = New(ring);
+        seal.Seal([1]);
+        ring.Locked = true;
+        Assert.True(seal.Holds());
+        Assert.Equal("the keyring is locked", seal.Forget());
+        Assert.NotNull(ring.Held);
+
+        //the window left open until gatto gives up throws the line of a session, which has no place in an uninstall
+        Assert.Equal("the keyring is locked", new KeyringSeal((_, _) => throw new KeyringException(KeyringSeal.LockedLine), "test-y").Forget());
+    }
+
+    //a doubt after the clear is never told as a key that went
+    [Theory]
+    [InlineData("secret-tool: Can't find item at path /org/freedesktop/secrets/collection/x/1", false)]
+    [InlineData("", true)]
+    [InlineData("", false)]
+    public void A_KEYRING_THAT_NAMES_ITS_LOCK_OR_STOPS_ANSWERING_KEPT_THE_KEY(string clearSays, bool searchHangs)
+    {
+        var seal = new KeyringSeal((args, _) => args[0] == "clear" ? (1, "", clearSays)
+            : searchHangs ? throw new KeyringException(KeyringSeal.LockedLine) : (1, "", "secret-tool: Cannot get secret of a locked object"), "test-z");
+        Assert.Equal("the keyring is locked", seal.Forget());
+    }
+
+    [Fact]
+    public void A_SEARCH_THAT_FAILS_AFTER_A_SILENT_CLEAR_SAYS_ITS_ERROR_AND_FINDS_NO_KEY()
+    {
+        var seal = new KeyringSeal((args, _) => (1, "", args[0] == "search" ? "secret-tool: Connection refused\n" : ""), "test-w");
+        Assert.Equal("secret-tool: Connection refused", seal.Forget());
+        Assert.False(seal.Holds());
+    }
+
+    [Fact]
+    public void A_KEYRING_GATTO_HAS_TO_START_IS_ASKED_AGAIN()
+    {
+        var ring = new Ring { Error = "secret-tool: no service" };
+        Assert.True(new KeyringSeal(ring.Answer, "test-x", () => { ring.Error = ""; ring.Held = "k"; return KeyringService.State.Started; }).Holds());
+
+        var noScreen = new KeyringSeal(new Ring { Error = "secret-tool: no service" }.Answer, "test-x", () => KeyringService.State.NoScreen);
+        Assert.False(noScreen.Holds());
+        Assert.Equal("KDE's keyring cannot open without a desktop", noScreen.Forget());
+    }
+
+    [Fact]
+    public void A_KEYRING_THAT_DOES_NOT_ANSWER_NAMES_NO_KEY_AND_SAYS_WHY_IT_FORGOT_NONE()
+    {
+        var ring = new Ring { Error = "secret-tool: no service" };
+        Assert.False(New(ring).Holds());
+        Assert.Equal("secret-tool: no service", New(ring).Forget());
+
+        var started = new KeyringSeal(ring.Answer, "test-x", () => { ring.Error = ""; ring.Held = "k"; return KeyringService.State.Started; });
+        Assert.Null(started.Forget());
+        Assert.Null(ring.Held);
     }
 
     [Fact]

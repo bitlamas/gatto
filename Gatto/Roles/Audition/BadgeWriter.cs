@@ -79,7 +79,7 @@ internal static class BadgeWriter
         //write beside then move over, a reader must never see a half-written record
         var tmp = path + ".tmp";
         File.WriteAllBytes(tmp, buffer.ToArray());
-        File.Move(tmp, path, overwrite: true);
+        Gatto.Core.Home.FileRetry.Retried(() => File.Move(tmp, path, overwrite: true));
         //the date comes back only after the move, a caller never holds it for a record that failed to write
         return measured;
     }

@@ -353,7 +353,7 @@ public sealed class PermissionStore
 
         var tmp = _path + ".tmp";
         File.WriteAllBytes(tmp, ms.ToArray());
-        File.Move(tmp, _path, overwrite: true);
+        FileRetry.Retried(() => File.Move(tmp, _path, overwrite: true));
     }
 
     //the prefix to offer for a command, its first two whitespace-separated tokens, or the one token when there is only one

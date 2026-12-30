@@ -185,7 +185,7 @@ public static class GattoConfigWriter
             //a Move(overwrite) on NTFS gives the destination the source's descriptor, so the ACEs are stamped on the temp file first
             if (targetExplicitRules is { Length: > 0 } rules && OperatingSystem.IsWindows())
                 ApplyExplicitAcl(tmp, rules, targetAccessRulesProtected);
-            File.Move(tmp, target, overwrite: true);
+            FileRetry.Retried(() => File.Move(tmp, target, overwrite: true));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

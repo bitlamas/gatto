@@ -119,7 +119,7 @@ public sealed class SessionStore(string homePath, string cwd)
                 var held = File.Exists(path) ? File.ReadAllText(path) : "";
                 var tmp = path + ".tmp";
                 OwnerOnly.WriteText(tmp, held + $"=== rejected reply {attempt} ===\n" + text + "\n\n");
-                File.Move(tmp, path, overwrite: true);
+                FileRetry.Retried(() => File.Move(tmp, path, overwrite: true));
                 return path;
             }
         }
@@ -142,7 +142,7 @@ public sealed class SessionStore(string homePath, string cwd)
                 var tmp = _currentFile + ".tmp";
                 var text = sb.ToString();
                 OwnerOnly.WriteText(tmp, text);
-                File.Move(tmp, _currentFile, overwrite: true);
+                FileRetry.Retried(() => File.Move(tmp, _currentFile, overwrite: true));
                 span.Set("lines", count);
                 if (Trace.Enabled) span.Set("bytes", Encoding.UTF8.GetByteCount(text));
             }

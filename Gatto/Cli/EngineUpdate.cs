@@ -295,7 +295,7 @@ internal static class EngineUpdate
             root["extra_args"] = new JsonArray([.. args.Select(a => (JsonNode)JsonValue.Create(a)!)]);
             var tmp = profile.Path + ".tmp";
             File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(tmp, profile.Path, overwrite: true);
+            FileRetry.Retried(() => File.Move(tmp, profile.Path, overwrite: true));
             return null;
         }
         catch (Exception ex) { return ex.Message; }

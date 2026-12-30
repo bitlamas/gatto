@@ -24,6 +24,6 @@ internal static class ModelDefaultEffort
     {
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(tmp, path, overwrite: true);
+        Gatto.Core.Home.FileRetry.Retried(() => File.Move(tmp, path, overwrite: true));
     }
 }

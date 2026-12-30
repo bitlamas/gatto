@@ -8,8 +8,8 @@ namespace Gatto.Cli.Install;
 internal static class UninstallCommand
 {
     //the context, the read-only site and the irreversible acts are three records. the deeds stay out of the rendering record, or a reader takes it for output only
-    internal static int RunUninstall(
-        CommandContext? context = null, UninstallSite? site = null, UninstallActs? acts = null)
+    internal static async Task<int> RunUninstallAsync(
+        CommandContext? context = null, UninstallSite? site = null, UninstallActs? acts = null, TimeSpan? keyringQuiet = null)
     {
         var ctx = context ?? CommandContext.Production();
         //interactive only, it refuses without a terminal
@@ -25,6 +25,7 @@ internal static class UninstallCommand
         var where = site ?? UninstallSite.Probe(home);
         var deeds = acts ?? UninstallActs.Production;
         var installDir = where.InstallDir;
+        var quiet = keyringQuiet ?? KeyringQuiet;
 
         //the full banner, written after the refusal so a piped run's error is the only thing it writes
         var glyphs = CommandBanner.GlyphsFor(home);   //one glyph set per run, two painters must not disagree
@@ -73,8 +74,11 @@ internal static class UninstallCommand
 
         var deleteHome = consent.Value.DeleteHome;
 
+        //a key another folder needs stays whatever the keyring says, so it isn't asked then
+        Task<bool> KeyFor(Func<bool, bool> hasKey) => AskKeyringAsync(cli, quiet, () => hasKey(deleteHome && !where.Facts.LoginKeyShared));
+
         //the install facts come from the site probe. an absent exe or PATH entry prints no line, RemovesAnything is asked rather than assumed
-        var install = where.Facts;
+        var install = where.HasLoginKey is { } hasKey ? where.Facts with { LoginKey = await KeyFor(hasKey) } : where.Facts;
 
         //the caller reads whether a weights file has no model row and passes the fact in, the map never reads the disk
         var map = Uninstall.Map(installDir, home, deleteHome, install, llamaServer, models,
@@ -142,6 +146,8 @@ internal static class UninstallCommand
             //the notice is added on top of the per-entry failures above
             if (Uninstall.PartialRemovalNotice(home, treeFailures, where.SiblingGattos) is { } note)
                 cli.Say(note);
+
+            if (map.Any(i => i.Kind == OwnedKind.LoginKey && i.Removed)) await RemoveLoginKeyAsync(cli, home, deeds, quiet);
         }
 
         //the off-PATH sentence is said only when the entry was really removed, and it goes through cli.Say like the rest
@@ -154,6 +160,31 @@ internal static class UninstallCommand
         //the closing row for the banner above, on every path that printed one
         cli.Close();
         return 0;
+    }
+
+    //long enough that a keyring that answers at once brings no row
+    private static readonly TimeSpan KeyringQuiet = TimeSpan.FromMilliseconds(800);
+
+    //a locked keyring asks for its password in a window of its own, so the terminal says what it waits for
+    private static async Task<T> AskKeyringAsync<T>(CliSurface cli, TimeSpan quiet, Func<T> ask)
+    {
+        var answer = Task.Run(ask);
+        await Task.WhenAny(answer, Task.Delay(quiet));
+        if (!answer.IsCompleted) cli.Say("waiting for your keyring.");
+        return await answer;
+    }
+
+    //the key goes after the logins it opens, and stays when one of them would not go
+    private static async Task RemoveLoginKeyAsync(CliSurface cli, string home, UninstallActs deeds, TimeSpan quiet)
+    {
+        if (ExtensionSecrets.AnyIn(home))
+        {
+            Console.Error.WriteLine($"! {KeyringSeal.Label} stays in your keyring: {Path.Combine(home, "secrets")} still holds logins it opens");
+            return;
+        }
+        if (await AskKeyringAsync(cli, quiet, deeds.RemoveLoginKey) is not { } why) return;
+        Console.Error.WriteLine($"! couldn't remove {KeyringSeal.Label}: {why}");
+        cli.Say("it is still in your keyring. Remove it in the keyring's own program.");
     }
 
     //what SelfInstall.RemoveFrom does, for a shell that waits for this process to end, since Windows deletes no running program

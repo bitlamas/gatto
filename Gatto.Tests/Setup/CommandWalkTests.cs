@@ -1,3 +1,4 @@
+using Gatto.Core.Home;
 using System.Net;
 using System.Text;
 using Gatto.Cli;
@@ -134,7 +135,10 @@ public class CommandWalkTests : IDisposable
             },
             (dir, _) => Log.Add("arm-sweeper:" + dir),
             home => Log.Add("end-inbox-hooks:" + home),
+            () => { Log.Add("remove-login-key"); return RemoveKey(); },
             (home, binary) => Manager(home, binary));
+
+        public Func<string?> RemoveKey { get; set; } = () => null;
 
         //a home with no server process, so a walk that plants no live record reaches no real process
         public Func<string, string, Gatto.Roles.Serve.ServeManager> Manager { get; init; } =
@@ -148,19 +152,21 @@ public class CommandWalkTests : IDisposable
     private (string Screen, string Painted, RecordedActs Acts, int Exit) Uninstall(
         bool deleteHome, string? pathProblem = null,
         IReadOnlyList<int>? siblings = null, IReadOnlyList<RemovalFailure>? treeFailures = null,
-        ConsoleKeyInfo[]? script = null, Func<string, string, Gatto.Roles.Serve.ServeManager>? manager = null)
+        ConsoleKeyInfo[]? script = null, Func<string, string, Gatto.Roles.Serve.ServeManager>? manager = null,
+        Func<bool, bool>? key = null, bool keyShared = false, Func<string?>? removeKey = null, TimeSpan? quiet = null)
     {
         var installDir = Path.Combine(_home, "installdir");
         var site = new UninstallSite(installDir,
-            new InstallFacts(ExePresent: true, ExeBytes: 42_000_000, OnPath: true),
-            siblings ?? []);
+            new InstallFacts(ExePresent: true, ExeBytes: 42_000_000, OnPath: true, LoginKeyShared: keyShared),
+            siblings ?? [], key);
         var acts = manager is null
             ? new RecordedActs { PathProblem = pathProblem, TreeFailures = treeFailures ?? [] }
             : new RecordedActs { PathProblem = pathProblem, TreeFailures = treeFailures ?? [], Manager = manager };
+        acts.RemoveKey = removeKey ?? (() => null);
         var surface = new RecordingSurface { Width = 80 };
         var screen = new StringWriter();
         var raw = new StringWriter();
-        var err = new StringWriter();
+        var err = _uninstallErr = new StringWriter();
         //keep is index 0, the safe default, so a down press is needed to remove the home or to confirm.
         ConsoleKeyInfo[] keys = script ?? (deleteHome
             ? [Down, Enter, Down, Enter]
@@ -172,7 +178,7 @@ public class CommandWalkTests : IDisposable
         {
             var ctx = new CommandContext(screen, _home, Interactive: true, Themed,
                 Screen: surface, Keys: new ScriptedKeys(keys));
-            var exit = UninstallCommand.RunUninstall(ctx, site, acts.Seam);
+            var exit = UninstallCommand.RunUninstallAsync(ctx, site, acts.Seam, quiet ?? TimeSpan.FromMinutes(1)).GetAwaiter().GetResult();   //long, so a busy machine brings no wait row a test did not ask for
             Assert.Equal("", raw.ToString());        //the raw capture must stay empty on the uninstall screens too.
             return (screen.ToString(), surface.Text, acts, exit);
         }
@@ -181,6 +187,78 @@ public class CommandWalkTests : IDisposable
             Console.SetOut(_origOut);
             Console.SetError(_origErr);
         }
+    }
+
+    private StringWriter _uninstallErr = new();
+
+    [Fact]
+    public void THE_KEYRINGS_KEY_GOES_AFTER_THE_LOGINS_IT_OPENS()
+    {
+        var (screen, _, acts, _) = Uninstall(deleteHome: true, key: _ => true);
+
+        Assert.Contains("goes  the key to your extensions' logins\n      your keyring, as gatto extension secrets", string.Join("\n", Rows(screen).Select(r => r.TrimEnd())), StringComparison.Ordinal);
+        Assert.True(acts.Log.IndexOf("remove-login-key") > acts.Log.FindIndex(l => l.StartsWith("remove-tree:", StringComparison.Ordinal)));
+        Assert.DoesNotContain("waiting for", screen, StringComparison.Ordinal);
+        Assert.Equal("", _uninstallErr.ToString());
+    }
+
+    //keeping the logins keeps their key, and so does another gatto folder that uses it
+    [Theory]
+    [InlineData(false, false, "stays the key to your extensions' logins")]
+    [InlineData(true, true, "stays the key to your extensions' logins, which another gatto folder uses")]
+    public void THE_KEYRINGS_KEY_STAYS_WHILE_A_LOGIN_NEEDS_IT(bool deleteHome, bool shared, string row)
+    {
+        var asked = new List<bool>();
+        var (screen, _, acts, _) = Uninstall(deleteHome, key: removing => { asked.Add(removing); return true; }, keyShared: shared);
+
+        Assert.Equal([false], asked);   //a key that stays either way is not worth a password window
+        Assert.Contains(Rows(screen), r => r.TrimEnd() == row);
+        Assert.DoesNotContain("remove-login-key", acts.Log);
+        Assert.DoesNotContain(acts.Log, l => l.Contains("keyring", StringComparison.Ordinal));   //its row is no path, so the removal is not told to keep it
+    }
+
+    [Fact]
+    public void A_KEY_THAT_WOULD_NOT_GO_IS_SAID_WITH_WHERE_TO_REMOVE_IT()
+    {
+        var (screen, _, _, _) = Uninstall(deleteHome: true, key: _ => true, removeKey: () => "the keyring is locked");
+
+        Assert.DoesNotContain("waiting for", screen, StringComparison.Ordinal);   //it answered at once, so there was no wait to name
+        Assert.Contains(Rows(screen), r => r == "it is still in your keyring. Remove it in the keyring's own program.");
+        Assert.Equal("! couldn't remove gatto extension secrets: the keyring is locked", _uninstallErr.ToString().Trim());
+    }
+
+    //a keyring can open its password window at either question, and both come after the first screen
+    [Fact]
+    public void A_KEYRING_THAT_TAKES_ITS_TIME_IS_NAMED_WHILE_GATTO_WAITS()
+    {
+        var slow = TimeSpan.FromMilliseconds(300);
+        var asked = new List<bool>();
+        var (screen, _, acts, _) = Uninstall(deleteHome: true, key: removing => { asked.Add(removing); Thread.Sleep(slow); return true; }, removeKey: () => { Thread.Sleep(slow); return null; }, quiet: TimeSpan.FromMilliseconds(20));
+
+        Assert.Equal([true], asked);
+        Assert.Equal(2, Rows(screen).Count(r => r == "waiting for your keyring."));
+        Assert.Contains("remove-login-key", acts.Log);
+        Assert.Equal("", _uninstallErr.ToString());
+    }
+
+    [Fact]
+    public void WITH_NO_KEY_THERE_IS_NO_ROW_AND_NOTHING_TO_REMOVE()
+    {
+        var (screen, _, acts, _) = Uninstall(deleteHome: true, key: _ => false);
+
+        Assert.DoesNotContain("keyring", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("remove-login-key", acts.Log);
+    }
+
+    [Fact]
+    public void A_LOGIN_THAT_WOULD_NOT_GO_KEEPS_ITS_KEY()
+    {
+        Directory.CreateDirectory(Path.Combine(_home, "secrets"));
+        File.WriteAllBytes(Path.Combine(_home, "secrets", "x.bin"), [1]);
+        var (_, _, acts, _) = Uninstall(deleteHome: true, key: _ => true);
+
+        Assert.DoesNotContain("remove-login-key", acts.Log);
+        Assert.Contains("gatto extension secrets stays in your keyring", _uninstallErr.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

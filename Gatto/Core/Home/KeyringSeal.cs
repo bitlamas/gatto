@@ -107,6 +107,52 @@ public sealed class KeyringSeal : ISecretSeal
         }
     }
 
+    internal static bool HoldsUserKey() => Shared.Holds();
+    internal static string? RemoveUserKey() => Shared.Forget();
+
+    //whether the keyring has the entry. a search finds it in a locked keyring too, and GNOME's opens no password window for one. its answer can hold the key, so nothing but its length is read
+    internal bool Holds()
+    {
+        try { return Found(); }
+        catch (KeyringException) { return false; }
+    }
+
+    //a search that fails with an error has not said the entry is gone, so it throws
+    private bool Found()
+    {
+        var (exit, found, err) = Asked("search");
+        if (found.Trim().Length > 0) return true;
+        return exit != 0 && err.Trim().Length > 0 ? throw new KeyringException(SaysLocked(err) ? StaysLocked : err.Trim()) : false;
+    }
+
+    //one question about the entry, asked again when gatto had to start KDE's keyring for it
+    private (int Exit, string Out, string Err) Asked(string verb)
+    {
+        var answer = _keyring([verb, .. Attributes(_purpose)], null);
+        if (answer.Exit == 0 || answer.Err.Trim().Length == 0 || SaysLocked(answer.Err)) return answer;
+        return _open?.Invoke() switch
+        {
+            KeyringService.State.Started => _keyring([verb, .. Attributes(_purpose)], null),
+            KeyringService.State.NoScreen => throw new KeyringException("KDE's keyring cannot open without a desktop"),
+            _ => answer,
+        };
+    }
+
+    //takes the key out of the keyring, null when it is gone or what kept it there. the tool is silent about a keyring left locked, so the entry is looked for again
+    internal string? Forget()
+    {
+        lock (_gate) _key = null;
+        try
+        {
+            var (exit, _, err) = Asked("clear");
+            if (exit == 0) return null;
+            if (err.Trim().Length > 0) return SaysLocked(err) ? StaysLocked : err.Trim();
+            return Found() ? StaysLocked : null;
+        }
+        //the line for a session tells the user to start gatto again, and here gatto is leaving
+        catch (KeyringException ex) { return ex.Message == LockedLine ? StaysLocked : ex.Message; }
+    }
+
     private void ProveOpen()
     {
         var check = _purpose + "-check";
@@ -114,11 +160,16 @@ public sealed class KeyringSeal : ISecretSeal
         _keyring(["clear", .. Attributes(check)], null);
     }
 
+    internal const string StaysLocked = "the keyring is locked";
+
+    //the name the user sees in the keyring's own program
+    internal const string Label = "gatto extension secrets";
+
     private static string[] Attributes(string purpose) => ["application", "gatto", "purpose", purpose];
 
     private void Store(string purpose, string text)
     {
-        var (exit, _, err) = _keyring(["store", "--label=gatto extension secrets", .. Attributes(purpose)], text);
+        var (exit, _, err) = _keyring(["store", "--label=" + Label, .. Attributes(purpose)], text);
         if (exit != 0) throw SaysLocked(err) ? new KeyringException(LockedLine) : Refused(err);
     }
 
