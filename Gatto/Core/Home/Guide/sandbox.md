@@ -4,6 +4,8 @@ Start with `gatto --sandbox`, or type `/sandbox on` in a session. Windows then r
 
 ## What it limits
 
+This is for Windows. On Linux, reading and the network are open too, and some other things are closed (linux.md).
+
 - The `shell` tool and all that it starts can write in the project, in the NuGet cache and in the folders you add. If the project is in a git repository, the project is the whole repository.
 - It does not limit reading, and it does not limit the network.
 - It does not limit `write_file` and `edit_file`, which ask you first (permission.md).

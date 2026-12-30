@@ -1000,10 +1000,10 @@ public static class GattoApp
                     var theme = new Theme(TermCaps.Detect(), themeMode);
                     if (state.Role.ParsedTint() is { } launchTint) theme.SetRoleTint(state.Role.Name, launchTint.Dark, launchTint.Light);   //the prompters paint with this theme, told before their first row
                     launchTheme = theme;
-                    //the first provider in the configured chain, named raw so the title matches the gloss on the result row
+                    //the configured chain by its raw names, so the title matches the gloss on the result row
                     permPrompter = new RichPermissionPrompter(
                         promptSurface, theme, new ConsoleKeySource(), pump, chrome, config.DenyReason,
-                        webSearchProvider: config.Search.Providers.FirstOrDefault(),
+                        webSearchProvider: PromptTitles.SearchChain(config.Search.Providers),
                         abort: turnAbort, warn: warn, glyphs: glyphs);
                     prompter = new RichPrompter(
                         promptSurface, theme, new ConsoleKeySource(), pump, chrome, abort: turnAbort,
@@ -1018,7 +1018,7 @@ public static class GattoApp
                 }
                 else
                 {
-                    permPrompter = new PlainPermissionPrompter(config.DenyReason);
+                    permPrompter = new PlainPermissionPrompter(config.DenyReason, PromptTitles.SearchChain(config.Search.Providers));
                     prompter = canAsk ? new ConsolePrompter() : null;
                     //the plain prompter is already pump-less, so the launch ask reuses it
                     launchAsker = prompter as IWizardPrompter;

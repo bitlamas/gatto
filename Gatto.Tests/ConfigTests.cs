@@ -726,8 +726,7 @@ public class ConfigTests : IDisposable
     public void Search_absent_yields_default_chain()
     {
         var cfg = LoadWith("");
-        Assert.Equal(new[] { "ddg" }, cfg.Search.Providers);
-        Assert.Null(cfg.Search.TavilyApiKey);
+        Assert.Equal(new[] { "firecrawl", "parallel", "ddg" }, cfg.Search.Providers);
         Assert.Null(cfg.Search.SearxngUrl);
     }
 
@@ -737,23 +736,37 @@ public class ConfigTests : IDisposable
         var cfg = LoadWith(
             ""","search":{"providers":["searxng","ddg","tavily"],"tavily":{"api_key":"test-key-x"},"searxng":{"url":"http://10.0.0.50:8888/"}}""");
         Assert.Equal(new[] { "searxng", "ddg", "tavily" }, cfg.Search.Providers);
-        Assert.Equal("test-key-x", cfg.Search.TavilyApiKey);
         Assert.Equal("http://10.0.0.50:8888/", cfg.Search.SearxngUrl);
     }
 
     [Fact]
-    public void Search_providers_absent_defaults_to_ddg_but_settings_still_parse()
+    public void Search_providers_absent_gives_the_default_chain_beside_the_settings()
     {
-        var cfg = LoadWith(""","search":{"tavily":{"api_key":"test-key-x"}}""");
-        Assert.Equal(new[] { "ddg" }, cfg.Search.Providers);
-        Assert.Equal("test-key-x", cfg.Search.TavilyApiKey);
+        var cfg = LoadWith(""","search":{"tavily":{"api_key":"test-key-x"},"searxng":{"url":"http://10.0.0.50:8888/"}}""");
+        Assert.Equal(SearchConfig.Default.Providers, cfg.Search.Providers);
+        Assert.Equal("http://10.0.0.50:8888/", cfg.Search.SearxngUrl);
+    }
+
+    //the four answer with no account, so a chain that lists one starts with no key in the file
+    [Theory]
+    [InlineData("exa")]
+    [InlineData("firecrawl")]
+    [InlineData("parallel")]
+    [InlineData("tavily")]
+    public void A_PROVIDER_THAT_TAKES_A_KEY_STARTS_WITHOUT_ONE_AND_CHECKS_THE_ONE_IT_HAS(string name)
+    {
+        Assert.Equal([name], LoadWith($$$""","search":{"providers":["{{{name}}}"]}""").Search.Providers);
+        Assert.Equal([name], LoadWith($$$""","search":{"providers":["{{{name}}}"],"{{{name}}}":{"api_key":"test-key-x"}}""").Search.Providers);
+
+        Assert.Contains($"search.{name}.api_key has the wrong type", Assert.Throws<GattoConfigException>(() => LoadWith($$$""","search":{"{{{name}}}":{"api_key":7}}""")).Message);
+        Assert.Contains($"\"search.{name}\" with the wrong type", Assert.Throws<GattoConfigException>(() => LoadWith($$$""","search":{"{{{name}}}":7}""")).Message);
+        Assert.Contains($"unknown key in gatto.json search.{name}: key", Assert.Throws<GattoConfigException>(() => LoadWith($$$""","search":{"{{{name}}}":{"key":"x"}}""")).Message);
     }
 
     [Theory]
-    [InlineData(""","search":{"providers":["bing"]}""", "invalid provider")]
+    [InlineData(""","search":{"providers":["bing"]}""", "invalid provider — valid values are ddg, exa, firecrawl, parallel, searxng, tavily")]
     [InlineData(""","search":{"providers":[]}""", "must not be empty")]
     [InlineData(""","search":{"providers":["ddg","ddg"]}""", "listed twice")]
-    [InlineData(""","search":{"providers":["tavily"]}""", "search.tavily.api_key")]
     [InlineData(""","search":{"providers":["searxng"]}""", "search.searxng.url")]
     [InlineData(""","search":{"searxng":{"url":"not-a-url"},"providers":["searxng"]}""", "absolute http(s)")]
     [InlineData(""","search":{"banana":1}""", "unknown key")]

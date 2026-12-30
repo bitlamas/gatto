@@ -2,13 +2,13 @@
 
 Type `/undo`. It lists the last ten changes the model made to files in this folder. Pick one and press `Enter`, and the file goes back to what it was before that change.
 
+⚠ If the change made a new file, `/undo` deletes that file. The list marks such a change. With a path or a number, gatto does it at once and shows no list.
+
 ## Commands
 
 - `/undo`: the list, the newest first
 - `/undo <path>`: put back the last change of that file, if it is in the list
 - `/undo <n>`: put back the change with that place in the list
-
-⚠ If the change made a new file, `/undo` deletes that file. The list says so before you pick.
 
 You can undo an undo, because gatto keeps the file it replaces as one more entry.
 

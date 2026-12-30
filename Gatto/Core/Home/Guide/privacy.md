@@ -4,11 +4,11 @@ With a local model, what you type and the files it reads stay on this PC. gatto 
 
 ## What goes to the internet, and when
 
-- **A search or a page**: when the model uses `web_search` or `web_fetch`. gatto asks you first (search-the-web.md).
+- **A search or a page**: when the model uses `web_search` or `web_fetch`. The words of a search go to a search company. gatto asks you first, but not in wild mode (wild-mode.md) or with `--yes` (search-the-web.md).
 - **A command**: a command the model runs can use the network, as it can when you run it.
-- **The list of models and a download**: `gatto setup` and `gatto model` ask huggingface.co. `gatto setup` and `gatto update` get the engine from github.com.
+- **The list of models and a download**: `gatto setup` and `gatto model` ask huggingface.co. `gatto setup` and `gatto update` get the engine from github.com, and `gatto update` gets gatto itself from there.
 - **The check for a new version**: at most one time a day, and only if you said yes to it in setup. GitHub sees a request from your address. The setting is `update_check`. `gatto doctor` and `gatto update` also ask GitHub.
-- **An extension you add**: it can use the network.
+- **Extensions**: gatto gets the lists and scripts of the repositories (extension-repositories.md) you added from GitHub, when you list, add or update. An extension you add can use the network.
 
 ## With a hosted model
 
@@ -20,4 +20,4 @@ With a local model, what you type and the files it reads stay on this PC. gatto 
 - copies of changed files (undo-a-change.md)
 - your messages, for the `↑` key, in `~\.gatto\history.txt`
 
-gatto does not encrypt these files. Each program that runs as you can read them. All of the places are on where everything is (files-and-folders.md).
+gatto does not encrypt these files. Each program that runs as you can read them. The page files and folders (files-and-folders.md) lists every place.

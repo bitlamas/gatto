@@ -6,7 +6,7 @@ Open a terminal in the folder of your project and type `gatto`. That folder is t
 
 - `gatto`: a session, with no role unless `default_role` names one
 - `gatto reader`: a session in a role, here `reader` (roles.md)
-- `gatto --continue`: the last conversation in this folder. With an id after it, that conversation (sessions.md)
+- `gatto --continue`: the last conversation in this folder. With a name or an id after it, that conversation (sessions.md)
 - `gatto -p "what does this project do?"`: one answer, then it exits (scripts.md)
 
 ## Options
@@ -14,7 +14,7 @@ Open a terminal in the folder of your project and type `gatto`. That folder is t
 - `-m <model>`: use this model (switch-model.md)
 - `-e <endpoint>`: use this endpoint, a name under `endpoints` (other-servers.md)
 - `--effort <level>`: how much the model thinks, with `-p` and `gatto audition` only (thinking-and-effort.md)
-- `--yes`: do not ask, and refuse what leaves the project folder (wild-mode.md)
+- `--yes`: do not ask, and refuse what leaves the project folder (scripts.md)
 - `--sandbox`: the model's commands can write only inside the project and a few folders that tools need (sandbox.md)
 - `--version`, `-h`: the version, the short help
 

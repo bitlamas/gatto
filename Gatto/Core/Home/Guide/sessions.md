@@ -1,10 +1,10 @@
 # Sessions
 
-To continue the last conversation in a folder, open a terminal in that folder and run `gatto --continue`. gatto saves each conversation on this PC while you work, so there is nothing to save by hand.
+To continue the last conversation in a folder, open a terminal in that folder and run `gatto --continue`. gatto saves each conversation on this PC while you work, so you do not have to save it.
 
 ## Continue a conversation
 
-- `gatto --continue`: the last one in this folder. If the folder has none, gatto says so and exits
+- `gatto --continue`: the last one in this folder. If the folder has none, gatto tells you and exits
 - `gatto --continue <name>`: the one with this name, from any folder
 - `gatto --continue <id>`: the one with this id. Its first characters are enough, if no other id starts with them. The id is the file's name in `~\.gatto\sessions\`
 
@@ -23,4 +23,4 @@ After you leave, the model stays loaded, so the next session starts fast (serve-
 
 ⚠ This cannot be undone. `gatto sessions sweep 2026-06-01` finds every conversation last used before that date, in all folders. It also finds the pictures that no other conversation uses. It shows how many there are and how much disk they use, and then it asks. A script can add `--yes`, which deletes with no question.
 
-The files are in `~\.gatto\sessions\`. A long conversation has more than one, because each summary (context.md) starts a new file. To delete one conversation by hand, delete all of its files.
+The files are in `~\.gatto\sessions\`. A long conversation has more than one, because each summary (context.md) starts a new file. To delete one conversation, delete all of its files.

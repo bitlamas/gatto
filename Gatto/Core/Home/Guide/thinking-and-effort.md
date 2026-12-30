@@ -4,7 +4,7 @@ In a session, type `/effort` and pick a level. To turn thinking off, type `/effo
 
 ⚠ A new level in the middle of a conversation makes the model read the whole conversation again before the next answer.
 
-## For this session, or for always
+## For one session or for all
 
 - `/effort <level>`: now, and saved as this model's default
 - in the list of `/effort`, `Enter` saves the level, and `s` uses it for this session only

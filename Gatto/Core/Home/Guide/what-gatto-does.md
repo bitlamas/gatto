@@ -11,11 +11,13 @@ With the tools built into gatto, a model can:
 - keep notes about your project between sessions (memory.md)
 - give a job to a second copy of itself (subagents.md)
 
-The extensions that come with gatto let it search the web and read a page (search-the-web.md), ask you a multiple-choice question, and put a file back as it was (undo-a-change.md). You can add more (extensions.md), and teach it a procedure (skills.md).
+The extensions that come with gatto let it search the web and read a page (search-the-web.md), ask you a multiple-choice question, and put a file back as it was (undo-a-change.md).
 
-Reading is free. gatto asks before it writes a file, changes one or runs a command (permission.md).
+You can add more (extensions.md), and teach it a procedure (skills.md).
 
-Ask it about itself in the same way, for example **how do I change the model?**. It answers from this manual, which is also on your PC, so it needs no internet.
+gatto reads files without a question. It asks before it writes a file, changes one or runs a command (permission.md).
+
+Ask it about itself in the same way, for example **how do I change the model**. It answers from this manual, which is also on your PC, so it needs no internet.
 
 ## What it does not do
 

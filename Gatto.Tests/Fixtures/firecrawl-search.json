@@ -1,0 +1,43 @@
+{
+  "success": true,
+  "data": {
+    "web": [
+      {
+        "url": "https://example.com/firecrawl/result-1/",
+        "title": "Example Firecrawl 1 - local inference notes",
+        "description": "...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.",
+        "position": 1
+      },
+      {
+        "url": "https://example.net/firecrawl/result-2/",
+        "title": "Example Firecrawl 2 - local inference notes",
+        "description": "...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.",
+        "position": 2,
+        "category": "github"
+      },
+      {
+        "url": "https://example.org/firecrawl/result-3/",
+        "title": "Example Firecrawl 3 - local inference notes",
+        "description": "...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.",
+        "position": 3
+      },
+      {
+        "url": "https://example.com/firecrawl/result-4/",
+        "title": "Example Firecrawl 4 - local inference notes",
+        "description": "...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.",
+        "position": 4
+      },
+      {
+        "url": "https://example.net/firecrawl/result-5/",
+        "title": "Example Firecrawl 5 - local inference notes",
+        "description": "...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.",
+        "position": 5
+      }
+    ]
+  },
+  "id": "00000000-0000-4000-8000-000000000000",
+  "creditsUsed": 2,
+  "lane": "instant",
+  "maxCredits": null,
+  "maxCreditsReached": false
+}

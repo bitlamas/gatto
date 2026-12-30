@@ -203,6 +203,43 @@ public class LiveCaptureFixtureTests
     }
 
     [Fact]
+    public void FirecrawlFixture_CarriesTheFieldsARealResponseCarries()
+    {
+        using var doc = JsonDocument.Parse(ReadFixture("firecrawl-search.json"));
+        foreach (var section in new[] { "success", "data", "id", "creditsUsed", "lane", "maxCredits", "maxCreditsReached" })
+            Assert.True(doc.RootElement.TryGetProperty(section, out _), $"Firecrawl responses carry a top-level '{section}'");
+        var first = doc.RootElement.GetProperty("data").GetProperty("web")[0];
+        foreach (var field in new[] { "url", "title", "description", "position" })
+            Assert.True(first.TryGetProperty(field, out _), $"Firecrawl results carry '{field}'");
+    }
+
+    //the results stand twice in a real answer, as text and as a structure, and the script reads the structure
+    [Fact]
+    public void ParallelFixture_CarriesTheFieldsARealResponseCarries()
+    {
+        using var doc = JsonDocument.Parse(ReadFixture("parallel-search.json"));
+        var result = doc.RootElement.GetProperty("result");
+        Assert.Equal(JsonValueKind.False, result.GetProperty("isError").ValueKind);
+        Assert.Contains("\"results\"", result.GetProperty("content")[0].GetProperty("text").GetString());
+        var structured = result.GetProperty("structuredContent");
+        foreach (var section in new[] { "search_id", "results", "warnings", "metadata", "session_id" })
+            Assert.True(structured.TryGetProperty(section, out _), $"Parallel responses carry '{section}'");
+        Assert.True(structured.GetProperty("results").GetArrayLength() > 5);
+        Assert.Equal(JsonValueKind.Array, structured.GetProperty("results")[0].GetProperty("excerpts").ValueKind);
+    }
+
+    [Fact]
+    public void ExaFixture_IsAnEventStreamWhoseTextHoldsTheResults()
+    {
+        var lines = ReadFixture("exa-search.txt").Replace("\r\n", "\n").Split('\n');
+        Assert.Equal("event: message", lines[0]);
+        using var doc = JsonDocument.Parse(lines[1]["data: ".Length..]);
+        var part = doc.RootElement.GetProperty("result").GetProperty("content")[0];
+        Assert.True(part.TryGetProperty("_meta", out _));
+        Assert.StartsWith("Title: ", part.GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SearchFixtures_CarryNoCredentialAndNoAccountIdentifier()
     {
         //neither fixture may hold an authorization header or an account-linked request id, only the synthetic placeholder
@@ -213,5 +250,7 @@ public class LiveCaptureFixtureTests
         Assert.DoesNotContain("Bearer", tavily, StringComparison.OrdinalIgnoreCase);
 
         Assert.Contains("00000000-0000-4000-8000-000000000000", tavily, StringComparison.Ordinal);
+        Assert.Contains("00000000-0000-4000-8000-000000000000", ReadFixture("firecrawl-search.json"), StringComparison.Ordinal);
+        Assert.Contains("session_00000000000000000000000000000000", ReadFixture("parallel-search.json"), StringComparison.Ordinal);
     }
 }

@@ -85,7 +85,7 @@ public sealed class WebSearchExtensionTests : IDisposable
     //writes the shipped script into a fresh extensions folder and loads it through the real host
     private (ITool Search, ITool Fetch, CitationLedger Ledger,
         IReadOnlyList<(LoadedExtension Extension, string Name, bool ReadClass)> Committed)
-        Load(ScriptedHandler handler, string? searchJson = null)
+        Load(ScriptedHandler handler, string? searchJson = """{"providers":["ddg"]}""")
     {
         var extDir = Path.Combine(_home, "extensions");
         Directory.CreateDirectory(extDir);
@@ -319,6 +319,203 @@ public sealed class WebSearchExtensionTests : IDisposable
         Assert.Contains("ddg: bot-check challenge", ex.Message);
         Assert.Contains("tavily: ", ex.Message);
         Assert.Contains("check search.tavily.api_key", ex.Message);
+    }
+
+    private static string? Header(HttpRequestMessage req, string name) => req.Headers.TryGetValues(name, out var v) ? string.Join(",", v) : null;
+
+    private static HttpResponseMessage Events(string body) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "text/event-stream") };
+
+    private static HttpResponseMessage Answer(string provider) => provider switch
+    {
+        "exa" => Events(JsonFixture("exa-search.txt")),
+        "firecrawl" => Json(JsonFixture("firecrawl-search.json")),
+        "parallel" => Json(JsonFixture("parallel-search.json")),
+        _ => Json(JsonFixture("tavily-search.json")),
+    };
+
+    [Theory]
+    [InlineData("exa", "https://mcp.exa.ai/mcp", "Example Exa", "\"name\":\"web_search_exa\",\"arguments\":{\"query\":\"two words\",\"numResults\":3}", "x-api-key", "test-key", null)]
+    [InlineData("firecrawl", "https://api.firecrawl.dev/v2/search", "Example Firecrawl", "{\"query\":\"two words\",\"limit\":3}", "Authorization", "Bearer test-key", null)]
+    [InlineData("parallel", "https://search.parallel.ai/mcp", "Example Parallel", "\"name\":\"web_search\",\"arguments\":{\"objective\":\"two words\",\"search_queries\":[\"two words\"]}", "Authorization", "Bearer test-key", null)]
+    [InlineData("tavily", "https://api.tavily.com/search", "Example Tavily", "\"query\":\"two words\"", "Authorization", "Bearer test-key", "keyless")]
+    public async Task A_PROVIDER_IS_CALLED_WITH_AND_WITHOUT_A_KEY(string name, string url, string title, string sent, string keyHeader, string keyValue, string? keylessMode)
+    {
+        foreach (var keyed in new[] { false, true })
+        {
+            HttpRequestMessage? seen = null;
+            string body = "";
+            var handler = new ScriptedHandler();
+            handler.Responder = req => { seen = req; body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult(); return Answer(name); };
+            var (search, _, _, _) = Load(handler, keyed
+                ? $$$"""{"providers":["{{{name}}}"],"{{{name}}}":{"api_key":"test-key"}}""" : $$$"""{"providers":["{{{name}}}"]}""");
+
+            var result = await search.ExecuteAsync(Args("""{"query":"two words","count":3}"""), new FakeCtx(), default);
+
+            Assert.Equal([url], handler.Requested);
+            Assert.Contains(sent, body, StringComparison.Ordinal);
+            Assert.Equal(keyed ? keyValue : null, Header(seen!, keyHeader));
+            Assert.Equal(keyed ? null : keylessMode, Header(seen!, "X-Tavily-Access-Mode"));
+            Assert.Equal($"3 results · {name}", result.Gloss);
+            var rows = result.Text.Split('\n');
+            Assert.Equal(9, rows.Length);   //a title, an address and one line of text for each, whatever breaks the page had
+            Assert.StartsWith("1. " + title, rows[0], StringComparison.Ordinal);
+            Assert.StartsWith("   https://example.com/" + name + "/result-1/", rows[1], StringComparison.Ordinal);
+            Assert.Contains("An invented summary", rows[2], StringComparison.Ordinal);
+            Assert.All(rows, r => Assert.True(r.Length <= 410, $"{r.Length} characters"));
+        }
+    }
+
+    //a page's own rule is not the end of its block
+    [Fact]
+    public async Task A_RULE_INSIDE_AN_EXA_PAGE_STAYS_IN_ITS_ROW()
+    {
+        var (search, _, _, _) = Load(new ScriptedHandler { Responder = _ => Answer("exa") }, """{"providers":["exa"]}""");
+
+        var rows = (await search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default)).Text.Split('\n');
+
+        Assert.StartsWith("   Before the rule. --- After the rule.", rows[5], StringComparison.Ordinal);
+        Assert.StartsWith("5. Example Exa 5", rows[12], StringComparison.Ordinal);
+    }
+
+    //with no search section the words go to these three, in this order, and stop at the first that answers
+    [Fact]
+    public async Task THE_DEFAULT_CHAIN_IS_FIRECRAWL_THEN_PARALLEL_THEN_DDG()
+    {
+        var handler = new ScriptedHandler();
+        handler.Responder = req => req.RequestUri!.Host switch
+        {
+            "api.firecrawl.dev" => new HttpResponseMessage(HttpStatusCode.TooManyRequests),
+            "search.parallel.ai" => Json("""{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Search rate limit exceeded. Sign up for more."}}"""),
+            _ => Html(LiveFixture),
+        };
+        var (search, _, _, _) = Load(handler, null);
+
+        var result = await search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default);
+
+        Assert.EndsWith("· ddg", result.Gloss);
+        Assert.Equal(["api.firecrawl.dev", "search.parallel.ai", "lite.duckduckgo.com"], handler.Requested.Select(u => new Uri(u).Host));
+
+        handler.Requested.Clear();
+        handler.Responder = _ => Answer("firecrawl");
+        Assert.Equal("5 results · firecrawl", (await search.ExecuteAsync(Args("""{"query":"y"}"""), new FakeCtx(), default)).Gloss);
+        Assert.Single(handler.Requested);
+    }
+
+    //a provider that has had enough says it in its own way, and none of them may read as a search with no results
+    [Theory]
+    [InlineData("exa", 200, "event: message\ndata: {\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"You've hit the free limit. Create a key.\"}]},\"jsonrpc\":\"2.0\",\"id\":1}\n\n", "exa: refused: You've hit the free limit (no key: a free account's key raises the limit, search.exa.api_key)")]
+    [InlineData("exa", 429, "", "exa: HTTP 429 from https://mcp.exa.ai/mcp (no key: a free account's key raises the limit, search.exa.api_key)")]
+    [InlineData("parallel", 200, "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"Too many searches\"}}", "parallel: refused: Too many searches (no key: a free account's key raises the limit, search.parallel.api_key)")]
+    [InlineData("parallel", 200, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"Not now.\"}]}}", "parallel: refused: Not now")]
+    [InlineData("parallel", 200, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Rate limit reached for anonymous use.\"}]}}", "parallel: refused: Rate limit reached for anonymous use (no key: a free account's key raises the limit, search.parallel.api_key)")]
+    [InlineData("parallel", 200, "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}", "parallel: refused: Method not found")]
+    [InlineData("firecrawl", 200, "{\"error\":{\"message\":\"Monthly quota used up.\"}}", "firecrawl: refused: Monthly quota used up (no key: a free account's key raises the limit, search.firecrawl.api_key)")]
+    [InlineData("exa", 200, "data: {\"jsonrpc\":\"2.0\",\"id\":1,\"error\":\"Too many requests\"}\r\rdata: x\r\r", "exa: refused: Too many requests (no key: a free account's key raises the limit, search.exa.api_key)")]
+    [InlineData("exa", 200, "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"message\":\"...\"}}", "exa: refused: no reason given")]
+    [InlineData("exa", 200, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}", "exa: the answer holds no result")]
+    [InlineData("firecrawl", 404, "", "firecrawl: HTTP 404 from https://api.firecrawl.dev/v2/search")]
+    [InlineData("firecrawl", 200, "{\"success\":false,\"error\":\"Daily cap reached\"}", "firecrawl: refused: Daily cap reached (no key: a free account's key raises the limit, search.firecrawl.api_key)")]
+    [InlineData("tavily", 429, "", "tavily: HTTP 429 from https://api.tavily.com/search (no key: a free account's key raises the limit, search.tavily.api_key)")]
+    public async Task A_REFUSAL_IS_A_FAILURE_IN_THE_PROVIDERS_WORDS(string name, int status, string body, string said)
+    {
+        var handler = new ScriptedHandler { Responder = _ => new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(body) } };
+        var (search, _, _, _) = Load(handler, $$"""{"providers":["{{name}}"]}""");
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default));
+
+        Assert.Contains(said + ". Try web_fetch", ex.Message, StringComparison.Ordinal);
+    }
+
+    //a search that found nothing is no refusal, and each says it in its own way
+    [Theory]
+    [InlineData("exa", "event: message\ndata: {\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"No search results found. Please try a different query.\"}]},\"jsonrpc\":\"2.0\",\"id\":1}\n\n")]
+    [InlineData("firecrawl", "{\"success\":true,\"data\":{\"web\":[]}}")]
+    [InlineData("parallel", "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{}\"}],\"structuredContent\":{\"results\":[]}}}")]
+    public async Task AN_EMPTY_SEARCH_IS_NOT_A_REFUSAL(string name, string body)
+    {
+        var (search, _, _, _) = Load(new ScriptedHandler { Responder = _ => Json(body) }, $$$"""{"providers":["{{{name}}}"]}""");
+
+        var result = await search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default);
+
+        Assert.Contains("no results for 'x'", result.Text, StringComparison.Ordinal);
+    }
+
+    //a stream can carry a ping or a note before the message that holds the answer
+    [Fact]
+    public async Task A_LINE_THAT_IS_NO_MESSAGE_IS_PASSED_OVER()
+    {
+        var handler = new ScriptedHandler { Responder = _ => Events("data: ping\n\ndata: 5\n\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\"}\n\n" + JsonFixture("exa-search.txt")) };
+        var (search, _, _, _) = Load(handler, """{"providers":["exa"]}""");
+
+        Assert.Equal("5 results · exa", (await search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default)).Gloss);
+    }
+
+    //each row is three lines, whatever breaks the provider's text holds
+    [Theory]
+    [InlineData("tavily", "{\"results\":[{\"title\":\"a\\nb\",\"url\":\"https://example.com/\\nx\",\"content\":\"c\\n2. d\"}]}")]
+    [InlineData("firecrawl", "{\"success\":true,\"data\":{\"web\":[{\"title\":\"a\\nb\",\"url\":\"https://example.com/\\nx\",\"description\":\"c\\n2. d\"}]}}")]
+    [InlineData("parallel", "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"structuredContent\":{\"results\":[{\"title\":\"a\\nb\",\"url\":\"https://example.com/\\nx\",\"excerpts\":[\"c\\n2. d\"]}]}}}")]
+    public async Task A_BREAK_IN_THE_TEXT_STAYS_OUT_OF_THE_LIST(string name, string body)
+    {
+        var (search, _, _, _) = Load(new ScriptedHandler { Responder = _ => Json(body) }, $$$"""{"providers":["{{{name}}}"]}""");
+
+        Assert.Equal("1. a b\n   https://example.com/ x\n   c 2. d", (await search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default)).Text);
+    }
+
+    //each company gets its own key and no other, and an empty key is a call with no account
+    [Fact]
+    public async Task A_KEY_GOES_TO_ITS_OWN_PROVIDER_ALONE()
+    {
+        var sent = new List<string>();
+        var handler = new ScriptedHandler();
+        handler.Responder = req =>
+        {
+            sent.Add($"{req.RequestUri!.Host} {Header(req, "Authorization")}{Header(req, "x-api-key")}");
+            return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        };
+        var (search, _, _, _) = Load(handler, """{"providers":["firecrawl","parallel","exa","ddg"],"firecrawl":{"api_key":"key-f"},"parallel":{"api_key":" "},"exa":{"api_key":"key-e"}}""");
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default));
+
+        Assert.Equal(["api.firecrawl.dev Bearer key-f", "search.parallel.ai ", "mcp.exa.ai key-e", "lite.duckduckgo.com "], sent);
+        Assert.Contains("search.parallel.api_key", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("key-", ex.Message, StringComparison.Ordinal);
+    }
+
+    //a mark that turns the writing direction would turn the rest of the row on screen
+    [Fact]
+    public async Task A_DIRECTION_MARK_DOES_NOT_REACH_THE_ROW()
+    {
+        var turned = (char)0x202E;
+        var (search, _, _, _) = Load(new ScriptedHandler { Responder = _ => Json("{\"success\":false,\"error\":\"no " + turned + "more\"}") }, """{"providers":["firecrawl"]}""");
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default));
+
+        Assert.Contains("refused: no more", ex.Message, StringComparison.Ordinal);
+    }
+
+    //a network that is down is no reason to open an account, and a key that is there is not missing
+    [Fact]
+    public async Task THE_KEY_IS_NAMED_ONLY_WHEN_ONE_WOULD_HELP()
+    {
+        var handler = new ScriptedHandler { Responder = _ => throw new HttpRequestException("no route") };
+        var (search, _, _, _) = Load(handler, """{"providers":["firecrawl"]}""");
+        var down = await Assert.ThrowsAsync<InvalidOperationException>(() => search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default));
+        Assert.Contains("firecrawl: fetch failed", down.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("api_key", down.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(401, "firecrawl: HTTP 401 from https://api.firecrawl.dev/v2/search (check search.firecrawl.api_key)")]
+    [InlineData(429, "firecrawl: HTTP 429 from https://api.firecrawl.dev/v2/search. Try")]
+    public async Task A_KEY_THAT_IS_REFUSED_IS_THE_ONE_TO_CHECK(int status, string said)
+    {
+        var handler = new ScriptedHandler { Responder = _ => new HttpResponseMessage((HttpStatusCode)status) };
+        var (search, _, _, _) = Load(handler, """{"providers":["firecrawl"],"firecrawl":{"api_key":"test-key"}}""");
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default));
+        Assert.Contains(said, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("no key", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

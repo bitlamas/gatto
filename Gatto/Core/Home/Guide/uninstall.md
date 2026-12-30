@@ -19,6 +19,10 @@ Run `gatto uninstall` in a terminal. It asks what to remove, shows a list of wha
 
 Another gatto or a model's server holds the files. Close it, and delete the folder. gatto makes no service and no scheduled task.
 
-## Remove it by hand
+## Remove it without the command
 
-Delete `gatto.exe` and `~\.gatto\`. ⚠ Your model files can be in `~\.gatto\weights\`. Move them first if you want to keep them. An installed gatto is in `%LOCALAPPDATA%\Programs\gatto\`. Remove that folder from your PATH also.
+On Linux, see gatto on Linux (linux.md).
+
+⚠ Your model files can be in `~\.gatto\weights\`. Move them first if you want to keep them. Your settings, conversations and memory facts are in `~\.gatto\` too.
+
+Delete `gatto.exe` and `~\.gatto\`. An installed gatto is in `%LOCALAPPDATA%\Programs\gatto\`. Remove that folder from your PATH also.

@@ -2,7 +2,8 @@
 
 Start:
 - what-gatto-does.md: what can gatto do for me? what can it not do?
-- install.md: how do I get gatto? why does Windows warn me? does it run on Linux?
+- install.md: how do I get gatto? why does Windows warn me?
+- linux.md: does it run on Linux? how do I install it there, and what is different?
 - first-run.md: what does gatto setup ask, and what does it write?
 - start-gatto.md: list: every word and option of the command line, one line each
 - is-gatto-working.md: gatto doctor and gatto status: what is wrong, and how do I fix it?
@@ -13,7 +14,7 @@ Models:
 - switch-model.md: how do I change model, or its file?
 - thinking-and-effort.md: how do I turn thinking off or make it think more? where did the thinking go on my screen?
 - model-profile.md: profile.json: where do I change a model's port, context or key?
-- serve-a-model.md: gatto serve: on which port, on which graphics card?
+- serve-a-model.md: gatto serve: how do I start or stop the model, on which port, on which graphics card?
 - tune-a-model.md: how do I get more speed or more context from a model that works?
 - check-a-model.md: how do I test my model? gatto audition --lite and its marks
 - work-audition.md: what does gatto audition measure, and where is its report?

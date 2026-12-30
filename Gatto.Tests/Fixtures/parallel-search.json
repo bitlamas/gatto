@@ -1,0 +1,102 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "content": [
+      {
+        "text": "{\n  \"search_id\": \"search_00000000000000000000000000000000\",\n  \"results\": [\n    {\n      \"url\": \"https://example.com/parallel/result-1/\",\n      \"title\": \"Example Parallel 1 - building from source\",\n      \"publish_date\": \"2026-01-02\",\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\",\n        \"An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    },\n    {\n      \"url\": \"https://example.net/parallel/result-2/\",\n      \"title\": \"Example Parallel 2 - building from source\",\n      \"publish_date\": null,\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    },\n    {\n      \"url\": \"https://example.org/parallel/result-3/\",\n      \"title\": \"Example Parallel 3 - building from source\",\n      \"publish_date\": \"2026-01-02\",\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    },\n    {\n      \"url\": \"https://example.com/parallel/result-4/\",\n      \"title\": \"Example Parallel 4 - building from source\",\n      \"publish_date\": null,\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    },\n    {\n      \"url\": \"https://example.net/parallel/result-5/\",\n      \"title\": \"Example Parallel 5 - building from source\",\n      \"publish_date\": \"2026-01-02\",\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    },\n    {\n      \"url\": \"https://example.org/parallel/result-6/\",\n      \"title\": \"Example Parallel 6 - building from source\",\n      \"publish_date\": null,\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    },\n    {\n      \"url\": \"https://example.com/parallel/result-7/\",\n      \"title\": \"Example Parallel 7 - building from source\",\n      \"publish_date\": \"2026-01-02\",\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    },\n    {\n      \"url\": \"https://example.net/parallel/result-8/\",\n      \"title\": \"Example Parallel 8 - building from source\",\n      \"publish_date\": null,\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    },\n    {\n      \"url\": \"https://example.org/parallel/result-9/\",\n      \"title\": \"Example Parallel 9 - building from source\",\n      \"publish_date\": \"2026-01-02\",\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    },\n    {\n      \"url\": \"https://example.com/parallel/result-10/\",\n      \"title\": \"Example Parallel 10 - building from source\",\n      \"publish_date\": null,\n      \"excerpts\": [\n        \"## Notes\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\\n\\n...\\n\\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\"\n      ]\n    }\n  ],\n  \"warnings\": null,\n  \"metadata\": null,\n  \"session_id\": \"session_00000000000000000000000000000000\"\n}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "search_id": "search_00000000000000000000000000000000",
+      "results": [
+        {
+          "url": "https://example.com/parallel/result-1/",
+          "title": "Example Parallel 1 - building from source",
+          "publish_date": "2026-01-02",
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.",
+            "An invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        },
+        {
+          "url": "https://example.net/parallel/result-2/",
+          "title": "Example Parallel 2 - building from source",
+          "publish_date": null,
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        },
+        {
+          "url": "https://example.org/parallel/result-3/",
+          "title": "Example Parallel 3 - building from source",
+          "publish_date": "2026-01-02",
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        },
+        {
+          "url": "https://example.com/parallel/result-4/",
+          "title": "Example Parallel 4 - building from source",
+          "publish_date": null,
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        },
+        {
+          "url": "https://example.net/parallel/result-5/",
+          "title": "Example Parallel 5 - building from source",
+          "publish_date": "2026-01-02",
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        },
+        {
+          "url": "https://example.org/parallel/result-6/",
+          "title": "Example Parallel 6 - building from source",
+          "publish_date": null,
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        },
+        {
+          "url": "https://example.com/parallel/result-7/",
+          "title": "Example Parallel 7 - building from source",
+          "publish_date": "2026-01-02",
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        },
+        {
+          "url": "https://example.net/parallel/result-8/",
+          "title": "Example Parallel 8 - building from source",
+          "publish_date": null,
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        },
+        {
+          "url": "https://example.org/parallel/result-9/",
+          "title": "Example Parallel 9 - building from source",
+          "publish_date": "2026-01-02",
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        },
+        {
+          "url": "https://example.com/parallel/result-10/",
+          "title": "Example Parallel 10 - building from source",
+          "publish_date": null,
+          "excerpts": [
+            "## Notes\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read.\n\n...\n\nAn invented summary of an example page about running language models on a local machine, written only so that a test has text of a realistic length to read."
+          ]
+        }
+      ],
+      "warnings": null,
+      "metadata": null,
+      "session_id": "session_00000000000000000000000000000000"
+    }
+  }
+}

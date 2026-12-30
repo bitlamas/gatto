@@ -19,16 +19,16 @@ With no model, `start` takes the default one. A script can read `gatto serve sta
 
 ## The port
 
-Each profile names a `port`. If another program holds it, gatto takes the next free port and says so. A session finds the model on the port it got. More than one model can run at the same time, each on its own port, if the memory is enough.
+Each profile names a `port`. If another program holds it, gatto takes the next free port and tells you. A session finds the model on the port it got. More than one model can run at the same time, each on its own port, if the memory is enough.
 
 ## The graphics card
 
-On a PC with more than one card, the order of the cards can change between starts. Two keys in `profile.json` hold a model on one card:
+On a PC with more than one card, the order of the cards can change between starts. To hold a model on one card, write two keys in `profile.json`:
 
 - `extra_args` with `"-dev"` and the card's index name as two entries
 - `device` with the card's full name, as `llama-server --list-devices` prints it
 
-gatto finds the card by its full name at each start. If the engine does not list that name, gatto does not start the model, and it shows the names the engine does list.
+It needs both. The first gives the card to the engine, and the second lets gatto find that card again at each start. If the engine does not list that name, gatto does not start the model, and it shows the names the engine does list.
 
 ## Who can use the server
 

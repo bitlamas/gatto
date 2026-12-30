@@ -38,6 +38,12 @@ internal static class PromptTitles
         _ => null,
     };
 
+    //every provider of the chain in the order it is tried, since the words go to the next one when one fails
+    internal static string? SearchChain(IReadOnlyList<string> providers) =>
+        providers.Count < 2 ? providers.FirstOrDefault() : $"{providers[0]}, then {string.Join(", ", providers.Skip(1))}";
+
+    internal static string SearchTitle(string? chain) => string.IsNullOrWhiteSpace(chain) ? "Web search" : $"Web search using {S(chain)}";
+
     //title, question and detail for one request. a blank search provider gives the bare Web search title, and a null cwd means the process working directory
     public static (TitleRow Title, PromptQuestion Question, IReadOnlyList<DetailRow> Detail) For(
         PermissionRequest r, string? webSearchProvider, string? cwd = null, GlyphSet? glyphs = null)
@@ -84,9 +90,7 @@ internal static class PromptTitles
             {
                 var parsed = TryWebSearch(r.Summary, g);
                 if (parsed is null) break;
-                var provider = string.IsNullOrWhiteSpace(webSearchProvider) ? null : S(webSearchProvider!);
-                return (provider is null ? "Web search" : $"Web search using {provider}",
-                    GenericQuestion, new DetailRow[] { parsed });
+                return (SearchTitle(webSearchProvider), GenericQuestion, new DetailRow[] { parsed });
             }
 
             case "web_fetch":

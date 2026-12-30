@@ -12,7 +12,7 @@
 the AI assistant that runs on your own PC.
 
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
-![Windows 10 / 11](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4)
+![Windows 10 / 11, Linux x64](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20%C2%B7%20Linux%20x64-0078D4)
 [![GPL-3.0](https://img.shields.io/github/license/bitlamas/gatto)](LICENSE)
 
 gatto is a terminal-based LLM harness built with local models in mind. Even if you know nothing about running a model, gatto helps you:
@@ -26,11 +26,11 @@ From there gatto gives the model real hands: running commands, searching the web
 
 Private by default. A large language model (LLM) is a file on your own hard drive. Everything you type and every file gatto opens with a local model stays on your machine. No account, no subscription, no telemetry of any kind.
 
-> **Windows only.** Built, tested and walked end to end on Windows before every release. The core is platform-neutral and GPL-3.0.
+> **Windows first.** Built, tested and walked end to end on Windows before every release. Linux x64 is new in v0.5.15. The core is platform-neutral and GPL-3.0.
 
 ## quick start
 
-Download the [latest release](https://github.com/bitlamas/gatto/releases/latest), unzip `gatto.exe`, and either double-click it or run it from a terminal:
+Download the [latest release](https://github.com/bitlamas/gatto/releases/latest), unzip `gatto.exe` (on Linux, extract `gatto` from the `.tar.gz`), and run it from a terminal, or double-click it on Windows:
 
 ```powershell
 gatto setup
@@ -56,11 +56,13 @@ Everything lives under `~\.gatto\` (override with `GATTO_HOME`). The full manual
 
 There is no install script, and there will not be one. You download a file, you can check it before it runs, and you decide where it lives.
 
-Every new version is a zip and its SHA256 is published with the release:
+The SHA256 of every file is published with the release:
 
 ```powershell
 Get-FileHash .\gatto-*-win-x64.zip -Algorithm SHA256
 ```
+
+On Linux: `sha256sum gatto-*-linux-x64.tar.gz`
 
 `gatto update` uses the same channel. It tells you if a new version is found, asks before updating, and verifies the download against the digest GitHub publishes for the asset.
 

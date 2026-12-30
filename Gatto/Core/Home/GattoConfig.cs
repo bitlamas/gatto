@@ -49,10 +49,9 @@ public enum ReasoningMode { Collapsed, Expanded }
 //the ordered web_search provider chain and the settings each provider needs, validated at load so a bad chain fails at startup
 public sealed record SearchConfig(
     IReadOnlyList<string> Providers,
-    string? TavilyApiKey,
     string? SearxngUrl)
 {
-    public static readonly SearchConfig Default = new(new[] { "ddg" }, null, null);
+    public static readonly SearchConfig Default = new(new[] { "firecrawl", "parallel", "ddg" }, null);
 }
 
 //what the user chose for one endpoint, the model a launch with no -m takes and the effort saved per model, both absent until chosen
@@ -138,16 +137,18 @@ public sealed record GattoConfig(
     internal static readonly string[] DefaultsEntryKeys = { "model", "effort" };
     internal static readonly string[] ContextFilesKeys = { "compat", "home" };
     internal static readonly string[] SkillsKeys = { "list", "parents" };
-    internal static readonly string[] SearchKeys = { "providers", "tavily", "searxng" };
+    internal static readonly string[] SearchKeys = { "providers", "exa", "firecrawl", "parallel", "searxng", "tavily" };
     internal static readonly string[] MemoryKeys = { "enabled", "index_budget" };
     internal static readonly string[] InboxKeys = { "enabled", "pause" };
     internal static readonly string[] SandboxKeys = { "enabled", "grants" };
     internal static readonly string[] MouseKeys = { "enabled", "wheel_lines", "copy_on_select" };
     internal static readonly string[] ExtensionsKeys = { "off", "repos" };
     internal static readonly string[] OnExitKeys = { "dump", "stop_server" };
-    internal static readonly string[] ValidProviders = { "ddg", "tavily", "searxng" };
+    internal static readonly string[] ValidProviders = { "ddg", "exa", "firecrawl", "parallel", "searxng", "tavily" };
+    //the providers that take a key and answer without one, at a lower limit
+    internal static readonly string[] KeyedProviders = { "exa", "firecrawl", "parallel", "tavily" };
     //arrays rather than inline comparisons, so the schema has one statement of each key set to match
-    internal static readonly string[] TavilyKeys = { "api_key" };
+    internal static readonly string[] KeyedProviderKeys = { "api_key" };
     internal static readonly string[] SearxngKeys = { "url" };
 
     public static GattoConfig Load(string homePath)
@@ -356,7 +357,7 @@ public sealed record GattoConfig(
                     throw new GattoConfigException(
                         $"unknown key in gatto.json search: {k.Name} — {ConfigSection.Known(SearchKeys)}");
 
-            var providers = new List<string> { "ddg" };
+            var providers = new List<string>(SearchConfig.Default.Providers);
             if (sc.TryGetProperty("providers", out var pv))
             {
                 if (pv.ValueKind != JsonValueKind.Array)
@@ -367,7 +368,7 @@ public sealed record GattoConfig(
                     var name = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
                     if (name is null || !ValidProviders.Contains(name))
                         throw new GattoConfigException(
-                            "gatto.json search.providers contains an invalid provider — valid values are ddg, tavily, searxng");
+                            $"gatto.json search.providers contains an invalid provider — valid values are {string.Join(", ", ValidProviders)}");
                     if (providers.Contains(name))
                         throw new GattoConfigException($"gatto.json search.providers: '{name}' is listed twice");
                     providers.Add(name);
@@ -376,21 +377,18 @@ public sealed record GattoConfig(
                     throw new GattoConfigException("gatto.json search.providers must not be empty");
             }
 
-            string? tavilyKey = null;
-            if (sc.TryGetProperty("tavily", out var tav))
+            //checked here and read by the script, which takes a missing key as a call with no account
+            foreach (var name in KeyedProviders)
             {
-                if (tav.ValueKind != JsonValueKind.Object)
-                    throw new GattoConfigException("gatto.json has a \"search.tavily\" with the wrong type — must be an object");
-                foreach (var k in tav.EnumerateObject())
-                    if (!TavilyKeys.Contains(k.Name))
+                if (!sc.TryGetProperty(name, out var keyed)) continue;
+                if (keyed.ValueKind != JsonValueKind.Object)
+                    throw new GattoConfigException($"gatto.json has a \"search.{name}\" with the wrong type — must be an object");
+                foreach (var k in keyed.EnumerateObject())
+                    if (!KeyedProviderKeys.Contains(k.Name))
                         throw new GattoConfigException(
-                            $"unknown key in gatto.json search.tavily: {k.Name} — {ConfigSection.Known(TavilyKeys)}");
-                if (tav.TryGetProperty("api_key", out var ak))
-                {
-                    if (ak.ValueKind != JsonValueKind.String)
-                        throw new GattoConfigException("gatto.json search.tavily.api_key has the wrong type — must be a string");
-                    tavilyKey = ak.GetString();
-                }
+                            $"unknown key in gatto.json search.{name}: {k.Name} — {ConfigSection.Known(KeyedProviderKeys)}");
+                if (keyed.TryGetProperty("api_key", out var ak) && ak.ValueKind != JsonValueKind.String)
+                    throw new GattoConfigException($"gatto.json search.{name}.api_key has the wrong type — must be a string");
             }
 
             string? searxngUrl = null;
@@ -412,12 +410,10 @@ public sealed record GattoConfig(
                 }
             }
 
-            if (providers.Contains("tavily") && string.IsNullOrWhiteSpace(tavilyKey))
-                throw new GattoConfigException("search.providers lists 'tavily' but search.tavily.api_key is missing");
             if (providers.Contains("searxng") && string.IsNullOrWhiteSpace(searxngUrl))
                 throw new GattoConfigException("search.providers lists 'searxng' but search.searxng.url is missing");
 
-            search = new SearchConfig(providers, tavilyKey, searxngUrl);
+            search = new SearchConfig(providers, searxngUrl);
         }
 
         //where bare gatto model new scans for unconfigured .gguf files, and the CLI names this key when it is unset rather than crashing

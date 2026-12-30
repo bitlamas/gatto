@@ -102,17 +102,50 @@
     "search": {
       "type": "object",
       "additionalProperties": false,
-      "description": "which providers web_search uses, and their settings. listing tavily requires search.tavily.api_key, and listing searxng requires search.searxng.url, or gatto refuses to start.",
+      "description": "which providers web_search uses, and their settings. listing searxng requires search.searxng.url, or gatto refuses to start.",
       "properties": {
         "providers": {
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "default": ["ddg"],
+          "default": ["firecrawl", "parallel", "ddg"],
           "description": "the provider chain, tried in order. a provider succeeds when it returns at least one result.",
           "items": {
             "type": "string",
-            "enum": ["ddg", "tavily", "searxng"]
+            "enum": ["ddg", "exa", "firecrawl", "parallel", "searxng", "tavily"]
+          }
+        },
+        "exa": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "settings for the exa provider.",
+          "properties": {
+            "api_key": {
+              "type": "string",
+              "description": "a key from an exa account, stored in this file as text. without it exa is called with no account, at a lower limit."
+            }
+          }
+        },
+        "firecrawl": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "settings for the firecrawl provider.",
+          "properties": {
+            "api_key": {
+              "type": "string",
+              "description": "a key from a firecrawl account, stored in this file as text. without it firecrawl is called with no account, at a lower limit."
+            }
+          }
+        },
+        "parallel": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "settings for the parallel provider.",
+          "properties": {
+            "api_key": {
+              "type": "string",
+              "description": "a key from a parallel account, stored in this file as text. without it parallel is called with no account, at a lower limit."
+            }
           }
         },
         "tavily": {
@@ -122,7 +155,7 @@
           "properties": {
             "api_key": {
               "type": "string",
-              "description": "your tavily api key, stored in this file as text."
+              "description": "a key from a tavily account, stored in this file as text. without it tavily is called with no account, at a lower limit."
             }
           }
         },

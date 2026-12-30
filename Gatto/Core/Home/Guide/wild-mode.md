@@ -1,8 +1,8 @@
 # Wild mode
 
-Press `Shift+Tab` or type `/wild`. gatto then runs commands and writes files with no question, until you turn it off or leave.
+⚠ In wild mode the model can delete files and run any command that you can run, with no question. Use it in a folder that is in git, and look at what it does. The sandbox (sandbox.md) limits where a command can write.
 
-⚠ In wild mode the model can delete files and run any command that you can run. Use it in a folder that is in git, and look at what it does. The sandbox (sandbox.md) limits where a command can write.
+To turn it on, press `Shift+Tab` or type `/wild`. It stays on until you turn it off or leave.
 
 ## Turn it off
 
@@ -29,3 +29,7 @@ A project cannot turn wild mode on. gatto ignores `true` in that file.
 - a write to `~\.gatto\`, except to its `mailbox\`
 - a command that names `~\.gatto\`, except its records, such as `sessions\` and `cache\`, and the folders of your skills
 - a write to `~\.claude\skills\`
+
+## Wild mode or --yes
+
+`gatto --yes` also stops the questions, for one start. It keeps the model inside the project folder, and refuses what wild mode still asks (scripts.md).

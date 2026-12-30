@@ -268,6 +268,19 @@ public class PromptTitlesTests
         Assert.Equal(new[] { "\"test chips vulkan crash\" · 8 results" }, detail);
     }
 
+    //a search that one provider refuses goes to the next, so the prompt names every one the words can reach
+    [Theory]
+    [InlineData("ddg", "ddg")]
+    [InlineData("firecrawl,ddg", "firecrawl, then ddg")]
+    [InlineData("firecrawl,parallel,ddg", "firecrawl, then parallel, ddg")]
+    public void WebSearch_NamesTheWholeChain(string chain, string named)
+    {
+        var (title, _, _) = For(new PermissionRequest("web_search", """{"query":"q"}""", "web_search"),
+            provider: PromptTitles.SearchChain(chain.Split(',')));
+
+        Assert.Equal("Web search using " + named, title);
+    }
+
     [Fact]
     public void WebSearch_NoProvider_FallsBackToTheBareTitle()
     {

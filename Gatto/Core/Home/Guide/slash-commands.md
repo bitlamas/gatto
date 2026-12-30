@@ -18,7 +18,7 @@ Type a command at the start of a message and press `Enter`. `Tab` completes it. 
 - `/model [name|quant]`: change the model or its file (switch-model.md)
 - `/effort [level]`: how much it thinks (thinking-and-effort.md)
 - `/role [name]`: change the role (roles.md)
-- `/usage`, `/login`, `/logout`: a hosted model's allowance and login (other-servers.md)
+- `/usage`: what is left of a hosted model's allowance, and what the session cost. `/login`, `/logout`: its login (other-servers.md)
 
 ## Permission
 

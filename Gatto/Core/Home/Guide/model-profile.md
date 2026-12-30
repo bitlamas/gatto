@@ -33,7 +33,7 @@ A change starts to work when the model's server starts again: run `gatto serve s
 ## Memory and speed
 
 - `context`: the longest conversation, in tokens
-- `gpu_layers`: how many layers go on the graphics card. 99 is all of them
+- `gpu_layers`: how many layers go on the graphics card. 99 is all of them, unless the model has more
 - `cache_type_k`, `cache_type_v`: how the context is stored, `q8_0` or `f16`
 
 ## The answers

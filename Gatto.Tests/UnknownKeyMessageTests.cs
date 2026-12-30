@@ -62,7 +62,7 @@ public class UnknownKeyMessageTests
         var msg = LoadError($"{{{Eps},\"search\":{{\"provider\":\"ddg\"}}}}");
 
         Assert.Contains("unknown key in gatto.json search: provider", msg);
-        Assert.Contains("known keys: providers, tavily, searxng", msg);
+        Assert.Contains("known keys: providers, exa, firecrawl, parallel, searxng, tavily", msg);
     }
 
     [Fact]

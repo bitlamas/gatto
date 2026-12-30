@@ -1,6 +1,6 @@
 # Letters to another harness
 
-gatto can watch a folder for a session of another AI tool and give it each letter that arrives. The other tool must be able to run a program when a session starts and when an answer ends. gatto supports **Claude Code** now.
+gatto can watch a folder for a session of another AI tool and give it each letter that arrives. The other tool must be able to run a program when a session starts and when an answer ends. gatto supports **Claude Code**.
 
 ## Set it up for Claude Code
 
@@ -42,7 +42,7 @@ Arguments: $ARGUMENTS
 
 The folder is `.gatto\mailbox\claude\<model>\`. Write the file with another ending and then change its name to end in `.md`. The session gets the text also when it is idle. When its answer ends, gatto moves the letter to `.gatto\mailbox\.archive\`.
 
-## What you will see
+## What you see
 
 - Claude Code shows a letter as an error from a hook. It is not an error.
 - Letters that were in the folder before you opened the inbox are not sent.
@@ -50,4 +50,4 @@ The folder is `.gatto\mailbox\claude\<model>\`. Write the file with another endi
 - **no record of this session**: the session is older than the two files. Start a new one.
 - **this session runs unattended**: it does not work with `claude -p`.
 
-gatto has no part that sends letters. A session writes a file, so tell it the folder.
+gatto does not send letters itself. A session writes a file, so tell it the folder.

@@ -15,7 +15,7 @@ A `✗` on **server reachable** is normal when no model is running. Start one, o
 - **models**: each profile can be read and its files exist (model-profile.md).
 - **roles** and **extensions**: each role file is valid, and each script compiles (write-a-role.md, extensions.md).
 - **llama_server**: the engine exists, starts and says its version.
-- **permissions**: what you allowed for good in this folder (permission.md).
+- **permissions**: what you always allow in this folder (permission.md).
 - **context files**: the `GATTO.md` files a session here reads (gatto-md.md).
 - **.gatto.json**: settings a project holds, here or in a folder above (downloaded-projects.md).
 - **memory**: on or off, and how many facts this project has (memory.md).

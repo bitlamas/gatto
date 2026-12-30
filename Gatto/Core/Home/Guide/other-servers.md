@@ -43,4 +43,7 @@ To go back to the models gatto serves, use `gatto -e local`.
 An extension can add an endpoint that you log in to in the browser (extension-repositories.md).
 
 - `/login`: log in again. `/logout`: log out and forget the login
-- `/usage`: how much of your allowance is left, if the provider reports it
+
+## How much is left
+
+`/usage` shows how much of your allowance is left and what the session cost, for a model with a login or with a key. It shows only what the provider reports.

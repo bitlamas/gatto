@@ -19,7 +19,7 @@ gatto draws new values for each run, so the model cannot know the answers from b
 
 ## The report
 
-At the end gatto asks if it must open the page in your browser. The page has the result of each task and the numbers of this run, for example the tokens written, the speed and the largest context.
+At the end gatto asks whether to open the page in your browser. The page has the result of each task and the numbers of this run, for example the tokens written, the speed and the largest context.
 
 Each run has a folder in `~\.gatto\audition\work\`:
 

@@ -232,12 +232,12 @@ public sealed class RichPermissionPrompter(
 }
 
 //numbered menu on Console.ReadLine, no esc bytes so -p output stays byte-pure. a closed stdin denies instead of throwing
-public sealed class PlainPermissionPrompter(bool denyReason = false) : IPermissionPrompter
+public sealed class PlainPermissionPrompter(bool denyReason = false, string? webSearchProvider = null) : IPermissionPrompter
 {
     //same menu and parsing, a Deny reads one optional line that PrepareReason strips and caps before the model sees it. deny_reason is read at construction, both prompters honour the same switch
     public PermissionDecision AskWithReason(PermissionRequest request) => AskCore(request, offerReasonOnDeny: denyReason);
 
-    private static PermissionDecision AskCore(PermissionRequest request, bool offerReasonOnDeny)
+    private PermissionDecision AskCore(PermissionRequest request, bool offerReasonOnDeny)
     {
         var hasOffer = !string.IsNullOrEmpty(request.GrantOffer);
         var offerText = hasOffer ? PermissionPromptText.FormatOffer(request) : null;
@@ -252,6 +252,7 @@ public sealed class PlainPermissionPrompter(bool denyReason = false) : IPermissi
         //a write over a file says so here in the rich prompt's words, since this line alone reads the same for a new file
         if (request is { Tool: "write_file", Existing: { } existing })
             Console.WriteLine("  Overwrite file" + (PromptTitles.Replaces(existing) is { } replaced ? ", " + replaced : ""));
+        if (request.Tool == "web_search") Console.WriteLine("  " + PromptTitles.SearchTitle(webSearchProvider));
         Console.WriteLine("  1. once");
         if (hasOffer) Console.WriteLine($"  2. always (this project) {offerText}");
         Console.WriteLine("  0. deny");

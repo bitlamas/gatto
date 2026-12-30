@@ -1759,6 +1759,21 @@ public class PlainPermissionPrompterTests : IDisposable
         Assert.DoesNotContain(PromptTitles.HomeCommands, Run(ShellRequest, "1\n").Output, StringComparison.Ordinal);
     }
 
+    //a query leaves the machine, so the plain menu names every provider it can reach as the rich title does
+    [Fact]
+    public void A_WEB_SEARCH_NAMES_ITS_PROVIDERS_UNDER_THE_CALL()
+    {
+        var sw = new StringWriter();
+        Console.SetOut(sw);
+        Console.SetIn(new StringReader("1\n"));
+        new PlainPermissionPrompter(webSearchProvider: PromptTitles.SearchChain(["firecrawl", "parallel", "ddg"]))
+            .AskWithReason(new PermissionRequest("web_search", """{"query":"q"}""", "web_search"));
+        var lines = sw.ToString().Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+
+        Assert.Equal("  Web search using firecrawl, then parallel, ddg", lines[lines.FindIndex(l => l.StartsWith("[permission] web_search", StringComparison.Ordinal)) + 1]);
+        Assert.DoesNotContain("Web search", Run(ShellRequest, "1\n").Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Once_ViaNumber1()
     {

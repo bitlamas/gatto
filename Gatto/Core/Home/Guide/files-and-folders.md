@@ -18,6 +18,8 @@ All of it is in `~\.gatto\` and in a `.gatto\` folder in each project. Most of i
 - `secrets\`: keys and logins that an extension keeps, encrypted
 - `servers\logs\`: the output of each model's server
 - `audition\`: the reports about your models
+- `history.txt`: the messages you typed, for the `↑` key
+- `cache\`: answers from Hugging Face that gatto keeps. You can delete it
 - `profile\`: the memory and the letters of sessions you start in your user folder
 
 ## In a project

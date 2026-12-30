@@ -23,7 +23,7 @@ On a PC where the graphics chip shares the system memory, the list says only **f
 
 ## Which context gatto sets
 
-gatto tries the model's own maximum first, then 131072, 65536, 32768, 16384, 8192 and 4096 tokens. It takes the largest one that lets the whole model stay on the graphics card. You can change it later (tune-a-model.md).
+gatto tries the model's own maximum first, then 131072, 65536, 32768, 16384, 8192 and 4096 tokens. It takes the largest one that lets the whole model stay on the graphics card. If the card cannot hold the model, or there is no card, it takes the largest one that fits in the memory gatto can use. You can change it later (tune-a-model.md).
 
 ## Can it use tools?
 

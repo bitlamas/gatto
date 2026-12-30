@@ -51,9 +51,10 @@ public class FreshHomeAnswersTests
 
         var providers = search.GetProperty("providers").GetProperty("items").GetProperty("enum")
             .EnumerateArray().Select(v => v.GetString()).ToArray();
-        Assert.Equal(new[] { "ddg", "tavily", "searxng" }, providers);
+        Assert.Equal(new[] { "ddg", "exa", "firecrawl", "parallel", "searxng", "tavily" }, providers);
 
-        Assert.True(search.GetProperty("tavily").GetProperty("properties").TryGetProperty("api_key", out _));
+        foreach (var keyed in new[] { "exa", "firecrawl", "parallel", "tavily" })
+            Assert.True(search.GetProperty(keyed).GetProperty("properties").TryGetProperty("api_key", out _), keyed);
         Assert.True(search.GetProperty("searxng").GetProperty("properties").TryGetProperty("url", out _));
     }
 }

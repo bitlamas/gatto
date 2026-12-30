@@ -1,6 +1,6 @@
 # Install
 
-gatto is one file, for Windows 10 and 11, 64-bit. There is no installer to download.
+gatto is one file, for Windows 10 and 11, 64-bit. There is no installer to download. For Linux, see gatto on Linux (linux.md).
 
 1. Download the zip of the latest release (https://github.com/bitlamas/gatto/releases/latest) from GitHub.
 2. Right-click the zip, choose **Properties**, tick **Unblock** and press **OK**. Then extract `gatto.exe` into any folder.

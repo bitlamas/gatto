@@ -33,6 +33,8 @@ gatto can read `AGENTS.md`, or `CLAUDE.md` if there is no `AGENTS.md`, in a fold
 "context_files": { "compat": true }
 ```
 
+The same key also adds the skills in `.claude\skills\` (skills.md).
+
 ## Notes for people only
 
 The model does not get the text between `<!--` and `-->`. `gatto doctor` shows which files gatto reads.

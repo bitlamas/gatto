@@ -11,7 +11,7 @@ Run `gatto model` in a terminal of its own, not in a session. It lists models fr
 
 ## Use a file you already have
 
-Press `m`, then type the path of the `.gguf` file, or of a folder to look in. gatto already looks in its weights folder and in Downloads. For a file in Downloads it asks where the file must stay, because a cleanup of Downloads would delete it.
+Press `m`, then type the path of the `.gguf` file, or of a folder to look in. gatto already looks in its weights folder and in Downloads. For a file in Downloads it asks where to keep the file, because a cleanup of Downloads would delete it.
 
 ## Pause and resume a download
 
@@ -31,4 +31,8 @@ In a session, type `/model <name>` (switch-model.md). A second file of a model y
 
 ## Remove a model
 
-gatto has no command for this. Stop the model's server. Then delete its folder in `~\.gatto\models\` and its files in the weights folder. If it was the default model, choose another one first with `d` in `/model`.
+gatto has no command for this.
+
+1. If it is the default model, choose another one with `d` in `/model`.
+2. Stop the model's server.
+3. Delete its folder in `~\.gatto\models\` and its files in the weights folder.

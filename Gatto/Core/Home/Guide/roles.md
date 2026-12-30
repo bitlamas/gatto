@@ -25,4 +25,4 @@ Without a role, which is **default**, the model has every tool.
 
 The files are in `~\.gatto\roles\`. You can change them, and an update keeps your changes. A new file there is a new role (write-a-role.md).
 
-The model can also give a job to a role, except to one that says no (subagents.md). **researcher** says no.
+The model can also give a job to a role, except to one whose file sets `callable` to `false`, as **researcher** does (subagents.md).

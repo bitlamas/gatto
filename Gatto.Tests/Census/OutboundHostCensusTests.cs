@@ -7,12 +7,15 @@ public sealed class OutboundHostCensusTests
 {
     private static readonly string[] Hosts =
     [
+        "api.firecrawl.dev",
         "api.github.com",
         "api.tavily.com",
         "github.com",
         "huggingface.co",
         "lite.duckduckgo.com",
+        "mcp.exa.ai",
         "raw.githubusercontent.com",
+        "search.parallel.ai",
     ];
 
     //the files whose literal is the bare scheme, a prefix tested or joined with a host the user typed, so it names no host of gatto's

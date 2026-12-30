@@ -41,7 +41,10 @@ public class ConfigSchemaTests
         { "properties.endpoints.additionalProperties.properties", nameof(GattoConfig.EndpointKeys) },
         { "properties.context_files.properties", nameof(GattoConfig.ContextFilesKeys) },
         { "properties.search.properties", nameof(GattoConfig.SearchKeys) },
-        { "properties.search.properties.tavily.properties", nameof(GattoConfig.TavilyKeys) },
+        { "properties.search.properties.exa.properties", nameof(GattoConfig.KeyedProviderKeys) },
+        { "properties.search.properties.firecrawl.properties", nameof(GattoConfig.KeyedProviderKeys) },
+        { "properties.search.properties.parallel.properties", nameof(GattoConfig.KeyedProviderKeys) },
+        { "properties.search.properties.tavily.properties", nameof(GattoConfig.KeyedProviderKeys) },
         { "properties.search.properties.searxng.properties", nameof(GattoConfig.SearxngKeys) },
         { "properties.memory.properties", nameof(GattoConfig.MemoryKeys) },
         { "properties.skills.properties", nameof(GattoConfig.SkillsKeys) },
@@ -59,7 +62,7 @@ public class ConfigSchemaTests
         nameof(GattoConfig.EndpointKeys) => GattoConfig.EndpointKeys,
         nameof(GattoConfig.ContextFilesKeys) => GattoConfig.ContextFilesKeys,
         nameof(GattoConfig.SearchKeys) => GattoConfig.SearchKeys,
-        nameof(GattoConfig.TavilyKeys) => GattoConfig.TavilyKeys,
+        nameof(GattoConfig.KeyedProviderKeys) => GattoConfig.KeyedProviderKeys,
         nameof(GattoConfig.SearxngKeys) => GattoConfig.SearxngKeys,
         nameof(GattoConfig.MemoryKeys) => GattoConfig.MemoryKeys,
         nameof(GattoConfig.SkillsKeys) => GattoConfig.SkillsKeys,
@@ -117,7 +120,7 @@ public class ConfigSchemaTests
             .Distinct(StringComparer.Ordinal)
             .OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
-        var covered = Levels.Select(row => (string)row[1]!)
+        var covered = Levels.Select(row => (string)row[1]!).Distinct(StringComparer.Ordinal)
             .OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(covered, arrays);

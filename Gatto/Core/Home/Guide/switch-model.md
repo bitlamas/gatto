@@ -4,7 +4,7 @@ In a session, type `/model` to pick a model from the list, or `/model <name>`. T
 
 ⚠ The new model must first read the whole conversation, so its first answer takes longer. If the server holds another model, gatto stops that model and starts the new one in its place. It asks before it does this.
 
-## For this session, for one start, or for always
+## For one session or for all
 
 - `/model <name>`: this session only
 - `gatto -m <name>`: this start only

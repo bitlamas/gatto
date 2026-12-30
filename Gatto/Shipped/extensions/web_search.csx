@@ -1,6 +1,7 @@
 //web_search and web_fetch, bundled with gatto. shell-class, so they are permission-gated
 //per project and always prompt. editing this file changes behaviour, not that posture.
 using System.Text.RegularExpressions;
+using System.Linq;
 using Gatto.Core.Tools;
 
 //shared parsers and decoders, kept as locals so the tool lambdas below capture them.
@@ -10,6 +11,11 @@ var rxTimeout = TimeSpan.FromSeconds(2);
 var anchorRx  = new Regex(@"<a[^>]+rel=[""']nofollow[""'][^>]+href=[""']([^""']+)[""'][^>]*>(.*?)</a>", RegexOptions.Singleline | RegexOptions.IgnoreCase, rxTimeout);
 var snippetRx = new Regex(@"<td[^>]*class=[""']result-snippet[""'][^>]*>(.*?)</td>", RegexOptions.Singleline | RegexOptions.IgnoreCase, rxTimeout);
 var tagRx     = new Regex(@"<[^>]+>", RegexOptions.Singleline, rxTimeout);
+//exa parts its blocks with a rule, and a page's own text can hold one too, so the next title must follow.
+var exaBlockRx = new Regex(@"\n+---\n+(?=Title: )", RegexOptions.None, rxTimeout);
+var exaHeadRx  = new Regex(@"\ATitle: ([^\n]*)\nURL: (\S+)", RegexOptions.None, rxTimeout);
+//the statuses and the words of a refusal that an account's key answers.
+var limitRx   = new Regex(@"^HTTP 4(01|02|03|29)\b|^refused: .*(limit|quota|credit|too many|\bkey\b|\bcap\b)", RegexOptions.IgnoreCase, rxTimeout);
 var numEntRx  = new Regex(@"&#x?[0-9a-fA-F]+;", RegexOptions.IgnoreCase, rxTimeout);
 
 //decode the named set (&amp; &lt; &gt; &quot; &#39;) plus numeric &#nn; and &#xnn;.
@@ -50,12 +56,14 @@ Func<string, string> unwrap = href =>
 
 //--- provider chain --------------------------------------------------------------------
 //web_search walks the chain from gatto.json's core "search" section, validated at startup and
-//defaulting to ["ddg"]. a provider succeeds only if it returns at least one result; a throw
+//defaulting to ["firecrawl", "parallel", "ddg"]. a provider succeeds only if it returns at least one result; a throw
 //or an empty set falls through to the next one.
 //cascading on empty covers rare queries and silent parse rot alike.
 var searchCfg = Gatto.Config.Core("search");
-var chain = new List<string> { "ddg" };
-string? tavilyKey = null;
+var chain = new List<string> { "firecrawl", "parallel", "ddg" };
+//the providers that take a key and answer without one, at a lower limit.
+var keyed = new[] { "exa", "firecrawl", "parallel", "tavily" };
+var keys = new Dictionary<string, string>();
 string? searxngUrl = null;
 if (searchCfg is { } cfg)
 {
@@ -64,9 +72,11 @@ if (searchCfg is { } cfg)
         chain.Clear();
         foreach (var p in pv.EnumerateArray()) chain.Add(p.GetString()!);
     }
-    if (cfg.TryGetProperty("tavily", out var tv) && tv.ValueKind == JsonValueKind.Object
-        && tv.TryGetProperty("api_key", out var tk) && tk.ValueKind == JsonValueKind.String)
-        tavilyKey = tk.GetString();
+    foreach (var name in keyed)
+        if (cfg.TryGetProperty(name, out var section) && section.ValueKind == JsonValueKind.Object
+            && section.TryGetProperty("api_key", out var k) && k.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(k.GetString()))
+            keys[name] = k.GetString()!;
     if (cfg.TryGetProperty("searxng", out var sx) && sx.ValueKind == JsonValueKind.Object
         && sx.TryGetProperty("url", out var su) && su.ValueKind == JsonValueKind.String)
         searxngUrl = su.GetString()!.TrimEnd('/');
@@ -74,6 +84,65 @@ if (searchCfg is { } cfg)
 
 //long api snippets are capped so five results stay a scannable list, not a page.
 Func<string, string> capSnippet = s => s.Length <= 400 ? s : s.Substring(0, 400) + "…";
+
+//a page's own line breaks would break the numbered list, and a mark that turns the writing
+//direction would turn the rest of the row, so a text is made one line without either.
+Func<string, string> oneLine = s => Regex.Replace(
+    Regex.Replace(s, "[\u202a-\u202e\u2066-\u2069]", "", RegexOptions.None, rxTimeout), @"\s+", " ", RegexOptions.None, rxTimeout).Trim();
+
+//a string property, or empty when it is missing or another kind.
+Func<JsonElement, string, string> str = (e, name) =>
+    e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+
+//what an answer gives as its error, a text or an object with a message.
+Func<JsonElement, string> errorText = e =>
+    !e.TryGetProperty("error", out var said) ? "" : said.ValueKind == JsonValueKind.String ? said.GetString()! : str(said, "message");
+
+//a provider that refuses can answer 200, so the refusal is thrown with the first sentence it gave
+//and the chain goes on, where an empty list would read as "no results".
+Func<string, Exception> refused = said =>
+{
+    var line = oneLine(said);
+    var stop = line.IndexOf(". ", StringComparison.Ordinal);
+    if (stop > 0) line = line.Substring(0, stop);
+    line = line.TrimEnd('.');
+    if (line.Length > 160) line = line.Substring(0, 160) + "…";
+    return new InvalidOperationException("refused: " + (line == "" ? "no reason given" : line));
+};
+
+//the text blocks of a tool result, joined.
+Func<JsonElement, string> toolText = result =>
+    result.TryGetProperty("content", out var parts) && parts.ValueKind == JsonValueKind.Array
+        ? string.Join("\n", parts.EnumerateArray().Select(p => str(p, "text"))) : "";
+
+Func<string, Dictionary<string, string>> bearer = name =>
+    keys.TryGetValue(name, out var key) ? new() { ["Authorization"] = "Bearer " + key } : new();
+
+//one json-rpc tools/call. the answer is a json body or an event stream whose data lines hold it.
+Func<string, string, object, Dictionary<string, string>, CancellationToken, Task<JsonElement>> callTool =
+    async (url, tool, arguments, headers, ct) =>
+{
+    headers["Accept"] = "application/json, text/event-stream";
+    var body = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = tool, arguments } });
+    var res = await Gatto.Http.FetchAsync(url, new FetchOptions(Headers: headers, PostJson: body), ct);
+    var messages = res.Text.TrimStart().StartsWith("{")
+        ? new List<string> { res.Text }
+        : res.Text.Replace("\r\n", "\n").Replace('\r', '\n').Split("\n\n")
+            .Select(e => string.Join("\n", e.Split('\n').Where(l => l.StartsWith("data:")).Select(l => l.Substring(5))))
+            .Where(d => d.Trim() != "").ToList();
+    foreach (var message in messages)
+    {
+        JsonElement root;
+        try { using var doc = JsonDocument.Parse(message); root = doc.RootElement.Clone(); }
+        catch (JsonException) { continue; }   //a stream can hold a line that is no message, a ping for one
+        if (root.ValueKind != JsonValueKind.Object) continue;
+        if (root.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null) throw refused(errorText(root));
+        if (!root.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Object) continue;
+        if (result.TryGetProperty("isError", out var failed) && failed.ValueKind == JsonValueKind.True) throw refused(toolText(result));
+        return result;
+    }
+    throw new InvalidOperationException("the answer holds no result");
+};
 
 //shared json-results parser: tavily and searxng both answer {"results":[{title,url,content}]}.
 Func<string, int, List<(string Title, string Url, string Snippet)>> parseJsonResults = (json, count) =>
@@ -84,10 +153,7 @@ Func<string, int, List<(string Title, string Url, string Snippet)>> parseJsonRes
         foreach (var r in arr.EnumerateArray())
         {
             if (results.Count >= count) break;
-            var title = r.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()! : "";
-            var url = r.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString()! : "";
-            var snip = r.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String ? capSnippet(c.GetString()!) : "";
-            if (url != "") results.Add((title, url, snip));
+            if (str(r, "url") != "") results.Add((str(r, "title"), str(r, "url"), capSnippet(oneLine(str(r, "content")))));
         }
     return results;
 };
@@ -118,7 +184,72 @@ Func<string, int, CancellationToken, Task<List<(string Title, string Url, string
     return results;
 };
 
-//tavily, a keyed json api. include_answer stays false so the model reads pages itself and
+//firecrawl, a json search api. a refusal under a 200 carries success false, or an error and no data.
+Func<string, int, CancellationToken, Task<List<(string Title, string Url, string Snippet)>>> firecrawl =
+    async (query, count, ct) =>
+{
+    var body = JsonSerializer.Serialize(new { query = query, limit = count });
+    var res = await Gatto.Http.FetchAsync("https://api.firecrawl.dev/v2/search",
+        new FetchOptions(Headers: bearer("firecrawl"), PostJson: body), ct);
+    var results = new List<(string, string, string)>();
+    using var doc = JsonDocument.Parse(res.Text);
+    var answered = doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object;
+    if (doc.RootElement.TryGetProperty("success", out var ok) && ok.ValueKind == JsonValueKind.False
+        || !answered && errorText(doc.RootElement) != "") throw refused(errorText(doc.RootElement));
+    if (answered && data.TryGetProperty("web", out var web) && web.ValueKind == JsonValueKind.Array)
+        foreach (var r in web.EnumerateArray())
+        {
+            if (results.Count >= count) break;
+            if (str(r, "url") != "") results.Add((str(r, "title"), str(r, "url"), capSnippet(oneLine(str(r, "description")))));
+        }
+    return results;
+};
+
+//parallel, over json-rpc. it takes no count, so the list is cut here. an answer with words and
+//no list is a refusal, since an empty search still carries its list.
+Func<string, int, CancellationToken, Task<List<(string Title, string Url, string Snippet)>>> parallel =
+    async (query, count, ct) =>
+{
+    var result = await callTool("https://search.parallel.ai/mcp", "web_search",
+        new { objective = query, search_queries = new[] { query } }, bearer("parallel"), ct);
+    var results = new List<(string, string, string)>();
+    if (!result.TryGetProperty("structuredContent", out var content) || content.ValueKind != JsonValueKind.Object
+        || !content.TryGetProperty("results", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        throw refused(toolText(result));
+    foreach (var r in rows.EnumerateArray())
+    {
+        if (results.Count >= count) break;
+        if (r.ValueKind != JsonValueKind.Object) continue;
+        var excerpts = r.TryGetProperty("excerpts", out var x) && x.ValueKind == JsonValueKind.Array
+            ? string.Join(" ", x.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString())) : "";
+        if (str(r, "url") != "") results.Add((str(r, "title"), str(r, "url"), capSnippet(oneLine(excerpts))));
+    }
+    return results;
+};
+
+//exa, over json-rpc. its results are one text, a block a page. a limit it reached comes back
+//as an ordinary text with no address in it, and so does a search that found nothing.
+Func<string, int, CancellationToken, Task<List<(string Title, string Url, string Snippet)>>> exa =
+    async (query, count, ct) =>
+{
+    var headers = keys.TryGetValue("exa", out var key) ? new Dictionary<string, string> { ["x-api-key"] = key } : new();
+    var result = await callTool("https://mcp.exa.ai/mcp", "web_search_exa", new { query = query, numResults = count }, headers, ct);
+    var text = toolText(result).Replace("\r\n", "\n").TrimStart();
+    var results = new List<(string, string, string)>();
+    foreach (var block in exaBlockRx.Split(text))
+    {
+        var head = exaHeadRx.Match(block);
+        if (!head.Success) continue;
+        if (results.Count >= count) break;
+        var at = block.IndexOf("\nHighlights:", StringComparison.Ordinal);
+        results.Add((head.Groups[1].Value.Trim(), head.Groups[2].Value.Trim(),
+            at < 0 ? "" : capSnippet(oneLine(block.Substring(at + "\nHighlights:".Length)))));
+    }
+    if (results.Count == 0 && text != "" && !text.StartsWith("No search results found")) throw refused(text);
+    return results;
+};
+
+//tavily, a json api. include_answer stays false so the model reads pages itself and
 //the citation gate keeps its meaning.
 Func<string, int, CancellationToken, Task<List<(string Title, string Url, string Snippet)>>> tavily =
     async (query, count, ct) =>
@@ -127,7 +258,7 @@ Func<string, int, CancellationToken, Task<List<(string Title, string Url, string
     var res = await Gatto.Http.FetchAsync(
         "https://api.tavily.com/search",
         new FetchOptions(
-            Headers: new Dictionary<string, string> { ["Authorization"] = "Bearer " + tavilyKey },
+            Headers: keys.ContainsKey("tavily") ? bearer("tavily") : new() { ["X-Tavily-Access-Mode"] = "keyless" },
             PostJson: body),
         ct);
     return parseJsonResults(res.Text, count);
@@ -147,8 +278,11 @@ Func<string, int, CancellationToken, Task<List<(string Title, string Url, string
 var providers = new Dictionary<string, Func<string, int, CancellationToken, Task<List<(string Title, string Url, string Snippet)>>>>
 {
     ["ddg"] = ddg,
-    ["tavily"] = tavily,
+    ["exa"] = exa,
+    ["firecrawl"] = firecrawl,
+    ["parallel"] = parallel,
     ["searxng"] = searxng,
+    ["tavily"] = tavily,
 };
 
 Gatto.Register(
@@ -178,7 +312,10 @@ Gatto.Register(
             catch (Exception ex)
             {
                 threw = true;
-                var hint = name == "tavily" && ex.Message.Contains("HTTP 401") ? " (check search.tavily.api_key)" : "";
+                //the key is named only where one would help, a network that is down needs no account.
+                var hint = !keyed.Contains(name) ? ""
+                    : keys.ContainsKey(name) ? (ex.Message.StartsWith("HTTP 401") ? $" (check search.{name}.api_key)" : "")
+                    : limitRx.IsMatch(ex.Message) ? $" (no key: a free account's key raises the limit, search.{name}.api_key)" : "";
                 failures.Add($"{name}: {ex.Message}{hint}");
                 continue;
             }
@@ -186,7 +323,7 @@ Gatto.Register(
 
             var blocks = new List<string>();
             foreach (var (title, url, snippet) in results)
-                blocks.Add($"{blocks.Count + 1}. {title}\n   {url}\n   {snippet}");
+                blocks.Add($"{blocks.Count + 1}. {oneLine(title)}\n   {oneLine(url)}\n   {oneLine(snippet)}");
             var text = string.Join("\n", blocks);
             //search-only ledger entry: carries the result urls so a later cited but unopened
             //url resolves as unread, not fabricated.
