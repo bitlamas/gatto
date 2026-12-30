@@ -27,7 +27,7 @@
           },
           "context": {
             "type": "integer",
-            "description": "context window in tokens, used as the budget for this endpoint."
+            "description": "context window in tokens for this endpoint, used when the server does not report its own."
           },
           "thinking": {
             "type": "object",
@@ -146,7 +146,7 @@
     },
     "think": {
       "type": "boolean",
-      "description": "session default for a model whose reasoning is a switch. absent leaves the server default."
+      "description": "thinking on or off at the start of a session, for a model that has only these two. absent is on. a level saved for the model wins."
     },
     "alt_screen": {
       "type": "boolean",
@@ -204,7 +204,7 @@
         "enabled": {
           "type": "boolean",
           "default": false,
-          "description": "start every session from this home in sandbox mode: the shell may write only inside the project, the NuGet cache and sandbox.grants. a project's .gatto.json can turn it on, never off."
+          "description": "start every session from this home in sandbox mode: the shell may write only inside the project, sandbox.grants, the NuGet caches and a temp folder gatto gives it. a project's .gatto.json can turn it on, never off."
         },
         "grants": {
           "type": "array",
