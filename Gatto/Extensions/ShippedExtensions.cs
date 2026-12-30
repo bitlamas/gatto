@@ -143,6 +143,8 @@ public static class ShippedExtensions
         "8c93b50793ea144c3c9781f75b571b29cc9cedfd35acc5c5da3df36fb65a4ba1",
         //web_search.csx while it knew three providers and its default chain was duckduckgo alone
         "b23446c130cae4d0395df02331ceb258488e9b3a9f961d9da468eadae6e94564",
+        //web_search.csx while it called parallel at the address kept for older installs
+        "03648a40fe21e11ccc1772699d966ed33f747538ad6b9bf380d5c9d3265c8a0a",
     };
 
     //hashes of superseded shipped revisions, an unmodified copy that matches one is safely overwritten by the current text

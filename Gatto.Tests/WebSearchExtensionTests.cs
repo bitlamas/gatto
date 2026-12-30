@@ -337,7 +337,7 @@ public sealed class WebSearchExtensionTests : IDisposable
     [Theory]
     [InlineData("exa", "https://mcp.exa.ai/mcp", "Example Exa", "\"name\":\"web_search_exa\",\"arguments\":{\"query\":\"two words\",\"numResults\":3}", "x-api-key", "test-key", null)]
     [InlineData("firecrawl", "https://api.firecrawl.dev/v2/search", "Example Firecrawl", "{\"query\":\"two words\",\"limit\":3}", "Authorization", "Bearer test-key", null)]
-    [InlineData("parallel", "https://search.parallel.ai/mcp", "Example Parallel", "\"name\":\"web_search\",\"arguments\":{\"objective\":\"two words\",\"search_queries\":[\"two words\"]}", "Authorization", "Bearer test-key", null)]
+    [InlineData("parallel", "https://mcp.parallel.ai/mcp", "Example Parallel", "\"name\":\"web_search\",\"arguments\":{\"objective\":\"two words\",\"search_queries\":[\"two words\"]}", "Authorization", "Bearer test-key", null)]
     [InlineData("tavily", "https://api.tavily.com/search", "Example Tavily", "\"query\":\"two words\"", "Authorization", "Bearer test-key", "keyless")]
     public async Task A_PROVIDER_IS_CALLED_WITH_AND_WITHOUT_A_KEY(string name, string url, string title, string sent, string keyHeader, string keyValue, string? keylessMode)
     {
@@ -386,7 +386,7 @@ public sealed class WebSearchExtensionTests : IDisposable
         handler.Responder = req => req.RequestUri!.Host switch
         {
             "api.firecrawl.dev" => new HttpResponseMessage(HttpStatusCode.TooManyRequests),
-            "search.parallel.ai" => Json("""{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Search rate limit exceeded. Sign up for more."}}"""),
+            "mcp.parallel.ai" => Json("""{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Search rate limit exceeded. Sign up for more."}}"""),
             _ => Html(LiveFixture),
         };
         var (search, _, _, _) = Load(handler, null);
@@ -394,7 +394,7 @@ public sealed class WebSearchExtensionTests : IDisposable
         var result = await search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default);
 
         Assert.EndsWith("· ddg", result.Gloss);
-        Assert.Equal(["api.firecrawl.dev", "search.parallel.ai", "lite.duckduckgo.com"], handler.Requested.Select(u => new Uri(u).Host));
+        Assert.Equal(["api.firecrawl.dev", "mcp.parallel.ai", "lite.duckduckgo.com"], handler.Requested.Select(u => new Uri(u).Host));
 
         handler.Requested.Clear();
         handler.Responder = _ => Answer("firecrawl");
@@ -478,7 +478,7 @@ public sealed class WebSearchExtensionTests : IDisposable
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => search.ExecuteAsync(Args("""{"query":"x"}"""), new FakeCtx(), default));
 
-        Assert.Equal(["api.firecrawl.dev Bearer key-f", "search.parallel.ai ", "mcp.exa.ai key-e", "lite.duckduckgo.com "], sent);
+        Assert.Equal(["api.firecrawl.dev Bearer key-f", "mcp.parallel.ai ", "mcp.exa.ai key-e", "lite.duckduckgo.com "], sent);
         Assert.Contains("search.parallel.api_key", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("key-", ex.Message, StringComparison.Ordinal);
     }

@@ -210,7 +210,7 @@ Func<string, int, CancellationToken, Task<List<(string Title, string Url, string
 Func<string, int, CancellationToken, Task<List<(string Title, string Url, string Snippet)>>> parallel =
     async (query, count, ct) =>
 {
-    var result = await callTool("https://search.parallel.ai/mcp", "web_search",
+    var result = await callTool("https://mcp.parallel.ai/mcp", "web_search",
         new { objective = query, search_queries = new[] { query } }, bearer("parallel"), ct);
     var results = new List<(string, string, string)>();
     if (!result.TryGetProperty("structuredContent", out var content) || content.ValueKind != JsonValueKind.Object

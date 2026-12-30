@@ -14,8 +14,8 @@ public sealed class OutboundHostCensusTests
         "huggingface.co",
         "lite.duckduckgo.com",
         "mcp.exa.ai",
+        "mcp.parallel.ai",
         "raw.githubusercontent.com",
-        "search.parallel.ai",
     ];
 
     //the files whose literal is the bare scheme, a prefix tested or joined with a host the user typed, so it names no host of gatto's
