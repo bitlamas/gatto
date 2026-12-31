@@ -71,4 +71,31 @@ public sealed class ResumePlanTests
         Assert.True(ResumePlan.Delta(policy, launchPolicy).IsEmpty);
         Assert.Null(Record.Exception(() => ResumePlan.Delta(launchFiles, files)));
     }
+
+    private static BaselineSources Blocks(params (string Extension, string Text)[] blocks) =>
+        Sources() with { Blocks = blocks.Length == 0 ? null : blocks.Select(b => new ContextBlockMark(b.Extension, b.Text)).ToList() };
+
+    [Fact]
+    public void A_CHANGED_BLOCK_AND_AN_ADDED_ONE_ARE_SET_AND_A_MISSING_ONE_IS_DROPPED()
+    {
+        var delta = ResumePlan.Delta(Blocks(("edited", "1"), ("gone", "g"), ("kept", "k")), Blocks(("added", "a"), ("edited", "2"), ("kept", "k")));
+
+        Assert.Equal([new ContextBlockMark("added", "a"), new ContextBlockMark("edited", "2")], delta.BlocksSet!);
+        Assert.Equal(["gone"], delta.BlocksDropped!);
+        Assert.False(delta.IsEmpty);
+        Assert.False(ResumePlan.Delta(Blocks(("gone", "g")), Blocks()).IsEmpty);
+    }
+
+    [Fact]
+    public void THE_SAME_BLOCKS_ARE_AN_EMPTY_DELTA()
+    {
+        Assert.True(ResumePlan.Delta(Blocks(("kept", "k")), Blocks(("kept", "k"))).IsEmpty);
+        Assert.True(ResumePlan.Delta(Blocks(), Sources() with { Blocks = [] }).IsEmpty);
+        //a stored list can repeat a name, and the last entry is what the model saw
+        Assert.True(ResumePlan.Delta(Blocks(("kept", "old"), ("kept", "k")), Blocks(("kept", "k"))).IsEmpty);
+    }
+
+    [Fact]
+    public void A_BLOCK_ALONE_DECIDES_REPLAY() =>
+        Assert.Equal(ResumeDecision.Replay, ResumePlan.Decide(B() with { Sources = Blocks(("notes", "1")) }, B() with { Sources = Blocks(("notes", "2")) }, true, false));
 }

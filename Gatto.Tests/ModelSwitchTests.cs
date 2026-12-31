@@ -154,6 +154,20 @@ public class ModelSwitchTests : IDisposable
     }
 
     [Fact]
+    public void DECIDE_ASKS_FOR_THE_BLOCKS_OF_THE_INCOMING_MODEL_AND_COMPOSES_THEM()
+    {
+        CreateModel("qwen3.6-35b");
+        var asked = new List<string>();
+        var outcome = ModelSwitch.Decide(_modelsDir, _home, "qwen3.6-35b", MinimalRole(),
+            Array.Empty<(string, string)>(), null, "http://127.0.0.1:1235", sessionId: null, guideLine: null,
+            contextBlocks: m => { asked.Add(m.Id); return [("notes", "NOTES BLOCK 3f1a")]; });
+
+        Assert.True(outcome.Success);
+        Assert.Equal(["qwen3.6-35b"], asked);
+        Assert.Contains("NOTES BLOCK 3f1a", outcome.SystemText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DescribeProbe_UnknownLoadedFile_FallsBackToFileName()
     {
         CreateModel("qwen3.6-35b", "C:\\models\\qwen.gguf");

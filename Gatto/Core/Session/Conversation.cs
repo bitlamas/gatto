@@ -107,6 +107,10 @@ public sealed class Conversation
         SetPendingUpdate(null);
     }
 
+    //the model picked left the text as it was, so what the text was composed from stays, and so does a note not sent yet
+    public void MoveBaseline(SessionBaseline moved) =>
+        Baseline = Baseline is { } held ? moved with { Seq = held.Seq, Sources = held.Sources } : moved;
+
     //roll back to a mark, callers that keep only index 0 rely on the system message always sitting there
     public void TruncateTo(int count)
     {

@@ -240,7 +240,7 @@ public sealed class ResumeEqualityTests : IDisposable
         Assert.Equal(2, SessionStore.LoadBaseline(files[^1])!.Seq);
     }
 
-    //the file changes between the launch read and the recompose, so the launch's baseline names the old text
+    //the file changes after the launch read it, so the reset leads with the text it read, names that text on record, and the next resume tells the model
     [Fact]
     public async Task A_RESET_RESUME_STORES_THE_SOURCES_OF_THE_TEXT_IT_LEADS_WITH()
     {
@@ -260,11 +260,13 @@ public sealed class ResumeEqualityTests : IDisposable
         var files = Directory.GetFiles(Path.Combine(_home, "sessions"), "*.jsonl").Where(f => !f.EndsWith(".ledger.jsonl", StringComparison.Ordinal)).OrderBy(f => f, StringComparer.Ordinal).ToList();
         var system = File.ReadLines(files[^1]).Select(l => JsonDocument.Parse(l).RootElement)
             .First(e => e.TryGetProperty("role", out var r) && r.GetString() == "system").GetProperty("content").GetString()!;
-        Assert.Contains("LATER CONTEXT 9e07", system, StringComparison.Ordinal);
-        Assert.DoesNotContain("EARLIER CONTEXT 41d2", system, StringComparison.Ordinal);
+        Assert.Contains("EARLIER CONTEXT 41d2", system, StringComparison.Ordinal);
+        Assert.DoesNotContain("LATER CONTEXT 9e07", system, StringComparison.Ordinal);
         var mark = SessionStore.LoadBaseline(files[^1])!.Sources.ContextFiles
             .Single(f => string.Equals(Path.GetFileName(f.Path), "GATTO.md", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(BaselineMarks.Sha256Hex(later), mark.Sha256);
+        Assert.Equal(BaselineMarks.Sha256Hex("EARLIER CONTEXT 41d2\n"), mark.Sha256);
+        await Run(server, "-p", "third", "--continue");
+        Assert.Contains("Context file changed: " + gattoMd, LastUser(server.RequestBodies[^1]), StringComparison.Ordinal);
     }
 
     private string HomeSkill(string name, string description = "does it", string body = "body")
@@ -330,12 +332,13 @@ public sealed class ResumeEqualityTests : IDisposable
         Assert.Equal("second", LastUser(server.RequestBodies[1]));
     }
 
-    //the skill lands between the launch read and the recompose, so only the recompose's baseline names it
+    //the skill lands after the launch read the folder, so neither the text a reset leads with nor its record names it, and the next resume tells the model
     [Fact]
     public async Task A_RESET_RESUME_STORES_THE_SKILL_ROWS_OF_THE_TEXT_IT_LEADS_WITH()
     {
         await using var server = new FakeOpenAiServer();
         Home(server);
+        HomeSkill("early");
         await Run(server, "-p", "first");
         Directory.CreateDirectory(Path.Combine(_home, "extensions"));
         File.WriteAllText(Path.Combine(_home, "extensions", "planted_tool.csx"),
@@ -346,8 +349,12 @@ public sealed class ResumeEqualityTests : IDisposable
         var files = Directory.GetFiles(Path.Combine(_home, "sessions"), "*.jsonl").Where(f => !f.EndsWith(".ledger.jsonl", StringComparison.Ordinal)).OrderBy(f => f, StringComparer.Ordinal).ToList();
         var system = File.ReadLines(files[^1]).Select(l => JsonDocument.Parse(l).RootElement)
             .First(e => e.TryGetProperty("role", out var r) && r.GetString() == "system").GetProperty("content").GetString()!;
-        Assert.Contains("- late: does it", system, StringComparison.Ordinal);
-        Assert.Equal("late", Assert.Single(SessionStore.LoadBaseline(files[^1])!.Sources.Skills!).Name);
+        Assert.Null(server.OnNextRequest);
+        Assert.Contains("- early: does it", system, StringComparison.Ordinal);
+        Assert.DoesNotContain("- late: ", system, StringComparison.Ordinal);
+        Assert.Equal("early", Assert.Single(SessionStore.LoadBaseline(files[^1])!.Sources.Skills!).Name);
+        await Run(server, "-p", "third", "--continue");
+        Assert.Contains("Skill added: late (", LastUser(server.RequestBodies[^1]), StringComparison.Ordinal);
     }
 
     [Fact]

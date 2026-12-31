@@ -405,6 +405,8 @@ public static class TranscriptStore
     private static string GroupName(ContextGroup g) => g switch
     {
         ContextGroup.Prefix => "prefix",
+        ContextGroup.Extensions => "extensions",
+        ContextGroup.User => "user",
         ContextGroup.Messages => "messages",
         ContextGroup.Reasoning => "reasoning",
         _ => "tool_results",
@@ -424,6 +426,8 @@ public static class TranscriptStore
                 var group = p.GetProperty("group").GetString() switch
                 {
                     "prefix" => ContextGroup.Prefix,
+                    "extensions" => ContextGroup.Extensions,
+                    "user" => ContextGroup.User,
                     "messages" => ContextGroup.Messages,
                     "reasoning" => ContextGroup.Reasoning,
                     "tool_results" => ContextGroup.ToolResults,

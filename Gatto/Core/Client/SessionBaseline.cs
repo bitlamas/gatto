@@ -7,6 +7,8 @@ namespace Gatto.Core.Client;
 public sealed record ToolMark(string Name, string Sha256);
 public sealed record ContextFileMark(string Path, string Sha256);
 public sealed record PolicyMark(string Extension, string Line);
+//one extension's context block as composed, after the cap
+public sealed record ContextBlockMark(string Extension, string Text);
 //one row of the skills list as composed, hashed over its two lines, so an edit to a body alone moves no mark
 public sealed record SkillRowMark(string Name, string Path, string Sha256);
 public sealed record ThinkingMark(string? Level, string? BodyJson)
@@ -33,7 +35,8 @@ public sealed record BaselineSources(
     string? Date, string? Memory,
     IReadOnlyList<ContextFileMark> ContextFiles, IReadOnlyList<PolicyMark> Policy,
     string RoleAppendSha256, string ModelAppendSha256,
-    IReadOnlyList<SkillRowMark>? Skills = null);   //null and empty both mean no row, and a row the budget left out is no source
+    IReadOnlyList<SkillRowMark>? Skills = null,   //null and empty both mean no row, and a row the budget left out is no source
+    IReadOnlyList<ContextBlockMark>? Blocks = null);   //null and empty both mean no block
 
 public sealed record SessionBaseline(
     int Seq, string Role, string Model, string ReasoningHistory, ThinkingMark Thinking,

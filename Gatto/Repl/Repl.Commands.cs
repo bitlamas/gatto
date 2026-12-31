@@ -21,7 +21,17 @@ public sealed partial class Repl
 
     //the figures alone, width-free, for a screen that is drawn again at each width
     private async Task<ContextFigures?> ContextFiguresAsync(CancellationToken ct) =>
-        contextInputs is null ? null : await ContextCount.BuildAsync(contextInputs(_usageState), tokenCounter, ct) with { Folder = cwd };
+        contextInputs is null ? null : await ContextCount.BuildAsync(Own(contextInputs(_usageState)), tokenCounter, ct) with { Folder = cwd };
+
+    //the text and the sources of the conversation itself, since a replay sends the recorded ones and not what this launch composed. one with no user message has sent nothing yet, whatever the loop sent for the one before it
+    private ContextInputs Own(ContextInputs inputs)
+    {
+        var held = convo.MessagesSnapshot();
+        var own = inputs with { SystemText = held.FirstOrDefault(m => m.Role == "system")?.Content ?? inputs.SystemText, Sources = convo.Baseline?.Sources };
+        //a role's opening line is an assistant record no request carried
+        return held.Any(m => m.Role is not ("system" or "assistant")) ? own
+            : own with { Shape = own.Shape with { LastSent = null }, LastTimings = null, LastUsage = null };
+    }
 
     internal const string ContextUnavailable = "context figures are unavailable in this session";
 
@@ -127,7 +137,7 @@ public sealed partial class Repl
     private async Task<Func<int, IReadOnlyList<string>>> ContextAnswerAsync(RichState s)
     {
         if (contextInputs is null) return _ => ["  " + ContextUnavailable];
-        var figures = await ContextCount.BuildAsync(contextInputs(_usageState), tokenCounter, CancellationToken.None) with { Folder = cwd };
+        var figures = await ContextCount.BuildAsync(Own(contextInputs(_usageState)), tokenCounter, CancellationToken.None) with { Folder = cwd };
         return w => [.. ContextReport.Rows(figures, w, s.Theme, _glyphs).Select(r => r.Rendered)];
     }
 
@@ -222,9 +232,10 @@ public sealed partial class Repl
     //the seat's inbox for the model and role running now
     private string SeatInbox() => SeatInboxFor(cwd, modelName, roleName);
 
-    //gatto\<model>\<role> under the launch's mailbox, the project's or the home's profile, each segment the folder name MailboxName gives
+    //gatto\<model>\<role> under the launch's mailbox, the project's or the home's profile, each segment the folder name SeatName gives
     internal static string SeatInboxFor(string cwd, string modelName, string roleName) =>
-        Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(cwd), "mailbox", "gatto", MailboxName(Gatto.Core.Models.ServedModelName.Display(modelName)), MailboxName(roleName));
+        Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(cwd), "mailbox", "gatto",
+            Gatto.Core.Home.SeatName.Segment(Gatto.Core.Models.ServedModelName.Display(modelName)), Gatto.Core.Home.SeatName.Segment(roleName));
 
     //the one site that arms a watch, for /inbox, the launch and /new. a failed arm leaves the inbox that was open as it was, and the line says which happened
     private SystemLine ArmWatch(string folder, bool hold, RichState s, DispatchQueue queue)
@@ -301,10 +312,6 @@ public sealed partial class Repl
             s.Painter.State.QueueTexts = queue.Texts();
         }
     }
-
-    //a model id or a role name as a folder of the /inbox address. each character a Windows path cannot hold, such as a cloud id's slash or colon, turns into a hyphen on every system
-    internal static string MailboxName(string segment) =>
-        string.Concat(segment.Select(c => c < ' ' || "\"<>|:*?\\/".Contains(c) ? '-' : c));
 
     //built-ins first, then the registered rows in commit order, then each skill no row takes. every site that reads the command table reads this, so none can disagree
     internal IReadOnlyList<SlashCommands.Cmd> KnownCommands() =>
@@ -945,7 +952,7 @@ public sealed partial class Repl
         thinkingToggle = result.ThinkingIsToggle;   //a /model switch can change the reasoning shape (binary or levels)
         thinkingUnavailable = result.ThinkingIsUnavailable;
         if (result.SystemText is not null) convo.ReplaceSystem(result.SystemText, result.Baseline);
-        else if (result.Baseline is not null && convo.Messages[0].Content is { } sameText) convo.ReplaceSystem(sameText, result.Baseline);   //same text, new baseline, so the record names the model now in use
+        else if (result.Baseline is not null) convo.MoveBaseline(result.Baseline);   //same text, new baseline, so the record names the model now in use
         _usageState.Clear();   //the old reading describes a conversation and model pairing that is gone
         //after the switch, so the level lands on the new model, and through the one seam that keeps the chip and the thinking mark true
         if (movedLevel is not null) effortNotice = ApplyEffort(movedLevel, persist: false);

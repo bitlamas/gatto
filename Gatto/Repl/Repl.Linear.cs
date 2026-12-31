@@ -667,7 +667,7 @@ public sealed partial class Repl
         if (letters.Count == 0) return;
         var session = sessions?.Identity.IdText;
         var readBy = session is null ? null
-            : $"gatto/{MailboxName(Gatto.Core.Models.ServedModelName.Display(modelName))}/{MailboxName(roleName)}/{session[..8]}";
+            : $"{Gatto.Core.Home.SeatName.Of(modelName, roleName)}/{session[..8]}";
         foreach (var e in letters)
         {
             if (e.WatchPath is not { } path) continue;

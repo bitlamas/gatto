@@ -33,9 +33,10 @@ internal sealed class LaunchState(
     IReadOnlyDictionary<string, EndpointConfig> endpoints, string? launchEndpoint, string? sessionModel, WarningSink warn,
     bool memoryOn, List<(string Extension, string Line)> policyLines, GlyphSet glyphs,
     bool bare = false,   //true composes what every session in this home carries, so no project's context files and no project's memory index
-    Func<string?>? sessionOf = null,   //the store's live session, read when a composition runs, null for a prefix that belongs to no session
+    Func<SessionIdentity?>? sessionOf = null,   //the store's live session, read when a composition runs, null for a prefix that belongs to no session
     ModelCatalogue? catalogue = null,   //the live list the launch read, which speaks for the endpoint it was read for alone
     string? catalogueFor = null,
+    List<(string Extension, Func<ContextRequest, string?> Provider)>? contextProviders = null,   //filled at the extension commit, as policyLines is
     string? profile = null)   //the user's folder, which holds the other harness's skills and spells the home for the gate, the OS value when null
 {
     internal readonly string Profile = profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -53,9 +54,10 @@ internal sealed class LaunchState(
     internal Composition Comp = null!;
     internal string LastComposedSystem = "";
     //the session every composition names last, read from the store after it changed, so a rotation that never committed names nothing it began
-    private string? SessionId => sessionOf?.Invoke();
+    private SessionIdentity? Session => sessionOf?.Invoke();
+    private string? SessionId => Session?.IdText;
     internal BaselineSources LastComposedSources = null!;
-    //the rows and parts of the last composition, which /new, /compact and a reset recompose without replacing Comp, so /skills and /context read these
+    //the rows and parts of the last composition, which /new and /compact recompose without replacing Comp, so /skills and /context read these
     internal IReadOnlyList<SkillRow> LastListedSkills = [];
     internal IReadOnlyList<ContextPartText>? LastSystemParts;
     //the skills the last read found, the one set the list, /skills and the gate use, replaced only where a composition commits
@@ -228,13 +230,13 @@ internal sealed class LaunchState(
     internal RoleResolution ResolveRole(string roleArg, IReadOnlyList<RoleFile>? roles = null)
     {
         //the seat with no role is built in code, so the folder is not read for it
-        if (RoleFile.IsDefault(roleArg)) return ResolveLoaded(RoleFile.Default, roles);
+        if (RoleFile.IsDefault(roleArg)) return ResolveLoaded(RoleFile.Default, roles, child: false);
         var available = RoleFile.ListNames(rolesDir);
         if (!available.Contains(roleArg, StringComparer.OrdinalIgnoreCase))
             throw new GattoConfigException($"unknown role '{roleArg}'. Available roles: {string.Join(", ", available.Prepend(RoleFile.DefaultName))}");
         //the role name takes the on-disk casing here, since the checks below are ordinal and gatto ORACLE must report oracle
         roleArg = available.First(n => string.Equals(n, roleArg, StringComparison.OrdinalIgnoreCase));
-        return ResolveLoaded(RoleFile.Load(rolesDir, roleArg), roles);
+        return ResolveLoaded(RoleFile.Load(rolesDir, roleArg), roles, child: false);
     }
 
     //an off script never ran, so gatto cannot know which endpoint it would have named, and the clause names where the user looks
@@ -246,7 +248,7 @@ internal sealed class LaunchState(
         launchEndpoint ?? role.Endpoint ?? config.DefaultEndpoint;
 
     //the resolution of a role already in hand, so run_agent can check a merged role that was never a file. roles is the list a launch or a /role is about to hold, else the one held
-    internal RoleResolution ResolveLoaded(RoleFile role, IReadOnlyList<RoleFile>? roles = null)
+    private RoleResolution ResolveLoaded(RoleFile role, IReadOnlyList<RoleFile>? roles, bool child)
     {
         //the --effort flag wins over the role's own thinking, like -e wins over its endpoint
         if (args.Effort is { } flagEffort) role = role with { ThinkingRequested = flagEffort };
@@ -339,7 +341,8 @@ internal sealed class LaunchState(
             policyLines: PolicyFor(role),
             savedEffort: endpointIsLocal ? null
                 : SavedOffered(endpointName, modelString, SavedCloudEffort(config, home, endpointName, OwnerOf(endpointName), modelString), model?.Profile.Thinking ?? endpoint.Thinking)
-                  ?? EntryEffort(endpointName, modelString));
+                  ?? EntryEffort(endpointName, modelString),
+            contextBlocks: child ? null : BlocksFor(Session, role.Name, modelString));   //a child's prompt carries no block, so no provider is called for one
 
         return new RoleResolution(role, model, endpoint, endpointName, modelString, comp, memory.TruncatedLines, skills) { MemoryShownLines = memory.ShownLines };
     }
@@ -408,6 +411,42 @@ internal sealed class LaunchState(
     internal IReadOnlyList<(string Extension, string Line)> PolicyFor(RoleFile r) => r.Tools is not { } listed
         ? policyLines
         : [.. policyLines.Where(p => Tools.NamesFrom(p.Extension) is var names && (names.Count == 0 || names.Any(listed.Contains)))];
+
+    //each provider's last failure, so one that fails the same way at every composition is said once
+    private readonly Dictionary<string, string> _contextFailed = new(StringComparer.Ordinal);
+
+    //each armed extension's block for one composition, none for a prefix that belongs to no session. a provider that throws gives no block, and a row when its failure is new
+    private IReadOnlyList<(string Extension, string Text)> BlocksFor(SessionIdentity? session, string roleName, string modelString)
+    {
+        if (bare || session is null || contextProviders is not { Count: > 0 }) return [];
+        var request = new ContextRequest(cwd, new SessionSeat(session.Id, session.Start, SeatName.Of(modelString, roleName)));
+        var blocks = new List<(string Extension, string Text)>();
+        foreach (var (name, provider) in contextProviders)
+        {
+            if (!Armed.IsOn(name)) continue;
+            try
+            {
+                var text = provider(request);
+                _contextFailed.Remove(name);
+                if (text is not null) blocks.Add((name, text));
+            }
+            catch (Exception ex)
+            {
+                if (_contextFailed.TryGetValue(name, out var said) && said == ex.Message) continue;
+                _contextFailed[name] = ex.Message;
+                warn.Warn($"extension: {name} context: {ex.Message}");
+            }
+        }
+        return blocks;
+    }
+
+    //the launch's sources for a replay's compare. the block of a provider that failed is kept as the model last saw it, since nothing is known of it and the stored prefix still holds it
+    internal BaselineSources SourcesForReplay(BaselineSources effective)
+    {
+        var kept = (effective.Blocks ?? []).Where(b => _contextFailed.ContainsKey(b.Extension)).ToList();
+        if (kept.Count == 0) return Comp.Sources;
+        return Comp.Sources with { Blocks = [.. (Comp.Sources.Blocks ?? []).Concat(kept).OrderBy(b => b.Extension, StringComparer.Ordinal)] };
+    }
 
     //read once the registry is complete, so a listed name that reads as not armed is one this session never offers
     internal void WarnSeatTools()
@@ -495,12 +534,10 @@ internal sealed class LaunchState(
         && (Model?.Profile.Thinking ?? Endpoint.Thinking) is null;
 
     //re-walks the context files and the memory index on each call, so /new, /compact and auto-compaction see edits and no ordinary turn does
-    internal ComposedSystem RecomposeSystem() => RecomposeSystem(SessionId);
+    internal ComposedSystem RecomposeSystem() => RecomposeSystem(Session);
 
     //the session the prompt names is an argument, so /new can compose with the identity it is about to start. nothing here remembers it
-    internal ComposedSystem RecomposeSystem(Gatto.Core.SessionIdentity? identity) => RecomposeSystem(identity?.IdText);
-
-    private ComposedSystem RecomposeSystem(string? sessionId)
+    internal ComposedSystem RecomposeSystem(SessionIdentity? session)
     {
         IReadOnlyList<(string Path, string Content)> contextFiles;
         bool compatAtCwd;
@@ -521,10 +558,11 @@ internal sealed class LaunchState(
         var cut = CutSkills(skills, Model);
         var composed = RoleComposition.Compose(
             Role, Model, contextFiles,
-            Endpoint.Thinking, ModelString, OsWords.Name(), sessionId, cwd: cwd, guideLine: GuideFor(Role, RoleFiles), date: DateTime.Now,
+            Endpoint.Thinking, ModelString, OsWords.Name(), session?.IdText, cwd: cwd, guideLine: GuideFor(Role, RoleFiles), date: DateTime.Now,
             memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines,
             skills: cut.Rows, skillsLeftOut: cut.LeftOut,
-            policyLines: PolicyFor(Role));
+            policyLines: PolicyFor(Role),
+            contextBlocks: BlocksFor(session, Role.Name, ModelString));
         //never Comp, which carries the effort and the toggle the user set, so a fresh composition here would record the role's default
         Recorded(composed, skills);
         return new ComposedSystem(LastComposedSystem, NextBaseline(composed.Sources)) { Aside = MemoryIndex.Aside(memory.ShownLines, memory.TruncatedLines) };
@@ -675,7 +713,8 @@ internal sealed class LaunchState(
             modelsDir, home, requestedModel, Role, contextFiles, Endpoint.Thinking, LaunchBaseUrl, SessionId, GuideFor(Role, RoleFiles), cwd,
             loadMemory: LoadMemory, policyLines: PolicyFor(Role),
             cutSkills: config.SkillsList ? m => SkillList.Cut(skills.Skills, SkillsBudget(m)) : null,
-            addressPort: m => ServeCommand.PortOf(LocalAddress(m, localBaseUrl)));
+            addressPort: m => ServeCommand.PortOf(LocalAddress(m, localBaseUrl)),
+            contextBlocks: m => BlocksFor(Session, Role.Name, m.Id));
         if (!outcome.Success || outcome.Model is null || outcome.Composition is null)
             return new ModelSwitchResult(false, outcome.ModelId, outcome.SystemText, outcome.ContextBudget,
                 outcome.Message, null, null);   //no probe on a failed switch, nothing changed
@@ -1020,7 +1059,7 @@ internal sealed class LaunchState(
             && ((wanted != "local" && !string.Equals(wantedEp.BaseUrl, LaunchBaseUrl, StringComparison.OrdinalIgnoreCase)) || wantedEp.Wire != Endpoint.Wire))
             return $"role '{called.Name}' wants endpoint '{wanted}', this session is on '{EndpointName}'";
         RoleResolution res;
-        try { res = ResolveLoaded(merged); }
+        try { res = ResolveLoaded(merged, null, child: true); }
         catch (GattoConfigException ex) { return ex.Message; }
         //the model first, since on local with no base_url each model has its own port and another model also differs in URL
         if (EndpointName == "local" && !string.Equals(res.Model?.Id, Model?.Id, StringComparison.OrdinalIgnoreCase))
@@ -1064,7 +1103,7 @@ internal sealed class LaunchState(
                 savedEffort: EndpointName == "local" ? null
                     : SavedOffered(EndpointName, ModelString, SavedCloudEffort(config, home, EndpointName, OwnerOf(EndpointName), ModelString), Model?.Profile.Thinking ?? Endpoint.Thinking)), ModelString);
         //the refusal check resolved the same merged role before this runs, so a throw here is a file changed in between and the loop reports it
-        var res = ResolveLoaded(called.ThinkingRequested is null ? merged with { ThinkingRequested = Comp.Thinking } : merged);   //another model with no level of its own takes the session's, and --effort still wins inside
+        var res = ResolveLoaded(called.ThinkingRequested is null ? merged with { ThinkingRequested = Comp.Thinking } : merged, null, child: true);   //another model with no level of its own takes the session's, and --effort still wins inside
         return (RoleComposition.Compose(res.Role, res.Model, files, res.Endpoint.Thinking, res.ModelString, OsWords.Name(), SessionId, cwd: cwd, guideLine: null, date: DateTime.Now,
             memoryIndex: null, skills: null, policyLines: null,
             savedEffort: res.EndpointName == "local" ? null : SavedCloudEffort(config, home, res.EndpointName, OwnerOf(res.EndpointName), res.ModelString)), res.ModelString);

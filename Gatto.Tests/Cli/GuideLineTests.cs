@@ -36,7 +36,7 @@ public sealed class GuideLineTests : IDisposable
         var endpoints = new Dictionary<string, EndpointConfig>(config.Endpoints, StringComparer.Ordinal) { ["hosted"] = new("https://hosted.example.test/v1", Models: ["h1"]) };
         var store = new SessionStore(_home, _cwd);
         var state = new LaunchState(new ParsedArgs("launch", null, null, "", false, false), config, _home, _cwd, Roles, Path.Combine(_home, "models"),
-            endpoints, null, "h1", new WarningSink(_warned.Add), false, [], Gatto.Terminal.GlyphSet.Unicode, sessionOf: () => store.Identity.IdText);
+            endpoints, null, "h1", new WarningSink(_warned.Add), false, [], Gatto.Terminal.GlyphSet.Unicode, sessionOf: () => store.Identity);
         var files = state.ReadRoleFiles();
         var res = state.ResolveRole("seat", files.Files);
         (state.Role, state.Model, state.Endpoint, state.EndpointName, state.ModelString) = (res.Role, res.Model, res.Endpoint, res.EndpointName, res.ModelString);

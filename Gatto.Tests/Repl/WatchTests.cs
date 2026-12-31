@@ -310,8 +310,8 @@ public sealed class WatchTests : IDisposable
     [Fact]
     public void A_MODEL_ID_A_PATH_CANNOT_HOLD_BECOMES_A_FOLDER_WITH_HYPHENS()
     {
-        Assert.Equal("qwen3.8-flash-next", Gatto.Repl.Repl.MailboxName("qwen3.8-flash-next"));
-        Assert.Equal("openrouter-qwen-free", Gatto.Repl.Repl.MailboxName("openrouter/qwen:free"));
+        Assert.Equal("qwen3.8-flash-next", Gatto.Core.Home.SeatName.Segment("qwen3.8-flash-next"));
+        Assert.Equal("openrouter-qwen-free", Gatto.Core.Home.SeatName.Segment("openrouter/qwen:free"));
     }
 
     [Fact]

@@ -90,7 +90,7 @@ public class RoleCompositionTests
     {
         var labels = Full(raw: true).SystemParts!.Select(p => p.Label).ToList();
 
-        Assert.Equal(new[] { "model folder", "role", "extension policy", "context files", "memory index" }, labels);
+        Assert.Equal(new[] { "model folder", "role", "context files", "memory index" }, labels);
         Assert.Equal("system prompt", Full(raw: false).SystemParts![0].Label);
     }
 
@@ -895,5 +895,73 @@ public class RoleCompositionTests
     {
         Assert.Equal(WithSkills(Role(), null).SystemText, WithSkills(Role(), []).SystemText);
         Assert.DoesNotContain("## Skills", WithSkills(Role(), null).SystemText, StringComparison.Ordinal);
+    }
+
+    private static Composition WithBlocks(IReadOnlyList<(string Extension, string Text)>? blocks, bool raw = false) =>
+        RoleComposition.Compose(Role(raw: raw, append: "ROLE"), null, NoContext, null, modelName: "test-model", os: "Windows", sessionId: "s-1", cwd: @"C:\p", guideLine: null,
+            memoryIndex: "- a fact", contextBlocks: blocks);
+
+    [Fact]
+    public void A_BLOCK_SITS_AFTER_THE_MEMORY_INDEX_AND_BEFORE_THE_SESSION_LINE() =>
+        Assert.EndsWith("\n- a fact\n\nBLOCK TEXT\n\nThis is session s-1.", WithBlocks([("notes", "BLOCK TEXT")]).SystemText, StringComparison.Ordinal);
+
+    [Fact]
+    public void TWO_BLOCKS_COME_IN_ORDINAL_ORDER_OF_EXTENSION_NAME()
+    {
+        var c = WithBlocks([("b", "SECOND"), ("a", "FIRST")]);
+
+        Assert.EndsWith("\n\nFIRST\n\nSECOND\n\nThis is session s-1.", c.SystemText, StringComparison.Ordinal);
+        Assert.Equal(["a", "b"], c.Sources.Blocks!.Select(b => b.Extension));
+    }
+
+    [Fact]
+    public void A_WHITESPACE_BLOCK_IS_NO_BLOCK_AND_NO_SOURCE()
+    {
+        var c = WithBlocks([("notes", " \n")]);
+
+        Assert.Equal(WithBlocks(null).SystemText, c.SystemText);
+        Assert.Null(c.Sources.Blocks);
+    }
+
+    [Fact]
+    public void A_RAW_ROLE_KEEPS_THE_BLOCK()
+    {
+        var c = WithBlocks([("notes", "BLOCK TEXT")], raw: true);
+
+        Assert.DoesNotContain(RoleComposition.BasePrompt, c.SystemText, StringComparison.Ordinal);
+        Assert.Contains("\n\nBLOCK TEXT\n\n", c.SystemText, StringComparison.Ordinal);
+    }
+
+    //the sources hold what the prompt holds, or a resume would compare a text the model never read
+    [Fact]
+    public void A_BLOCK_OVER_THE_CAP_IS_CUT_IN_THE_TEXT_AND_IN_THE_SOURCES()
+    {
+        var text = "kept\n" + new string('x', Gatto.Core.Home.ContextBlocks.Cap);
+        var c = WithBlocks([("notes", text)]);
+
+        var cut = "kept\n" + Gatto.Core.Home.ContextBlocks.DroppedLine(1);
+        Assert.Contains("\n\n" + cut + "\n\n", c.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain("xxxx", c.SystemText, StringComparison.Ordinal);
+        Assert.Equal(cut, Assert.Single(c.Sources.Blocks!).Text);
+    }
+
+    //what an extension added is counted from the sources, so a part here would count it twice
+    [Fact]
+    public void AN_EXTENSIONS_TEXT_IS_IN_THE_SOURCES_AND_IN_NO_PART()
+    {
+        var c = WithBlocks([("role", "BLOCK TEXT"), ("session", "OTHER TEXT")]);
+
+        Assert.Equal(["system prompt", "role", "memory index", "session"], c.SystemParts!.Select(p => p.Label));
+        Assert.Equal("ROLE", c.SystemParts!.Single(p => p.Label == "role").Text);
+        Assert.Equal([("role", "BLOCK TEXT"), ("session", "OTHER TEXT")], c.Sources.Blocks!.Select(b => (b.Extension, b.Text)));
+        Assert.Equal(c.SystemText.Length, c.SystemParts!.Sum(p => p.Text.Length) + c.Sources.Blocks!.Sum(b => b.Text.Length) + 2 * (c.SystemParts!.Count + c.Sources.Blocks!.Count - 1));
+    }
+
+    [Fact]
+    public void NO_BLOCK_LEAVES_THE_TEXT_BYTE_IDENTICAL()
+    {
+        Assert.Equal(WithBlocks(null).SystemText, WithBlocks([]).SystemText);
+        Assert.EndsWith("\n- a fact\n\nThis is session s-1.", WithBlocks(null).SystemText, StringComparison.Ordinal);
+        Assert.Null(WithBlocks([]).Sources.Blocks);
     }
 }

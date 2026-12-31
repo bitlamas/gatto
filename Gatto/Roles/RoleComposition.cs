@@ -75,7 +75,9 @@ public static class RoleComposition
         int skillsLeftOut = 0,
         IReadOnlyList<(string Extension, string Line)>? policyLines = null,
         //the level saved for a model with no profile, a cloud model, read after the profile so a local model's order is unchanged
-        ThinkingLevel? savedEffort = null)
+        ThinkingLevel? savedEffort = null,
+        //each extension's block of prefix text, already read, so Compose reads nothing
+        IReadOnlyList<(string Extension, string Text)>? contextBlocks = null)
     {
         //the gates are the role's, matched case-insensitively
         var gates = new HashSet<string>(role.Gates, StringComparer.OrdinalIgnoreCase);
@@ -102,29 +104,38 @@ public static class RoleComposition
         var policyOrdered = (policyLines ?? Array.Empty<(string Extension, string Line)>()).OrderBy(p => p.Extension, StringComparer.Ordinal).ToList();
         var policyBlock = policyOrdered.Count == 0 ? null : string.Join("\n", policyOrdered.Select(p => p.Line));
 
-        //fixed order, empty parts skipped. the date sits before any model/role text so model and role keep the last word. each block keeps the source /context names it by
-        var labelled = new (string Label, string? Detail, string? Text)[]
+        //capped here so no composition sends a block uncut, in order of extension name as the policy lines are
+        var blocks = (contextBlocks ?? [])
+            .Select(b => (b.Extension, Text: Gatto.Core.Home.ContextBlocks.Capped(b.Text)))
+            .Where(b => b.Text is not null)
+            .OrderBy(b => b.Extension, StringComparer.Ordinal)
+            .Select(b => new Gatto.Core.Client.ContextBlockMark(b.Extension, b.Text!)).ToList();
+
+        //fixed order, empty parts skipped. the date sits before any model/role text so model and role keep the last word. each block keeps the source /context names it by, null for an extension's, which it reads from the sources
+        var labelled = new (string? Label, string? Detail, string? Text)[]
             {
                 //a raw role leaves out the three blocks gatto writes on its own, and every block the user or a file supplies stays
                 ("system prompt", null, role.Raw ? null : IdentityLine(modelName, os) + "\n" + BasePrompt), ("system prompt", null, role.Raw ? null : envLine),
                 ("system prompt", null, role.Raw ? null : guideLine),
                 ("model folder", null, model?.SystemAppend), ("role", role.Name, role.Append),
-                ("extension policy", null, policyBlock),
+                (null, null, policyBlock),
             }
             .Where(p => !string.IsNullOrWhiteSpace(p.Text))
             .Select(p => (Label: p.Label, Detail: p.Detail, Text: p.Text!))
-            .Concat(contextFiles.Select(f => (Label: "context files", Detail: (string?)$"{contextFiles.Count}", Text: $"## Context: {f.Path}\n{f.Content}")))
+            .Concat(contextFiles.Select(f => (Label: (string?)"context files", Detail: (string?)$"{contextFiles.Count}", Text: $"## Context: {f.Path}\n{f.Content}")))
             .ToList();
         //a raw role and a seat that cannot read a file get no list, since the list is a pointer to files read with read_file
         IReadOnlyList<Gatto.Core.Skills.SkillRow> listed = !role.Raw && (role.Tools is null || role.Tools.Contains("read_file")) ? skills ?? [] : [];
         if (Gatto.Core.Skills.SkillList.Block(listed, skillsLeftOut) is { } skillsBlock) labelled.Add(("skills", $"{listed.Count}", skillsBlock));
         else listed = [];
         if (memoryBlock is not null) labelled.Add(("memory index", null, memoryBlock));
+        //after the index and before the session line
+        foreach (var b in blocks) labelled.Add((null, null, b.Text));
         //last, so a second session in the same project re-reads this line and not the head before it. a raw role keeps it, it serves the user's tooling
         if (sessionId is { Length: > 0 }) labelled.Add(("session", null, $"This is session {sessionId}."));
         var systemText = string.Join("\n\n", labelled.Select(p => p.Text));
         //one part per source in first-seen order, the blocks of a source joined as the prompt joins them
-        var systemParts = labelled.GroupBy(p => p.Label)
+        var systemParts = labelled.Where(p => p.Label is not null).GroupBy(p => p.Label!)
             .Select(g => new Gatto.Core.Loop.ContextPartText(g.Key, Gatto.Core.Loop.ContextGroup.Prefix, string.Join("\n\n", g.Select(p => p.Text)), g.First().Detail))
             .ToList();
 
@@ -155,7 +166,8 @@ public static class RoleComposition
                 Gatto.Core.Client.BaselineMarks.Sha256Hex(role.Append ?? ""),
                 Gatto.Core.Client.BaselineMarks.Sha256Hex(model?.SystemAppend ?? ""),
                 listed.Count == 0 ? null
-                    : listed.Select(r => new Gatto.Core.Client.SkillRowMark(r.Name, r.Path, Gatto.Core.Client.BaselineMarks.Sha256Hex(Gatto.Core.Skills.SkillList.RowText(r)))).ToList()),
+                    : listed.Select(r => new Gatto.Core.Client.SkillRowMark(r.Name, r.Path, Gatto.Core.Client.BaselineMarks.Sha256Hex(Gatto.Core.Skills.SkillList.RowText(r)))).ToList(),
+                blocks.Count == 0 ? null : blocks),
             systemParts)
         { ListedSkills = listed };
     }

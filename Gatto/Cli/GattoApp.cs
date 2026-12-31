@@ -433,6 +433,7 @@ public static class GattoApp
         private string? continueById, goneFolder, sessionModel, continuePath, resumeLine, resumedFrom;
         private bool folderGone, memoryOn, serverAlreadyUp, servedInSession;
         private List<(string Extension, string Line)> policyLines = [];
+        private List<(string Extension, Func<ContextRequest, string?> Provider)> contextProviders = [];
         private List<string> launchWarnings = [];
         private bool sessionOpened;   //once set, the face says the carried warnings and the launch never prints them
         private Gatto.Core.WarningSink warn = null!;
@@ -511,7 +512,7 @@ public static class GattoApp
         {
             if (LoadHome() is { } homeExit) return homeExit;
             Begin();
-            if (RefuseEmptyContinue() is { } continueExit) return continueExit;
+            if (ResolveContinue() is { } continueExit) return continueExit;
             LoadExtensions();
             if (ResolveEndpointName() is { } nameExit) return nameExit;
             if (await LoginAsync() is { } loginExit) return loginExit;
@@ -578,12 +579,20 @@ public static class GattoApp
             return null;
         }
 
-        //a bare --continue with nothing to resume is a usage error, a fresh session in its place would read as the resume the user asked for
-        private int? RefuseEmptyContinue()
+        //the file a --continue resumes, found once, so the endpoint, the prompt and the transcript come from the same one
+        private int? ResolveContinue()
         {
-            if (!args.Continue || continueById is not null || sessions.LatestPathForCwd() is not null) return null;
-            Console.Error.WriteLine("--continue: no saved session in this folder");
-            return 2;
+            continuePath = args.Continue ? continueById ?? sessions.LatestPathForCwd() : null;
+            if (continuePath is null)
+            {
+                if (!args.Continue) return null;
+                //nothing to resume is a usage error, a fresh session in its place would read as the resume the user asked for
+                Console.Error.WriteLine("--continue: no saved session in this folder");
+                return 2;
+            }
+            //a resume is the same session, adopted before anything composes, so every prompt of the launch and its shell children carry the resumed identity
+            if (SessionStore.IdentityOf(continuePath) is { } resumed) sessions.Adopt(resumed, continuePath);
+            return null;
         }
 
         private void Begin()
@@ -593,8 +602,9 @@ public static class GattoApp
             //the session's -m, seeded at launch and moved by every switch, so ResolveRole reads it rather than the stale args.Model
             sessionModel = args.Model;
 
-            //one list, filled at the extension commit below and read through this reference by every composition the launch state makes
+            //two lists, filled at the extension commit below and read through these references by every composition the launch state makes
             policyLines = new List<(string Extension, string Line)>();
+            contextProviders = [];
 
             //the lines said after the banner, the sink's own only when the alt screen will cover what stderr printed
             launchWarnings = new List<string>();
@@ -635,7 +645,8 @@ public static class GattoApp
                 canAsk: canAsk,
                 log: extDiag,
                 configSection: CoreReader(config.Raw),
-                allowedOrigins: allowedOrigins);
+                allowedOrigins: allowedOrigins,
+                session: LiveSeat);
             //every name a built-in registers below, so an extension that would collide is skipped here and never lends the launch its endpoint
             var reservedTools = new List<string>
             {
@@ -657,6 +668,14 @@ public static class GattoApp
                     endpoints[epName] = epConfig with { Owner = ext.Name };   //the host stamps the owner, a script has no word in it
         }
 
+        //the session and its seat as they are now, null until a role is resolved and for a prefix that belongs to no session
+        private SessionSeat? LiveSeat()
+        {
+            if (bare || state is not { Role: not null }) return null;
+            var live = sessions.Identity;
+            return new SessionSeat(live.Id, live.Start, SeatName.Of(state.ModelString, state.Role.Name));
+        }
+
         //the launch's own question, asked before any prompter exists. null where nobody can answer: a bare launch, -p, a pipe, a parent gatto, a console not attached both ways
         private Func<ExtensionSource, bool, ExtensionAcceptance.Answer>? AcceptAsker()
         {
@@ -672,7 +691,7 @@ public static class GattoApp
         {
             //a continue with no -e goes back to the endpoint the session was recorded on, and on a cloud endpoint with no -m to its model. a record with no endpoint is from before the field and changes nothing
             launchEndpoint = args.Endpoint;
-            if (args.Continue && (continueById ?? sessions.LatestPathForCwd()) is { } resumePath
+            if (continuePath is { } resumePath
                 && SessionStore.LoadBaseline(resumePath) is { Endpoint: { } recordedOn } recorded)
             {
                 if (!endpoints.ContainsKey(recordedOn))
@@ -877,8 +896,8 @@ public static class GattoApp
         {
             //one instance holds what the launch resolves and every switch moves, so no switch reads a copy another switch left behind
             state = new LaunchState(args, config, home, cwd, rolesDir, modelsDir, endpoints, launchEndpoint, sessionModel, warn, memoryOn, policyLines, glyphs, bare,
-                sessionOf: bare ? () => null : () => sessions.Identity.IdText,   //the prefix a check prices belongs to no session, so a bare launch names none
-                catalogue: catalogue, catalogueFor: launchEndpointName, profile: ProfileDefault);
+                sessionOf: bare ? () => null : () => sessions.Identity,   //the prefix a check prices belongs to no session, so a bare launch names none
+                catalogue: catalogue, catalogueFor: launchEndpointName, contextProviders: contextProviders, profile: ProfileDefault);
             foreach (var name in turnedOffAtLaunch) state.Armed.Set(name, false);   //a no at the launch's question is off for this session too
 
             launchRole = picked.Role;
@@ -898,7 +917,7 @@ public static class GattoApp
             //a file cannot take the name of the seat with no role, so the launch says once that it is not loaded
             if (RoleFile.DefaultFileOnDisk(rolesDir) is { } shadow) warn.Warn($"role 'default' is gatto with no role, so {Path.Combine("roles", shadow)} is not loaded");
             //a session continues on the endpoint it was recorded on, checked before anything starts. a record with no endpoint is from before the field and gets no check
-            if (args.Continue && (continueById ?? sessions.LatestPathForCwd()) is { } recordedPath
+            if (continuePath is { } recordedPath
                 && SessionStore.LoadBaseline(recordedPath)?.Endpoint is { } recordedEndpoint
                 && recordedEndpoint != launchRes.EndpointName)
             {
@@ -1354,10 +1373,13 @@ public static class GattoApp
             //a read-class claim counts only from a vetted shipped extension, and an unvetted one still prompts
             ExtensionHost.GrantVettedReadClass(committedExt, ShippedExtensions.IsVetted, gate.AllowReadClass);   //keyed on the owning extension, so a colliding tool from an unvetted one gets nothing
 
-            //recompose once here, so the first turn's prompt already has the policy block
+            //recompose once here, so the first turn's prompt already has the policy block and the context blocks
             foreach (var ext in committedExtensions)
+            {
                 if (ext.Registrations.Policy is { } pol) policyLines.Add((ext.Name, pol));
-            if (policyLines.Count > 0)
+                if (ext.Registrations.Context is { } provider) contextProviders.Add((ext.Name, provider));
+            }
+            if (policyLines.Count > 0 || contextProviders.Count > 0)
             {
                 //the resolution and the state both hold a composition from before the extensions loaded, so both are reassigned here
                 launchRes = state.ResolveRole(launchRole);
@@ -1415,20 +1437,6 @@ public static class GattoApp
 
         private void Resume()
         {
-            //resolved once, every downstream read must use this same path or the transcript and the context disagree
-            continuePath = null;
-            if (args.Continue)
-            {
-                if (continueById is not null)
-                {
-                    continuePath = continueById;
-                }
-                else
-                {
-                    continuePath = sessions.LatestPathForCwd();
-                }
-            }
-
             ResumeDecision? resumeDecision = null;
             ResumeDelta? resumeDelta = null;
             resumeLine = null;
@@ -1440,8 +1448,6 @@ public static class GattoApp
             if (continuePath is { } contPath && sessions.LoadPath(contPath) is { } prior)
             {
                 var loaded = Stopwatch.GetTimestamp();
-                //a resume is the same session, so its next file and its shell children carry the resumed one's identity
-                if (SessionStore.IdentityOf(contPath) is { } resumed) sessions.Adopt(resumed, contPath);
                 //reload the prior transcript without its stored system message, the decision below picks the one that leads
                 convo.Load(prior.Where(m => m.Role != "system"));
 
@@ -1455,21 +1461,21 @@ public static class GattoApp
                     state.BaselineSeq = stored.Seq;
                     if (args.Effort is null && stored.Thinking != LaunchState.ThinkingOf(state.Comp)) state.ResumeThinking(convo, stored.Thinking);
                     //what changed since the model last saw the sources rides the first message the user sends
-                    resumeDelta = ResumePlan.Delta(ResumePlan.EffectiveSources(stored, prior), state.Comp.Sources);
+                    var effective = ResumePlan.EffectiveSources(stored, prior);
+                    var launchSources = state.SourcesForReplay(effective);
+                    resumeDelta = ResumePlan.Delta(effective, launchSources);
                     if (ResumeUpdate.Text(resumeDelta, state.Role.Append, state.ModelAppendText()) is { } updateText)
-                        convo.SetPendingUpdate(new SessionUpdate(updateText, state.Comp.Sources, stored.Seq));
+                        convo.SetPendingUpdate(new SessionUpdate(updateText, launchSources, stored.Seq));
                 }
                 else
                 {
-                    //the launch composed before the identity was adopted, so the lead is composed again to name the session this file continues
-                    var composed = state.RecomposeSystem(sessions.Identity);
-                    //a reset leads with that composition and its own sources, one sequence above the stored one
+                    //a reset leads with the launch's own composition and its sources, one sequence above the stored one
                     state.BaselineSeq = (stored?.Seq ?? 0) + 1;
-                    var fresh = composed.Baseline! with { Seq = state.BaselineSeq };
+                    var fresh = convo.Baseline! with { Seq = state.BaselineSeq };
                     //the last marker, a GATTO.md that documents it can put an earlier one in the system prompt
                     var idx = priorSystem?.LastIndexOf(Compactor.ContextMarker, StringComparison.Ordinal) ?? -1;
                     //re-append the compaction block, the fresh system dropped it and the model resumes with no context behind the lead
-                    convo.ReplaceSystem(idx >= 0 ? composed.Text + "\n\n" + priorSystem![idx..] : composed.Text, fresh);
+                    convo.ReplaceSystem(idx >= 0 ? state.Comp.SystemText + "\n\n" + priorSystem![idx..] : state.Comp.SystemText, fresh);
                 }
 
                 var decided = Stopwatch.GetTimestamp();
@@ -1664,7 +1670,7 @@ public static class GattoApp
                 {
                     var shape = loop.RequestShape;
                     return new ContextInputs(state.ModelString, state.LastComposedSystem, state.LastSystemParts ?? [],
-                        [.. shape.Tools.Where(t => !tools.IsExtension(t.Name))], [.. shape.Tools.Where(t => tools.IsExtension(t.Name))],
+                        [.. shape.Tools.Where(t => !tools.IsExtension(t.Name))], [.. shape.Tools.Where(t => tools.IsExtension(t.Name)).Select(t => (tools.OriginOf(t.Name) ?? t.Name, t))],
                         shape, state.ContextBudget, loop.ArmedAutoCompactAt, usage.Ratio, usage.LastPromptTokens, loop.LastTimings, loop.LastUsage,
                         state.EntryOf(state.ModelString)?.Windows);
                 },

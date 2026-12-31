@@ -37,6 +37,9 @@ public sealed partial class ToolRegistry
     //registration, not the seat: /context splits what Specs already allowed
     public bool IsExtension(string name) => _extensions.Contains(name);
 
+    //the source a tool was registered under, null for a built-in
+    public string? OriginOf(string name) => _origins.GetValueOrDefault(name);
+
     //the raw table, so a clash check sees a name the seat leaves out or the user turned off
     public bool IsRegistered(string name) => _tools.ContainsKey(name);
 

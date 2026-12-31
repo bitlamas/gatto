@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Gatto.Core.Commands;
+using Gatto.Core.Home;
 using Gatto.Core.Loop;
 using Gatto.Core.Tools;
 using Gatto.Core.Web;
@@ -818,6 +819,32 @@ public sealed class ExtensionHostTests : IClassFixture<RoslynWarmupFixture>, IDi
         Assert.Empty(tools);
         Assert.Single(extensions);
         Assert.Equal("always restate the task before starting it", extensions[0].Registrations.Policy);
+    }
+
+    //the lambda names no type, so a script needs no import the host does not already give it
+    [Fact]
+    public void A_SCRIPT_REGISTERS_A_PROVIDER_WITH_A_LAMBDA_AND_NO_NEW_IMPORT()
+    {
+        WriteFile("notes.csx", """Gatto.Context(r => r.Session.Seat + " " + r.Cwd);""");
+        var loaded = ExtensionHost.LoadAll(_dir, NewApi(), _ => { });
+
+        var (_, extensions) = ExtensionHost.Commit(loaded, new ToolRegistry(), new HookBus(), new CommandRegistry(), Array.Empty<string>(), _ => { });
+
+        var provider = Assert.Single(extensions).Registrations.Context!;
+        Assert.Equal("gatto/m/default here", provider(new ContextRequest("here", new SessionSeat(Guid.Empty, default, "gatto/m/default"))));
+    }
+
+    [Fact]
+    public void A_SCRIPT_THAT_READS_SESSION_AT_LOAD_FAILS_ALONE_WITH_THE_MESSAGE()
+    {
+        WriteFile("early.csx", """var seat = Gatto.Session.Seat;""");
+        WriteFile("fine.csx", """Gatto.Policy("a line");""");
+        var diags = new List<string>();
+
+        var loaded = ExtensionHost.LoadAll(_dir, NewApi(), diags.Add);
+
+        Assert.Equal("fine", Assert.Single(loaded).Name);
+        Assert.Contains("extension 'early' failed to load: Gatto.Session has no seat until the launch has picked its role", Assert.Single(diags), StringComparison.Ordinal);
     }
 
     [Fact]

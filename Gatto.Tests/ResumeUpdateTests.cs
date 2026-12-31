@@ -103,4 +103,18 @@ public sealed class ResumeUpdateTests
         Assert.True(ResumePlan.Delta(Rows(), S() with { Skills = [] }).IsEmpty);
         Assert.True(ResumePlan.Delta(Rows(("kept", "k")), Rows(("kept", "k"))).IsEmpty);
     }
+
+    //a block is carried whole, after the model instructions, and one that went is a sentence of its own
+    [Fact]
+    public void A_CHANGED_BLOCK_IS_CARRIED_WHOLE_AFTER_THE_MODEL_INSTRUCTIONS_AND_A_GONE_ONE_IS_SAID()
+    {
+        const string first = "[gatto: this session was resumed. These facts changed since it began.]";
+        var was = S() with { Blocks = [new("gone", "g"), new("notes", "old")] };
+        var now = S(model: "m2") with { Blocks = [new("notes", "line one\nline two")] };
+
+        Assert.Equal(first
+            + "\nThe model instructions changed. The current text replaces the earlier one:\nthink first"
+            + "\nContext from extension notes changed. The current text replaces the earlier one:\nline one\nline two"
+            + "\nContext from extension gone no longer applies. Its text above is out of date.", Text(was, now, model: "think first"));
+    }
 }

@@ -1,6 +1,6 @@
 # Write an extension
 
-In this file: Where the file is; A tool; What a script can use; A slash command; A hook; A rule for the model; An endpoint; If it does not work; Share it.
+In this file: Where the file is; A tool; What a script can use; A slash command; A hook; A rule for the model; Notes for the model; An endpoint; If it does not work; Share it.
 
 An extension is one C# script file, `<name>.csx`, in `~\.gatto\extensions\`. It gives gatto a new tool, a hook, a slash command or an endpoint. There is no build step.
 
@@ -18,7 +18,7 @@ gatto can write the file for you. It cannot use or test the new tool in the same
 ~\.gatto\extensions\my_tool\main.csx     a folder, if you need more than one file
 ```
 
-gatto never loads an extension from a project. This page is for version 10 of the host API, the one in gatto 0.5.15.
+gatto never loads an extension from a project. This page is for version 11 of the host API, the one in gatto 0.5.16.
 
 ## A tool
 
@@ -73,6 +73,7 @@ gatto asks the user before each call of your tool, as for a command (permission.
 - `Secrets.Get("key")` and `Secrets.Set("key", "value")`: the same for a password or a key, encrypted in `~\.gatto\secrets\`.
 - `Gatto.Home` and `Gatto.Cwd`: gatto's folder and the folder of the session.
 - `Gatto.Ui.CanAsk`: false when nobody can answer a question, as with `gatto -p`.
+- `Gatto.Session`: the `Id`, `Start` and `Seat` (`gatto/<model>/<role>`) of the session, in a command or a hook, not while the script loads.
 - `Gatto.Log("text")`: show a line to the user.
 
 If you make your own `HttpClient`, set its `Timeout`. Without it, .NET stops the request after 100 seconds.
@@ -113,6 +114,17 @@ Gatto.Policy("When the user gives a URL, read it with page_text before you answe
 ```
 
 This puts one line in the instructions of each session, at most 200 characters, one for each script. Use it only if the model does not use the tool when it must. `/tools` shows the line.
+
+## Notes for the model
+
+```
+using System.IO;
+
+var notes = Path.Combine(Gatto.Home, "notes.md");
+Gatto.Context(request => File.Exists(notes) ? File.ReadAllText(notes) : null);
+```
+
+Each script can put one text, cut at 4,000 characters, in the instructions of a session. gatto runs the code when a session starts, at `/new`, `/role`, `/model` and each compaction. It waits for the code, so read only files of this PC. `request` has `Cwd` and `Session`. `/context` shows each script's size.
 
 ## An endpoint
 

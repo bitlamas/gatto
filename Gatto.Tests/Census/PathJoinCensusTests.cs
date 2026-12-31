@@ -34,6 +34,7 @@ public class PathJoinCensusTests
         ("Gatto/Cli/Setup/SetupFlow.ModelFetch.cs", @"private static string HubLabel(string repoId) => ""huggingface.co/"" + repoId;"),   //a label shown
         ("Gatto/Core/Acquire/HubClient.cs", @"var repoId = parts[0] + ""/"" + parts[1];"),   //a repo id
         ("Gatto/Core/Acquire/HubClient.cs", @"var named = string.Join('/', parts.Skip(4));"),   //a file inside a repo
+        ("Gatto/Core/Home/Seat.cs", @"$""gatto/{Segment(Gatto.Core.Models.ServedModelName.Display(model))}/{Segment(role)}"";"),   //a seat's name, which a letter writes with slashes
         ("Gatto/Core/Loop/AgentLoop.cs", @"if (answeredOn > 0) observer.OnAside($""server hiccup, replied on retry {answeredOn}/{triedOf}"");"),   //a count over a total
         ("Gatto/Core/Loop/Permissions/WorkspaceBoundary.cs", @"return new Regex(@""(~|\$home|\$env:userprofile|%userprofile%)\\"" + Regex.Escape(tail) + @""(\\|$|[\s""""';)|])"", RegexOptions.IgnoreCase);"),   //a regex
         ("Gatto/Core/Loop/Permissions/PosixCommandText.cs", @"names.Add(@""(?:~[\w.\-]*|\$(?:HOME|\{HOME\b[^}\s]*\}))/"" + Regex.Escape(tail));"),   //a regex
@@ -44,7 +45,7 @@ public class PathJoinCensusTests
         ("Gatto/Repl/Commands/CommandText.cs", @": $""{Environment.NewLine}{Environment.NewLine}/model quant <name> to use another one"";"),   //a command named
         ("Gatto/Repl/Render/Chrome/ChromeTicker.cs", @"? "" "" + g.Dot + "" "" + K(streamed.PromptProcessed) + ""/"" + K(promptTotal)"),   //a count over a total
         ("Gatto/Repl/Render/Syntax/MarkupScanner.cs", @"var end = Text.IndexOf(""</"" + name, Pos, language.NamesIgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);"),   //a closing tag
-        ("Gatto/Repl/Repl.Linear.cs", @": $""gatto/{MailboxName(Gatto.Core.Models.ServedModelName.Display(modelName))}/{MailboxName(roleName)}/{session[..8]}"";"),   //an instance name, which a letter writes with slashes
+        ("Gatto/Repl/Repl.Linear.cs", @": $""{Gatto.Core.Home.SeatName.Of(modelName, roleName)}/{session[..8]}"";"),   //an instance name, which a letter writes with slashes
         ("Gatto/Roles/Audition/Work/RunRecord.cs", @"internal static string Conversation(string task) => $""transcripts/{task}.jsonl"";"),   //a file named the way a page links to it
         ("Gatto/Roles/Audition/Work/RunRecord.cs", @"internal static string Artifacts(string turn) => $""artifacts/{turn}/"";"),   //a folder named the way a page links to it
         ("Gatto/Roles/Audition/Work/W2Claims.cs", @"private static string Source(string type) => $""src/{type}.cs"";"),   //a file named the way an answer writes it

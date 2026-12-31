@@ -16,8 +16,9 @@ public class ContextReportTests
         new("system prompt", ContextGroup.Prefix, 1_180), new("role", ContextGroup.Prefix, 210, "coder"),
         new("model folder", ContextGroup.Prefix, 340), new("context files", ContextGroup.Prefix, 1_920, "2"),
         new("memory index", ContextGroup.Prefix, 460), new("tools", ContextGroup.Prefix, 4_870, "11 built-in"),
-        new("tools", ContextGroup.Prefix, 1_240, "2 extensions"), new(ContextCount.TemplateMarkup, ContextGroup.Prefix, 610),
-        new("user", ContextGroup.Messages, 1_350), new("assistant", ContextGroup.Messages, 3_880),
+        new(ContextCount.TemplateMarkup, ContextGroup.Prefix, 610),
+        new("web_search.csx", ContextGroup.Extensions, 900), new("ask_user.csx", ContextGroup.Extensions, 340),
+        new("user", ContextGroup.User, 1_350), new("assistant", ContextGroup.Messages, 3_880),
         new("reasoning", ContextGroup.Reasoning, 6_410), new("tool results", ContextGroup.ToolResults, 18_940, "64"),
     ], new ContextCache(40_880, 222));
 
@@ -67,6 +68,17 @@ public class ContextReportTests
         Assert.All(rows, r => Assert.True(UnicodeWidth.Of(r) <= 80, r));
     }
 
+    //a label is a role's or an extension's name, of any length, and the numbers beside it and the second table hold their columns
+    [Fact]
+    public void A_PART_NAMED_PAST_ITS_COLUMN_IS_CUT_AND_ITS_NUMBERS_STAY_IN_LINE()
+    {
+        var f = Sample() with { Parts = [new("a_name_of_twenty_chars.csx", ContextGroup.Extensions, 900), .. Sample().Parts] };
+        var cut = "  " + Item("■", "a_name_of_twenty_char…", "900", "1.4%");
+
+        Assert.Contains(cut, Visible(f, 80));
+        Assert.Contains(cut + "      " + Item("■", "user", "1,350", "2.1%"), Visible(f, 120));
+    }
+
     [Fact]
     public void An_estimate_marks_its_numbers_and_says_where_the_total_came_from()
     {
@@ -89,7 +101,7 @@ public class ContextReportTests
     [Fact]
     public void Before_the_first_request_the_screen_says_so_and_has_no_conversation()
     {
-        var f = Sample() with { BeforeFirstRequest = true, Parts = Sample().Parts.Where(p => p.Group == ContextGroup.Prefix).ToList(), Total = 10_830 };
+        var f = Sample() with { BeforeFirstRequest = true, Parts = Sample().Parts.Where(p => p.Group is ContextGroup.Prefix or ContextGroup.Extensions).ToList(), Total = 10_830 };
         var rows = Visible(f, 120);
 
         Assert.EndsWith("· before the first request", rows[1]);
@@ -120,6 +132,23 @@ public class ContextReportTests
         Assert.Contains("\x1b[" + prefix + "███", bar);
         Assert.Contains("\x1b[" + reasoning + "███", bar);
         Assert.Contains("\x1b[" + past + "░░░", bar);
+    }
+
+    //what extensions took reads at a glance, and the user's words are apart from the model's
+    [Theory]
+    [InlineData(true, ThemeMode.Dark, "38;2;72;188;203m", "38;2;255;166;77m", "38;2;232;232;232m")]
+    [InlineData(true, ThemeMode.Light, "38;2;0;145;158m", "38;2;178;94;0m", "38;2;17;17;17m")]
+    [InlineData(false, ThemeMode.Dark, "38;5;74m", "38;5;215m", "38;5;254m")]
+    [InlineData(false, ThemeMode.Light, "38;5;31m", "38;5;130m", "38;5;233m")]
+    public void Extensions_the_user_and_the_assistant_have_a_colour_each_in_the_bar_and_the_table(bool trueColor, ThemeMode mode, string extension, string user, string assistant)
+    {
+        var rows = ContextReport.Rows(Sample(), 80, new Theme(new TermCaps(true, trueColor), mode), U);
+
+        foreach (var (colour, label) in new[] { (extension, "web_search.csx"), (extension, "ask_user.csx"), (user, "user"), (assistant, "assistant") })
+        {
+            Assert.Contains("\x1b[" + colour + "█", rows[3].Rendered);
+            Assert.Contains("\x1b[" + colour + "■", rows.Single(r => r.Visible.StartsWith("  ■ " + label + " ", StringComparison.Ordinal)).Rendered);
+        }
     }
 
     //a table row's swatch is a square the terminal draws with space around it, so stacked swatches stay apart, and it takes one cell

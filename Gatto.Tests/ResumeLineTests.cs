@@ -42,6 +42,8 @@ public sealed class ResumeLineTests
             Line(null, Delta(date: "2026-09-29", added: 1, removed: 1, files: new[] { OsPath.Of(@"C:\proj\GATTO.md") })));
         Assert.Equal("told the model what changed: 1 memory note, the extension policy, the role instructions, the model instructions",
             Line(null, Delta(added: 1, policy: true, role: true, model: true)));
+        Assert.Equal("told the model what changed: the model instructions, the zz context, the gone context",
+            Line(null, Delta(model: true) with { BlocksSet = [new("zz", "text")], BlocksDropped = ["gone"] }));
     }
 
     [Fact]

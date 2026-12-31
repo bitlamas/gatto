@@ -40,7 +40,9 @@ internal static class ModelSwitch
         //the held skills cut at the window of the model being switched to, null when the list is off
         Func<Model, (IReadOnlyList<Gatto.Core.Skills.SkillRow> Rows, int LeftOut)>? cutSkills = null,
         //the port of the model's address in this session, its live record's or the session's own, which the guard reads in place of its profile's
-        Func<Model, int?>? addressPort = null)
+        Func<Model, int?>? addressPort = null,
+        //each extension's block for the seat the incoming model makes, read by the caller, which holds the providers and the warning sink
+        Func<Model, IReadOnlyList<(string Extension, string Text)>>? contextBlocks = null)
     {
         //load the model, and on failure nothing must change
         Model model;
@@ -62,7 +64,8 @@ internal static class ModelSwitch
         var memory = loadMemory?.Invoke(model) ?? new MemoryIndex.LoadResult(null, 0);
         var cut = cutSkills?.Invoke(model);
         var comp = RoleComposition.Compose(role, model, contextFiles, endpointThinking, model.Id, Gatto.Core.OsWords.Name(), sessionId, cwd: cwd, guideLine: guideLine, date: DateTime.Now,
-            memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines, skills: cut?.Rows, skillsLeftOut: cut?.LeftOut ?? 0, policyLines: policyLines);
+            memoryIndex: memory.Text, memoryTruncatedLines: memory.TruncatedLines, skills: cut?.Rows, skillsLeftOut: cut?.LeftOut ?? 0, policyLines: policyLines,
+            contextBlocks: contextBlocks?.Invoke(model));
 
         //the caller persists and recomposes after the server work, so a failed start never leaves the default model written for weights that never loaded
         return new ModelSwitchOutcome(true, model.Id, comp.SystemText, model.Profile.Context, null,

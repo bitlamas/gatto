@@ -395,6 +395,12 @@ public sealed class SessionStore(string homePath, string cwd)
             foreach (var k in skills) { w.WriteStartObject(); w.WriteString("name", k.Name); w.WriteString("path", k.Path); w.WriteString("sha256", k.Sha256); w.WriteEndObject(); }
             w.WriteEndArray();
         }
+        if (s.Blocks is { Count: > 0 } blocks)
+        {
+            w.WriteStartArray("blocks");
+            foreach (var b in blocks) { w.WriteStartObject(); w.WriteString("extension", b.Extension); w.WriteString("text", b.Text); w.WriteEndObject(); }
+            w.WriteEndArray();
+        }
         w.WriteEndObject();
     }
 
@@ -427,6 +433,10 @@ public sealed class SessionStore(string homePath, string cwd)
         //absent when the prompt held no skill row, which is no skill and not an older record
         s.TryGetProperty("skills", out var sk)
             ? sk.EnumerateArray().Select(k => new SkillRowMark(k.GetProperty("name").GetString()!, k.GetProperty("path").GetString()!, k.GetProperty("sha256").GetString()!)).ToList()
+            : null,
+        //absent when no extension gave a block, and in every record from before the field
+        s.TryGetProperty("blocks", out var bl)
+            ? bl.EnumerateArray().Select(b => new ContextBlockMark(b.GetProperty("extension").GetString()!, b.GetProperty("text").GetString()!)).ToList()
             : null);
 
     //the update a user record carried, or null, and a malformed one is dropped since it only repeats what the model was told

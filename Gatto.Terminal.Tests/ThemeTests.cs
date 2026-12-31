@@ -199,7 +199,7 @@ public class ThemeTests
         foreach (var c in new[] { Theme.Accent, Theme.Bright, Theme.Dim, Theme.Ok, Theme.Err, Theme.Warn,
                                   Theme.Command, Theme.CodeInlineFg,
                                   Theme.CodeBlockFg, Theme.CodeBlockBg, Theme.Rule, Theme.UserInputBg,
-                                  Theme.DiffAddedBg, Theme.DiffRemovedBg, Theme.ContextPrefix, Theme.ContextReasoning, Theme.ContextPastLine })
+                                  Theme.DiffAddedBg, Theme.DiffRemovedBg, Theme.ContextPrefix, Theme.ContextExtension, Theme.ContextReasoning, Theme.ContextPastLine })
             Assert.Equal(c, dark.Map(c));
     }
 
@@ -210,8 +210,11 @@ public class ThemeTests
         foreach (var c in new[] { Theme.Accent, Theme.Bright, Theme.Dim, Theme.Ok, Theme.Err, Theme.Warn,
                                   Theme.Command, Theme.CodeInlineFg,
                                   Theme.CodeBlockFg, Theme.CodeBlockBg, Theme.Rule, Theme.UserInputBg,
-                                  Theme.DiffAddedBg, Theme.DiffRemovedBg, Theme.ContextPrefix, Theme.ContextReasoning, Theme.ContextPastLine })
+                                  Theme.DiffAddedBg, Theme.DiffRemovedBg, Theme.ContextPrefix, Theme.ContextExtension, Theme.ContextReasoning, Theme.ContextPastLine })
             Assert.NotEqual(c, light.Map(c));
+        //the light map is keyed by value, so two dark colours of one value would share a light one
+        Assert.Equal(Theme.CommandLight, light.Map(Theme.Command));
+        Assert.Equal(Theme.ContextExtensionLight, light.Map(Theme.ContextExtension));
     }
 
     [Fact]

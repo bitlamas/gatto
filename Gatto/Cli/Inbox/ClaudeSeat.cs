@@ -8,14 +8,14 @@ namespace Gatto.Cli.Inbox;
 //a seat of the other harness: the folder a model id gives, what counts as a letter, and what proves a letter arrived, read off its transcript
 internal static class ClaudeSeat
 {
-    //the seat folder from a model id: drop the claude- lead and a trailing bracket tail, then the repl's mailbox name. null for a model with no seat here
+    //the seat folder from a model id: drop the claude- lead and a trailing bracket tail, then the seat's folder name. null for a model with no seat here
     public static string? FromModelId(string? id)
     {
         if (string.IsNullOrEmpty(id) || !id.StartsWith("claude-", StringComparison.Ordinal)) return null;
         var rest = id["claude-".Length..];
         var bracket = rest.IndexOf('[');
         if (bracket >= 0) rest = rest[..bracket];
-        var seat = Repl.Repl.MailboxName(rest);
+        var seat = Gatto.Core.Home.SeatName.Segment(rest);
         return seat.Length == 0 ? null : seat;
     }
 

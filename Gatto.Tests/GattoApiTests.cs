@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Gatto.Core.Client;
+using Gatto.Core.Home;
 using Gatto.Core.Loop;
 using Gatto.Core.Tools;
 using Gatto.Core.Web;
@@ -14,14 +15,16 @@ public class GattoApiTests
         Func<string, CancellationToken, Task<FetchResult>>? fetch = null,
         Action<string, string?, bool>? record = null,
         Func<IUserPrompter?>? prompter = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Func<SessionSeat?>? session = null)
         => new GattoApi(
             home: @"C:\home",
             cwd: @"C:\cwd",
             fetch: (url, _, ct) => (fetch ?? ((_, _) => Task.FromResult(new FetchResult("u", null, "", false))))(url, ct),
             recordFetch: record ?? ((_, _, _) => { }),
             prompter: prompter ?? (() => null),
-            log: log ?? (_ => { }));
+            log: log ?? (_ => { }),
+            session: session);
 
     private sealed class FakeTool : ITool
     {
@@ -41,7 +44,61 @@ public class GattoApiTests
 
     //the host api version is asserted in one test only, a second assertion could drift from it
     [Fact]
-    public void HostApiVersion_IsTen() => Assert.Equal("10", GattoApi.HostApiVersion);
+    public void HostApiVersion_IsEleven() => Assert.Equal("11", GattoApi.HostApiVersion);
+
+    [Fact]
+    public void A_SECOND_CONTEXT_PROVIDER_FAILS_THE_LOAD()
+    {
+        var api = MakeApi();
+        api.BeginExtension("notes");
+        api.Context(_ => "first");
+        var ex = Assert.Throws<InvalidOperationException>(() => api.Context(_ => "second"));
+        Assert.Equal("extension 'notes' declares a second context provider, one is the budget", ex.Message);
+    }
+
+    [Fact]
+    public void A_NULL_CONTEXT_PROVIDER_IS_REFUSED()
+    {
+        var api = MakeApi();
+        api.BeginExtension("notes");
+        var ex = Assert.Throws<InvalidOperationException>(() => api.Context(null!));
+        Assert.Equal("extension 'notes' context provider must not be null", ex.Message);
+    }
+
+    [Fact]
+    public void THE_STAGE_HANDS_THE_PROVIDER_OVER_AND_STARTS_EMPTY()
+    {
+        var api = MakeApi();
+        api.BeginExtension("notes");
+        api.Context(r => $"{r.Cwd} {r.Session.Seat}");
+
+        var request = new ContextRequest(@"C:\p", new SessionSeat(Guid.Empty, default, "gatto/m/default"));
+        Assert.Equal(@"C:\p gatto/m/default", api.TakeStaged().Context!(request));
+        Assert.Null(api.TakeStaged().Context);
+
+        //a provider staged by a script that then failed must not reach the next one
+        api.Context(_ => "left behind");
+        api.BeginExtension("next");
+        Assert.Null(api.TakeStaged().Context);
+    }
+
+    [Fact]
+    public void SESSION_THROWS_BEFORE_A_SEAT_EXISTS()
+    {
+        const string why = "Gatto.Session has no seat until the launch has picked its role, read it inside a command or a hook";
+        Assert.Equal(why, Assert.Throws<InvalidOperationException>(() => MakeApi().Session).Message);
+        Assert.Equal(why, Assert.Throws<InvalidOperationException>(() => MakeApi(session: () => null).Session).Message);
+    }
+
+    [Fact]
+    public void SESSION_READS_THE_DELEGATE_AT_EACH_CALL()
+    {
+        var seat = "gatto/m/default";
+        var api = MakeApi(session: () => new SessionSeat(Guid.Empty, default, seat));
+        Assert.Equal("gatto/m/default", api.Session.Seat);
+        seat = "gatto/m/coder";
+        Assert.Equal("gatto/m/coder", api.Session.Seat);
+    }
 
     private static EndpointConfig StagedEndpoint(Action<GattoApi> stage)
     {

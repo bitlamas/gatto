@@ -17,12 +17,14 @@ public sealed record ResumeDelta(
     IReadOnlyList<string> ContextChanged, IReadOnlyList<string> ContextAdded, IReadOnlyList<string> ContextRemoved,
     IReadOnlyList<PolicyMark> PolicySet, IReadOnlyList<string> PolicyDropped,
     bool RoleAppendChanged, bool ModelAppendChanged,
-    IReadOnlyList<SkillRowMark>? SkillsAdded = null, IReadOnlyList<SkillRowMark>? SkillsRemoved = null, IReadOnlyList<SkillRowMark>? SkillsChanged = null)
+    IReadOnlyList<SkillRowMark>? SkillsAdded = null, IReadOnlyList<SkillRowMark>? SkillsRemoved = null, IReadOnlyList<SkillRowMark>? SkillsChanged = null,
+    IReadOnlyList<ContextBlockMark>? BlocksSet = null, IReadOnlyList<string>? BlocksDropped = null)
 {
     public bool IsEmpty => Date is null && MemoryAdded.Count == 0 && MemoryRemoved.Count == 0
         && ContextChanged.Count == 0 && ContextAdded.Count == 0 && ContextRemoved.Count == 0
         && PolicySet.Count == 0 && PolicyDropped.Count == 0 && !RoleAppendChanged && !ModelAppendChanged
-        && (SkillsAdded?.Count ?? 0) == 0 && (SkillsRemoved?.Count ?? 0) == 0 && (SkillsChanged?.Count ?? 0) == 0;
+        && (SkillsAdded?.Count ?? 0) == 0 && (SkillsRemoved?.Count ?? 0) == 0 && (SkillsChanged?.Count ?? 0) == 0
+        && (BlocksSet?.Count ?? 0) == 0 && (BlocksDropped?.Count ?? 0) == 0;
 }
 
 //whether a resumed session sends its stored prefix again or composes a fresh one, the first reason that holds wins
@@ -73,6 +75,9 @@ public static class ResumePlan
         IReadOnlyList<SkillRowMark> wasSkills = effective.Skills ?? [], nowSkills = launch.Skills ?? [];
         var wasRows = LastWins(wasSkills, k => k.Path, k => k.Sha256);
         var nowRows = LastWins(nowSkills, k => k.Path, k => k.Sha256);
+        IReadOnlyList<ContextBlockMark> wasBlocks = effective.Blocks ?? [], nowBlocks = launch.Blocks ?? [];
+        var wasText = LastWins(wasBlocks, b => b.Extension, b => b.Text);
+        var nowText = LastWins(nowBlocks, b => b.Extension, b => b.Text);
         return new ResumeDelta(
             launch.Date is not null && launch.Date != effective.Date ? launch.Date : null,
             now.Where(l => !was.Contains(l)).ToList(),
@@ -86,7 +91,9 @@ public static class ResumePlan
             launch.ModelAppendSha256 != effective.ModelAppendSha256,
             nowSkills.Where(k => !wasRows.ContainsKey(k.Path)).ToList(),
             wasSkills.Where(k => !nowRows.ContainsKey(k.Path)).ToList(),
-            nowSkills.Where(k => wasRows.TryGetValue(k.Path, out var sha) && sha != k.Sha256).ToList());
+            nowSkills.Where(k => wasRows.TryGetValue(k.Path, out var sha) && sha != k.Sha256).ToList(),
+            nowBlocks.Where(b => !wasText.TryGetValue(b.Extension, out var text) || text != b.Text).ToList(),
+            wasBlocks.Where(b => !nowText.ContainsKey(b.Extension)).Select(b => b.Extension).Distinct().ToList());
     }
 
     //added, removed and changed by name, and reordered only when the same tools arrive in another order

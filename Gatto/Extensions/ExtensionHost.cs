@@ -50,11 +50,12 @@ public static class ExtensionHost
         HttpMessageHandler? handler = null, Func<string, Task<IPAddress[]>>? resolver = null,
         Func<string, System.Text.Json.JsonElement?>? configSection = null,
         IReadOnlyCollection<string>? allowedOrigins = null,
-        bool canAsk = false)   //what Gatto.Ui.CanAsk tells every script, false unless the launch has someone to ask
+        bool canAsk = false,   //what Gatto.Ui.CanAsk tells every script, false unless the launch has someone to ask
+        Func<Gatto.Core.Home.SessionSeat?>? session = null)   //what Gatto.Session reads, null while no role is resolved
     {
         var ledger = new CitationLedger(ledgerPath);
         var fetch = new GuardedFetch(recorder: ledger.Record, handler: handler, resolver: resolver, allowedOrigins: allowedOrigins);
-        var api = new GattoApi(home, cwd, fetch.FetchAsync, ledger.Record, prompter, log, configSection, canAsk);
+        var api = new GattoApi(home, cwd, fetch.FetchAsync, ledger.Record, prompter, log, configSection, canAsk, session);
         return (api, ledger, fetch);
     }
 

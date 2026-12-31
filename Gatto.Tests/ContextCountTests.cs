@@ -22,7 +22,7 @@ public class ContextCountTests
 
     private static ContextInputs Inputs(IReadOnlyList<ChatMessage>? sent, int? lastPrompt = null, double ratio = 1.0, string? timings = null, Usage? usage = null) => new(
         "m", "sys text", [new ContextPartText("system prompt", ContextGroup.Prefix, new string('s', 400))],
-        [Read], [Ext],
+        [Read], [("ask_user", Ext)],
         new RequestShape([Read, Ext], null, null, ReasoningHistory.All, sent),
         65_536, 0.8, ratio, lastPrompt, timings, usage);
 
@@ -34,6 +34,71 @@ public class ContextCountTests
         new("tool", new string('t', 1000), ToolCallId: "c1"),
         new("tool", new string('t', 600), ToolCallId: "c2"),
     ];
+
+    private static BaselineSources Held(IReadOnlyList<PolicyMark> policy, IReadOnlyList<ContextBlockMark> blocks) => new(null, null, [], policy, "", "", Blocks: blocks);
+
+    //the note a resume puts ahead of a typed message is gatto's, so the user row holds the typed words alone
+    [Fact]
+    public async Task WHAT_A_RESUME_TOLD_THE_MODEL_IS_ITS_OWN_ROW_AND_NOT_THE_USERS_WORDS()
+    {
+        var told = new SessionUpdate(new string('n', 600), Held([], []), 1);
+        var sent = ContextBudget.ShapeUpdates([new("system", "sys text"), new("user", new string('u', 100)), new("user", new string('v', 60), Update: told)]);
+        var f = await ContextCount.BuildAsync(Inputs(sent), new FakeCounter(2_000), CancellationToken.None);
+
+        Assert.InRange(Assert.Single(f.Parts, p => p.Label == "user").Tokens, 80, 82);
+        var notes = Assert.Single(f.Parts, p => p.Label == "resume notes");
+        Assert.Equal((ContextGroup.Messages, "1", 300), (notes.Group, notes.Detail, notes.Tokens));
+        Assert.DoesNotContain((await ContextCount.BuildAsync(Inputs(Sent), new FakeCounter(2_000), CancellationToken.None)).Parts, p => p.Label == "resume notes");
+    }
+
+    //the note is written by the resume itself here, so its wording and the split cannot part, and what it did not carry is not counted from it
+    [Fact]
+    public void WHAT_AN_EXTENSION_ADDED_IN_A_RESUME_NOTE_IS_ITS_OWN_AND_THE_REST_STAYS_IN_THE_NOTE()
+    {
+        var sources = Held([new("ruled", "a new rule"), new("same", "an old rule")], [new("grown", new string('g', 900)), new("same", new string('s', 900))]);
+        var delta = new Gatto.Core.Session.ResumeDelta("2027-01-02", [], [], [], [], [], [sources.Policy[0]], [], false, false) { BlocksSet = [sources.Blocks![0]] };
+        var told = new SessionUpdate(Gatto.Core.Session.ResumeUpdate.Text(delta, null, null)!, sources, 1);
+        var sent = ContextBudget.ShapeUpdates([new("system", "sys text"), new("user", "go", Update: told)]);
+
+        var parts = ContextCount.Parts(Inputs(sent) with { Sources = Held([], [new("same", new string('s', 900))]), ExtensionTools = [] });
+        var ruled = parts.Single(p => p.Label == "ruled.csx");
+
+        var (grown, same, notes) = (parts.Single(p => p.Label == "grown.csx"), parts.Single(p => p.Label == "same.csx"), parts.Single(p => p.Label == "resume notes"));
+        Assert.EndsWith(new string('g', 900), grown.Text, StringComparison.Ordinal);
+        Assert.Equal(900, same.Text.Length);
+        Assert.DoesNotContain("ggg", notes.Text, StringComparison.Ordinal);
+        Assert.Contains("Today's date is now 2027-01-02.", notes.Text, StringComparison.Ordinal);
+        Assert.Contains("a new rule", ruled.Text, StringComparison.Ordinal);
+        Assert.Equal(told.Text.Length, grown.Text.Length + ruled.Text.Length + notes.Text.Length);
+    }
+
+    //an extension's policy line, its text and its tools are one row, or the one that takes too much is spread over three totals
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ALL_THAT_AN_EXTENSION_ADDS_IS_ONE_ROW_AND_THE_LARGEST_COMES_FIRST(bool exact)
+    {
+        ToolSpec Tool(string name, int size) => new(name, new string('d', size), Read.ParametersSchema);
+        var inputs = Inputs(Sent) with
+        {
+            SystemParts =
+            [
+                new ContextPartText("system prompt", ContextGroup.Prefix, new string('s', 400)),
+                new ContextPartText("session", ContextGroup.Prefix, "This is session s-1."),
+            ],
+            Sources = Held([new("small", new string('p', 40))], [new("greedy", new string('n', 800))]),
+            ExtensionTools = [("small", Tool("one", 10)), ("greedy", Tool("two", 2_000)), ("greedy", Tool("three", 1_000)), ("no_text", Tool("four", 500))],
+        };
+        var f = await ContextCount.BuildAsync(inputs, exact ? new FakeCounter(9_000) : null, CancellationToken.None);
+
+        var rows = f.Parts.Where(p => p.Group == ContextGroup.Extensions).ToList();
+        Assert.Equal(["greedy.csx", "no_text.csx", "small.csx"], rows.Select(p => p.Label));
+        Assert.True(rows[0].Tokens >= 3_800 / (exact ? 2 : 4), $"{rows[0].Tokens} tokens leave a tool or the text out");
+        //the prefix's own rows come first, the template's among them, and the extensions close the prefix
+        Assert.Equal(exact ? ["system prompt", "session", "tools", ContextCount.TemplateMarkup] : ["system prompt", "session", "tools"],
+            f.Parts.TakeWhile(p => p.Group == ContextGroup.Prefix).Select(p => p.Label));
+        Assert.Equal("user", f.Parts.SkipWhile(p => p != rows[^1]).ElementAt(1).Label);
+    }
 
     //a background end is gatto's record and not the user's words, so the user group holds the typed message alone
     [Fact]
@@ -77,7 +142,8 @@ public class ContextCountTests
         Assert.Equal(800, Assert.Single(f.Parts, p => p.Label == "tool results" && p.Detail == "2").Tokens);
         Assert.Equal(100, Assert.Single(f.Parts, p => p.Label == "reasoning").Tokens);
         Assert.Contains(f.Parts, p => p.Label == "tools" && p.Detail == "1 built-in");
-        Assert.Contains(f.Parts, p => p.Label == "tools" && p.Detail == "1 extensions");
+        Assert.Equal(ContextGroup.Extensions, Assert.Single(f.Parts, p => p.Label == "ask_user.csx").Group);
+        Assert.Equal(ContextGroup.User, Assert.Single(f.Parts, p => p.Label == "user").Group);
         //the count describes the request as sent, so the counter is handed the last-sent messages and the tools
         Assert.Same(Sent, counter.Counted!.Messages);
         Assert.Equal(2, counter.Counted.Tools!.Count);
@@ -115,7 +181,7 @@ public class ContextCountTests
 
         Assert.True(f.BeforeFirstRequest);
         Assert.True(f.Exact);
-        Assert.DoesNotContain(f.Parts, p => p.Group != ContextGroup.Prefix);
+        Assert.DoesNotContain(f.Parts, p => p.Group is not (ContextGroup.Prefix or ContextGroup.Extensions));
         Assert.Collection(counter.Counted!.Messages,
             m => { Assert.Equal("system", m.Role); Assert.Equal("sys text", m.Content); },
             m => { Assert.Equal("user", m.Role); Assert.Equal("", m.Content); });

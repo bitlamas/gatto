@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Gatto.Core.Client;
 using Gatto.Core.Commands;
+using Gatto.Core.Home;
 using Gatto.Core.Loop;
 using Gatto.Core.Tools;
 using Gatto.Core.Web;
@@ -17,6 +18,9 @@ public sealed class StagedRegistrations
     //the extension's one line of standing policy, null when it declared none (a load with a line and no tools is valid)
     public string? Policy { get; }
 
+    //the extension's one context provider, null when it registered none
+    public Func<ContextRequest, string?>? Context { get; }
+
     //the endpoints the extension contributes, by the name -e takes
     public IReadOnlyList<(string Name, EndpointConfig Config)> Endpoints { get; }
 
@@ -28,8 +32,10 @@ public sealed class StagedRegistrations
         IReadOnlyList<(string Evt, Func<HookPayload, Task> Handler)> hooks,
         string? policy,
         IReadOnlyList<(string Name, EndpointConfig Config)>? endpoints = null,
-        IReadOnlyList<(string Name, string Args, string Summary, Func<string, CancellationToken, Task<CommandAnswer>> Handler)>? commands = null)
+        IReadOnlyList<(string Name, string Args, string Summary, Func<string, CancellationToken, Task<CommandAnswer>> Handler)>? commands = null,
+        Func<ContextRequest, string?>? context = null)
     {
+        Context = context;
         Tools = tools;
         Hooks = hooks;
         Policy = policy;
@@ -42,7 +48,7 @@ public sealed class StagedRegistrations
 public sealed class GattoApi
 {
     //bump on any additive change to this surface, the extension cache hash includes the version so a host upgrade recompiles every .csx
-    public const string HostApiVersion = "10";
+    public const string HostApiVersion = "11";
 
     private static readonly Regex NameRx = new(@"\A[a-z0-9_]+\z", RegexOptions.Compiled);   //a dollar anchor also matches before a final newline
     private static readonly string[] ValidEvents = { "tool_call", "tool_result", "message_end", "session_summary" };
@@ -54,6 +60,8 @@ public sealed class GattoApi
     private List<(ITool Tool, bool ReadClass)> _tools = new();
     private List<(string Evt, Func<HookPayload, Task> Handler)> _hooks = new();
     private string? _policy;
+    private Func<ContextRequest, string?>? _context;
+    private readonly Func<SessionSeat?>? _session;
     private List<(string Name, EndpointConfig Config)> _endpoints = new();
     private List<(string Name, string Args, string Summary, Func<string, CancellationToken, Task<CommandAnswer>> Handler)> _commands = new();
 
@@ -75,8 +83,10 @@ public sealed class GattoApi
         Func<IUserPrompter?> prompter,
         Action<string> log,
         Func<string, JsonElement?>? configSection = null,
-        bool canAsk = false)
+        bool canAsk = false,
+        Func<SessionSeat?>? session = null)
     {
+        _session = session;
         Home = home;
         Cwd = cwd;
         Http = new GattoHttp(fetch);
@@ -143,6 +153,21 @@ public sealed class GattoApi
                 $"extension '{CurrentExtension}' policy line is {trimmed.Length} characters — the budget is {MaxPolicyLine}");
         _policy = trimmed;
     }
+
+    //the extension's one block of prefix text, read where the memory index is read and never per request. a second declaration fails the load
+    public void Context(Func<ContextRequest, string?> provider)
+    {
+        if (provider is null)
+            throw new InvalidOperationException($"extension '{CurrentExtension}' context provider must not be null");
+        if (_context is not null)
+            throw new InvalidOperationException(
+                $"extension '{CurrentExtension}' declares a second context provider, one is the budget");
+        _context = provider;
+    }
+
+    //the live session and its seat, read at each call, for a command and a hook. a script loads and an endpoint logs in before any seat exists
+    public SessionSeat Session => _session?.Invoke()
+        ?? throw new InvalidOperationException("Gatto.Session has no seat until the launch has picked its role, read it inside a command or a hook");
 
     //stage an endpoint the user selects with -e, its base URL without /v1 and each callback a seam core calls
     public void Endpoint(
@@ -214,6 +239,7 @@ public sealed class GattoApi
         _tools = new();
         _hooks = new();
         _policy = null;
+        _context = null;
         _endpoints = new();
         _commands = new();
     }
@@ -221,10 +247,11 @@ public sealed class GattoApi
     //hand back the stage and clear it, so the next load starts empty
     public StagedRegistrations TakeStaged()
     {
-        var staged = new StagedRegistrations(_tools, _hooks, _policy, _endpoints, _commands);
+        var staged = new StagedRegistrations(_tools, _hooks, _policy, _endpoints, _commands, _context);
         _tools = new();
         _hooks = new();
         _policy = null;
+        _context = null;
         _endpoints = new();
         _commands = new();
         return staged;

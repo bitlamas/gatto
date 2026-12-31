@@ -1,3 +1,5 @@
+using Gatto.Core.Client;
+
 namespace Gatto.Core.Session;
 
 //the words a resume tells the model, one line per changed source in a fixed order, and a context file by its path only
@@ -20,12 +22,27 @@ public static class ResumeUpdate
         foreach (var k in delta.SkillsAdded ?? []) lines.Add($"Skill added: {k.Name} ({k.Path}).");
         foreach (var k in delta.SkillsRemoved ?? []) lines.Add($"Skill removed: {k.Name} ({k.Path}).");
         foreach (var k in delta.SkillsChanged ?? []) lines.Add($"Skill changed: {k.Name} ({k.Path}).");
-        var policy = delta.PolicySet.Select(p => $"Extension policy for {p.Extension} is now: {p.Line}.")
+        var policy = delta.PolicySet.Select(PolicyLine)
             .Concat(delta.PolicyDropped.Select(e => $"Extension policy for {e} no longer applies.")).ToList();
         if (policy.Count > 0) lines.Add(string.Join(" ", policy));
         if (delta.RoleAppendChanged) lines.Add("The role instructions changed. The current text replaces the earlier one:\n" + (roleAppend ?? ""));
         if (delta.ModelAppendChanged) lines.Add("The model instructions changed. The current text replaces the earlier one:\n" + (modelAppend ?? ""));
+        //last, since a block is the longest of these and the one that changes most
+        foreach (var b in delta.BlocksSet ?? []) lines.Add(BlockLine(b));
+        foreach (var e in delta.BlocksDropped ?? []) lines.Add($"Context from extension {e} no longer applies. Its text above is out of date.");
         return string.Join("\n", lines);
+    }
+
+    private static string PolicyLine(PolicyMark p) => $"Extension policy for {p.Extension} is now: {p.Line}.";
+    private static string BlockLine(ContextBlockMark b) => $"Context from extension {b.Extension} changed. The current text replaces the earlier one:\n{b.Text}";
+
+    //the note taken apart for /context: what each extension put in it, and the rest of it
+    public static (IReadOnlyList<(string Extension, string Text)> Added, string Others) Split(SessionUpdate update)
+    {
+        var added = update.Sources.Policy.Select(p => (p.Extension, Text: PolicyLine(p)))
+            .Concat((update.Sources.Blocks ?? []).Select(b => (b.Extension, Text: BlockLine(b))))
+            .Where(a => update.Text.Contains(a.Text, StringComparison.Ordinal)).ToList();
+        return (added, added.Aggregate(update.Text, (rest, a) => rest.Replace(a.Text, "", StringComparison.Ordinal)));
     }
 
     private const string SentAgain = ": the conversation is sent again in full";
@@ -46,6 +63,7 @@ public static class ResumeUpdate
                 if (carried.PolicySet.Count + carried.PolicyDropped.Count > 0) items.Add("the extension policy");
                 if (carried.RoleAppendChanged) items.Add("the role instructions");
                 if (carried.ModelAppendChanged) items.Add("the model instructions");
+                items.AddRange((carried.BlocksSet ?? []).Select(b => b.Extension).Concat(carried.BlocksDropped ?? []).Select(e => $"the {e} context"));
                 return "told the model what changed: " + string.Join(", ", items);
             case ResumeReset.Tools: return $"the tool list changed ({string.Join(", ", decision.ToolChanges)})" + SentAgain;
             case ResumeReset.Model: return "the model changed" + SentAgain;

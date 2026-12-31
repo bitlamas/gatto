@@ -15,7 +15,7 @@ public class ContextReplayTests
     private static readonly ContextFigures Figures = new(65_536, 41_410, true, false, false, 0.8,
     [
         new("system prompt", ContextGroup.Prefix, 1_180), new("role", ContextGroup.Prefix, 210, "coder"),
-        new("user", ContextGroup.Messages, 1_350), new("reasoning", ContextGroup.Reasoning, 6_410),
+        new("ask_user.csx", ContextGroup.Extensions, 340), new("user", ContextGroup.User, 1_350), new("assistant", ContextGroup.Messages, 3_880), new("reasoning", ContextGroup.Reasoning, 6_410),
         new("tool results", ContextGroup.ToolResults, 18_940, "64"),
     ], new ContextCache(40_880, 222));
 

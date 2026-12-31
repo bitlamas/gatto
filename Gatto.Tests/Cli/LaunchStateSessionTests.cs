@@ -29,7 +29,7 @@ public class LaunchStateSessionTests : IDisposable
         var config = GattoConfig.Load(_home);
         var state = new LaunchState(new ParsedArgs("launch", null, null, "", false, false), config, _home, _cwd,
             Path.Combine(_home, "roles"), Path.Combine(_home, "models"), config.Endpoints, null, null, new WarningSink(_ => { }),
-            false, [], Gatto.Terminal.GlyphSet.Unicode, sessionOf: () => store.Identity.IdText);
+            false, [], Gatto.Terminal.GlyphSet.Unicode, sessionOf: () => store.Identity);
         var res = state.ResolveRole("generalist");
         state.Role = res.Role;
         state.Model = res.Model;
@@ -85,7 +85,8 @@ public class LaunchStateSessionTests : IDisposable
     private string HomeSkills => Path.Combine(_home, "skills");
 
     //a launch that commits through the helper every committing site uses, with the user's folder a temp one
-    private LaunchState Committed(SessionStore store, string configExtra = "", bool bare = false)
+    private LaunchState Committed(SessionStore store, string configExtra = "", bool bare = false,
+        List<(string Extension, Func<ContextRequest, string?> Provider)>? providers = null)
     {
         Directory.CreateDirectory(Path.Combine(_home, "roles"));
         File.WriteAllText(Path.Combine(_home, "roles", "generalist.json"), "{\"model\":\"test-model\"}");
@@ -96,7 +97,7 @@ public class LaunchStateSessionTests : IDisposable
         var config = GattoConfig.Load(_home);
         var state = new LaunchState(new ParsedArgs("launch", null, null, "", false, false), config, _home, _cwd,
             Path.Combine(_home, "roles"), Path.Combine(_home, "models"), config.Endpoints, null, null, new WarningSink(_ => { }),
-            false, [], Gatto.Terminal.GlyphSet.Unicode, bare: bare, sessionOf: () => store.Identity.IdText, profile: _profile);
+            false, [], Gatto.Terminal.GlyphSet.Unicode, bare: bare, sessionOf: () => store.Identity, contextProviders: providers, profile: _profile);
         var res = state.ResolveRole("generalist");
         state.Role = res.Role;
         state.Model = res.Model;
@@ -105,6 +106,23 @@ public class LaunchStateSessionTests : IDisposable
         state.ModelString = res.ModelString;
         state.Commit(res.Comp, res.Skills);
         return state;
+    }
+
+    //the flag the tools and the hooks of an extension read, so its block follows it at the next composition and its provider is not called while off
+    [Fact]
+    public void AN_EXTENSION_TURNED_OFF_IN_THE_SESSION_GIVES_NO_BLOCK_AT_THE_NEXT_COMPOSITION()
+    {
+        const string block = "NOTES BLOCK 3f1a";
+        var calls = 0;
+        var state = Committed(new SessionStore(_home, _cwd), providers: [("notes", _ => { calls++; return block; })]);
+        Assert.Contains(block, state.Comp.SystemText, StringComparison.Ordinal);
+
+        state.Armed.Set("notes", false);
+        Assert.DoesNotContain(block, state.RecomposeSystem().Text, StringComparison.Ordinal);
+        Assert.Equal(1, calls);
+
+        state.Armed.Set("notes", true);
+        Assert.Contains(block, state.RecomposeSystem().Text, StringComparison.Ordinal);
     }
 
     [Fact]

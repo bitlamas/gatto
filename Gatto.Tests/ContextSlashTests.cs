@@ -25,11 +25,11 @@ public class ContextSlashTests : IDisposable
         return sw.ToString();
     }
 
-    private static Gatto.Repl.Repl Repl(Func<ContextUsageState, ContextInputs>? inputs)
+    private static Gatto.Repl.Repl Repl(Func<ContextUsageState, ContextInputs>? inputs, Conversation? held = null)
     {
         var client = new FakeChatClient();
         var loop = new AgentLoop(client, new ToolRegistry(), new HookBus(), new TestToolContext(Path.GetTempPath()), "m");
-        return new Gatto.Repl.Repl(loop, new Conversation("sys"), "generalist", "m", null, client, null, 65_536, Path.GetTempPath(),
+        return new Gatto.Repl.Repl(loop, held ?? new Conversation("sys"), "generalist", "m", null, client, null, 65_536, Path.GetTempPath(),
             () => Composed.Text("sys"), _ => new RoleSwitchResult(false, "", null, null, "unused"),
             contextInputs: inputs);
     }
@@ -45,6 +45,24 @@ public class ContextSlashTests : IDisposable
         Assert.Contains("before the first request", output);
         Assert.Contains("system prompt", output);
         Assert.Contains("cache  no request yet", output);
+    }
+
+    //the loop still names the request of the session before, and a role's opening line is a reply nobody asked a model for
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_CONVERSATION_THAT_SENT_NOTHING_SHOWS_NOTHING_OF_THE_ONE_BEFORE(bool opened)
+    {
+        var held = new Conversation("sys");
+        if (opened) held.AddAssistant("hello there");
+        ChatMessage[] before = [new("system", "old"), new("user", new string('u', 4_000)), new("assistant", "yes")];
+        var output = await Feed(Repl(_ => new ContextInputs("m", "sys", [new ContextPartText("system prompt", ContextGroup.Prefix, new string('s', 400))],
+            [], [], new RequestShape([], null, null, ReasoningHistory.All, before), 65_536, null, 1.0, 5_000,
+            "{\"cache_n\":4000,\"prompt_n\":10}", new Usage(5_000, 10)), held), "/context");
+
+        Assert.Contains("before the first request", output);
+        Assert.Contains("cache  no request yet", output);
+        Assert.DoesNotContain("conversation", output);
     }
 
     [Fact]

@@ -1,10 +1,11 @@
 using System.Text.Json;
 using Gatto.Core.Client;
+using Gatto.Core.Session;
 
 namespace Gatto.Core.Loop;
 
-//the four groups /context draws the window in
-public enum ContextGroup { Prefix, Messages, Reasoning, ToolResults }
+//the groups /context draws the window in, the first two the prefix: what gatto and the user's files put there, and what extensions added
+public enum ContextGroup { Prefix, Extensions, User, Messages, Reasoning, ToolResults }
 
 //one part of a request with the text the server would read for it, the detail drawn after the label behind the glyph set's dot
 public sealed record ContextPartText(string Label, ContextGroup Group, string Text, string? Detail = null, int Pictures = 0);
@@ -25,15 +26,19 @@ public sealed record ContextFigures(
 //what the figures are built from: the composed prefix, the tools by source, the request last sent and the usage the loop measured
 public sealed record ContextInputs(
     string Model, string SystemText, IReadOnlyList<ContextPartText> SystemParts,
-    IReadOnlyList<ToolSpec> BuiltinTools, IReadOnlyList<ToolSpec> ExtensionTools,
+    IReadOnlyList<ToolSpec> BuiltinTools, IReadOnlyList<(string Extension, ToolSpec Tool)> ExtensionTools,
     RequestShape Shape, int? Window, double? AutoCompactAt, double Ratio, int? LastPromptTokens, string? LastTimings,
     Usage? LastUsage = null,
-    IReadOnlyList<int>? OfferedWindows = null);
+    IReadOnlyList<int>? OfferedWindows = null,
+    BaselineSources? Sources = null);   //what the session's own system message was composed from, which on a replay is not what this launch composed
 
 public static class ContextCount
 {
     //the label of what the template adds around the parts, only the exact path can know it
     public const string TemplateMarkup = "template markup";
+
+    //an extension's row by its file name, as /tools names it, so no extension can take the name of a part of gatto's own
+    public static string ExtensionLabel(string name) => name + ".csx";
 
     //exact through the counter when there is one and every call answers, else the estimate. it reads only its inputs, never the live conversation
     public static async Task<ContextFigures> BuildAsync(ContextInputs inputs, ITokenCounter? counter, CancellationToken ct)
@@ -62,7 +67,7 @@ public static class ContextCount
                 {
                     var markup = Math.Max(0, total - counted.Sum(c => c.Tokens));
                     counted.Insert(PrefixEnd(counted), new ContextPart(TemplateMarkup, ContextGroup.Prefix, markup));
-                    return new ContextFigures(inputs.Window, total, true, false, before, inputs.AutoCompactAt, counted, cache,
+                    return new ContextFigures(inputs.Window, total, true, false, before, inputs.AutoCompactAt, Ranked(counted), cache,
                         OfferedWindows: inputs.OfferedWindows);
                 }
             }
@@ -74,16 +79,15 @@ public static class ContextCount
         var sum = estimated.Sum(e => e.Tokens);
         var totalEstimate = before ? sum : inputs.LastPromptTokens ?? sum;
         return new ContextFigures(inputs.Window, totalEstimate, false, counter is not null, before, inputs.AutoCompactAt,
-            estimated, cache, OfferedWindows: inputs.OfferedWindows);
+            Ranked(estimated), cache, OfferedWindows: inputs.OfferedWindows);
     }
 
     //the prefix part by part, then the conversation as last sent by role, reasoning apart and tool results with their count
     internal static List<ContextPartText> Parts(ContextInputs inputs)
     {
-        var parts = new List<ContextPartText>(inputs.SystemParts);
+        var parts = inputs.SystemParts.ToList();
         parts.Add(new ContextPartText("tools", ContextGroup.Prefix, SpecsJson(inputs.BuiltinTools), $"{inputs.BuiltinTools.Count} built-in"));
-        if (inputs.ExtensionTools.Count > 0)
-            parts.Add(new ContextPartText("tools", ContextGroup.Prefix, SpecsJson(inputs.ExtensionTools), $"{inputs.ExtensionTools.Count} extensions"));
+        parts.AddRange(Extensions(inputs));
         if (inputs.Shape.LastSent is not { } sent) return parts;
 
         var chat = sent.Where(m => m.Role != "system").ToList();
@@ -94,7 +98,11 @@ public static class ContextCount
         var images = chat.Where(m => m.Role == "user" && m.By == ImageDelivery.By).ToList();
         var continues = chat.Where(m => m.Role == "user" && m.By == ContinueRecord.By).ToList();
         var typed = chat.Where(m => m.Role == "user" && m.Background is null && m.By is null).ToList();
-        parts.Add(new ContextPartText("user", ContextGroup.Messages, Join(typed.Select(m => m.Content)), Pictures: typed.Sum(m => m.Images?.Count ?? 0)));
+        parts.Add(new ContextPartText("user", ContextGroup.User, Join(typed.Select(Words)), Pictures: typed.Sum(m => m.Images?.Count ?? 0)));
+        //what a resume told the model rides the user's record and is not the user's words either, and what an extension added in it is on that extension's row
+        var notes = Notes(sent);
+        if (notes.Count > 0)
+            parts.Add(new ContextPartText("resume notes", ContextGroup.Messages, Join(notes.Select(n => n.Others)), $"{notes.Count}"));
         if (ends.Count > 0)
             parts.Add(new ContextPartText("background", ContextGroup.Messages, Join(ends.Select(m => m.Content)), $"{ends.Count}"));
         if (images.Count > 0)
@@ -109,6 +117,33 @@ public static class ContextCount
         parts.Add(new ContextPartText("reasoning", ContextGroup.Reasoning, Join(chat.Select(m => m.ReasoningContent))));
         parts.Add(new ContextPartText("tool results", ContextGroup.ToolResults, Join(tools.Select(m => m.Content)), $"{tools.Count}"));
         return parts;
+    }
+
+    //the typed text of a user record, the note a resume put ahead of it left out
+    private static string? Words(ChatMessage m) =>
+        m.Update is { } u && m.Content?.StartsWith(u.Text, StringComparison.Ordinal) == true ? m.Content[u.Text.Length..] : m.Content;
+
+    private static List<(IReadOnlyList<(string Extension, string Text)> Added, string Others)> Notes(IReadOnlyList<ChatMessage>? sent) =>
+        [.. (sent ?? []).Where(m => m.Update is not null).Select(m => ResumeUpdate.Split(m.Update!))];
+
+    //one part for each extension, its policy line, its text and its tools together. the first two are read from the session's own sources and its resume notes, so what the model still holds keeps its row when its extension failed or is gone
+    private static IEnumerable<ContextPartText> Extensions(ContextInputs inputs) =>
+        (inputs.Sources?.Policy ?? []).Select(p => (p.Extension, Text: p.Line))
+            .Concat((inputs.Sources?.Blocks ?? []).Select(b => (b.Extension, b.Text)))
+            .Concat(Notes(inputs.Shape.LastSent).SelectMany(n => n.Added))
+            .Concat(inputs.ExtensionTools.GroupBy(t => t.Extension, StringComparer.Ordinal)
+                .Select(g => (Extension: g.Key, Text: SpecsJson([.. g.Select(t => t.Tool)]))))
+            .GroupBy(p => p.Extension, StringComparer.Ordinal)
+            .Select(g => new ContextPartText(ExtensionLabel(g.Key), ContextGroup.Extensions, Join(g.Select(p => p.Text))));
+
+    //the extensions largest first, since the one that takes the most is the one looked for, and every other part keeps its place
+    private static List<ContextPart> Ranked(List<ContextPart> parts)
+    {
+        var at = parts.FindIndex(p => p.Group == ContextGroup.Extensions);
+        if (at < 0) return parts;
+        var ranked = parts.Where(p => p.Group == ContextGroup.Extensions)
+            .OrderByDescending(p => p.Tokens).ThenBy(p => p.Label, StringComparer.Ordinal).ToList();
+        return [.. parts.Take(at), .. ranked, .. parts.Skip(at + ranked.Count)];
     }
 
     //a picture has no text to tokenize, so its row carries the per-picture estimate on top of its line

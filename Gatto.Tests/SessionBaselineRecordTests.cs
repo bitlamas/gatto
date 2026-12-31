@@ -18,7 +18,8 @@ public sealed class SessionBaselineRecordTests : IDisposable
     private static BaselineSources Full() => new("2026-09-29", "- a fact\n- another",
         new List<ContextFileMark> { new(@"C:\proj\GATTO.md", "aa"), new(@"C:\proj\sub\GATTO.md", "bb") },
         new List<PolicyMark> { new("web_search", "use it \"quoted\"") }, "r1", "m1",
-        new List<SkillRowMark> { new("deploy", @"C:\home\skills\deploy\SKILL.md", "s1"), new("lint", @"C:\proj\.gatto\skills\lint\SKILL.md", "s2") });
+        new List<SkillRowMark> { new("deploy", @"C:\home\skills\deploy\SKILL.md", "s1"), new("lint", @"C:\proj\.gatto\skills\lint\SKILL.md", "s2") },
+        new List<ContextBlockMark> { new("notes", "line one\n\"line\" two"), new("zz", "b") });
 
     private static BaselineSources Bare() => new(null, null, new List<ContextFileMark>(), new List<PolicyMark>(), "r0", "m0");
 
@@ -30,7 +31,8 @@ public sealed class SessionBaselineRecordTests : IDisposable
     private static bool SameSources(BaselineSources a, BaselineSources b) =>
         a.Date == b.Date && a.Memory == b.Memory && a.ContextFiles.SequenceEqual(b.ContextFiles) && a.Policy.SequenceEqual(b.Policy)
         && a.RoleAppendSha256 == b.RoleAppendSha256 && a.ModelAppendSha256 == b.ModelAppendSha256
-        && (a.Skills ?? []).SequenceEqual(b.Skills ?? []);
+        && (a.Skills ?? []).SequenceEqual(b.Skills ?? [])
+        && (a.Blocks ?? []).SequenceEqual(b.Blocks ?? []);
 
     private static void AssertSame(SessionBaseline expected, SessionBaseline? actual)
     {
@@ -69,7 +71,7 @@ public sealed class SessionBaselineRecordTests : IDisposable
         var bare = Baseline(Bare(), new ThinkingMark(null, null));
         AssertSame(bare, RoundTrip(bare));
         var line = SessionStore.ChatJson(new ChatMessage("system", "sys"), null, bare);
-        foreach (var absent in new[] { "\"level\"", "\"body\"", "\"date\"", "\"memory\"", "\"skills\"" })
+        foreach (var absent in new[] { "\"level\"", "\"body\"", "\"date\"", "\"memory\"", "\"skills\"", "\"blocks\"" })
             Assert.DoesNotContain(absent, line, StringComparison.Ordinal);
     }
 
@@ -80,6 +82,24 @@ public sealed class SessionBaselineRecordTests : IDisposable
         var empty = Bare() with { Skills = [] };
         Assert.DoesNotContain("\"skills\"", SessionStore.ChatJson(new ChatMessage("system", "sys"), null, Baseline(empty)), StringComparison.Ordinal);
         var back = RoundTrip(Baseline(Full()))!;
+        Assert.Equal(Full().Skills, back.Sources.Skills);
+    }
+
+    [Fact]
+    public void BLOCKS_ROUND_TRIP_AND_AN_EMPTY_LIST_WRITES_NO_ARRAY()
+    {
+        var empty = Bare() with { Blocks = [] };
+        Assert.DoesNotContain("\"blocks\"", SessionStore.ChatJson(new ChatMessage("system", "sys"), null, Baseline(empty)), StringComparison.Ordinal);
+        Assert.Equal(Full().Blocks, RoundTrip(Baseline(Full()))!.Sources.Blocks);
+    }
+
+    //a session from before the field resumes as one that saw no block, never as one with no baseline
+    [Fact]
+    public void A_RECORD_FROM_BEFORE_THE_FIELD_READS_AS_NO_BLOCK()
+    {
+        var back = RoundTrip(Baseline(Full() with { Blocks = null }));
+        Assert.NotNull(back);
+        Assert.Null(back!.Sources.Blocks);
         Assert.Equal(Full().Skills, back.Sources.Skills);
     }
 

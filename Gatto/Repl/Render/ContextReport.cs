@@ -8,10 +8,12 @@ namespace Gatto.Repl.Render;
 //the /context screen: a header, the source of the counts, one bar of the window by group, the auto-compaction mark, a table of every part and the cache line
 public static class ContextReport
 {
-    //the colours of the four groups and of the free cells
+    //the colours of the groups and of the free cells, an extension's apart from the rest of the prefix and the user's own the accent
     private static RgbColor GroupColour(ContextGroup g) => g switch
     {
         ContextGroup.Prefix => Theme.ContextPrefix,
+        ContextGroup.Extensions => Theme.ContextExtension,
+        ContextGroup.User => Theme.Accent,
         ContextGroup.Messages => Theme.Bright,
         ContextGroup.Reasoning => Theme.ContextReasoning,
         _ => Theme.ToolArgs,
@@ -49,7 +51,7 @@ public static class ContextReport
         if (Offered(f, window) is { } offered) rows.Add(new ReportLine().Add(offered, theme, Theme.Dim).Indent(2));
         rows.Add(new Row("", ""));
 
-        var groups = new[] { ContextGroup.Prefix, ContextGroup.Messages, ContextGroup.Reasoning, ContextGroup.ToolResults };
+        var groups = Enum.GetValues<ContextGroup>();   //declared in the order the bar draws them
         int Sum(ContextGroup grp) => f.Parts.Where(p => p.Group == grp).Sum(p => p.Tokens);
         if (window > 0)
         {
@@ -76,19 +78,20 @@ public static class ContextReport
         ReportLine Header(string label, int n) => new ReportLine().Add(PadR(label, 24), theme, Theme.Bright, bold: true)
             .Add(PadL(Num(n), 8), theme, Theme.Bright, bold: true).Add(PadL(Pct(n), 8), theme, Theme.Dim);
         ReportLine Item(string swatch, RgbColor colour, string label, int n, bool exactNumber = false) => new ReportLine()
-            .Add(swatch + " ", theme, colour).Add(PadR(label, 22), theme, null)
+            .Add(swatch + " ", theme, colour).Add(PadR(TermText.TruncateCells(label, 22, g), 22), theme, null)   //cut at the column, or a long name moves its numbers and the table beside it
             .Add(PadL(exactNumber ? N(n) : Num(n), 8), theme, Theme.Bright).Add(PadL(Pct(n), 8), theme, Theme.Dim);
         string Label(ContextPart p) => p.Detail is null ? p.Label : p.Label + sep + p.Detail;
 
-        var prefix = Sum(ContextGroup.Prefix);
-        var conversation = f.Parts.Where(p => p.Group != ContextGroup.Prefix).Sum(p => p.Tokens);
+        static bool InPrefix(ContextPart p) => p.Group is ContextGroup.Prefix or ContextGroup.Extensions;
+        var prefix = f.Parts.Where(InPrefix).Sum(p => p.Tokens);
+        var conversation = f.Parts.Where(p => !InPrefix(p)).Sum(p => p.Tokens);
         var left = new List<ReportLine> { Header("prefix", prefix) };
-        left.AddRange(f.Parts.Where(p => p.Group == ContextGroup.Prefix).Select(p => Item(g.Swatch, GroupColour(p.Group), Label(p), p.Tokens)));
+        left.AddRange(f.Parts.Where(InPrefix).Select(p => Item(g.Swatch, GroupColour(p.Group), Label(p), p.Tokens)));
         var right = new List<ReportLine>();
         if (!f.BeforeFirstRequest)
         {
             right.Add(Header("conversation", conversation));
-            right.AddRange(f.Parts.Where(p => p.Group != ContextGroup.Prefix).Select(p => Item(g.Swatch, GroupColour(p.Group), Label(p), p.Tokens)));
+            right.AddRange(f.Parts.Where(p => !InPrefix(p)).Select(p => Item(g.Swatch, GroupColour(p.Group), Label(p), p.Tokens)));
         }
         if (window > 0)
         {
