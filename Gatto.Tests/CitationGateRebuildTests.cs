@@ -31,7 +31,7 @@ public sealed class CitationGateRebuildTests : IDisposable
         var child = Call("c", "run_agent", "{}");
         return
         [
-            new("system", "GATTO.md names https://a.example/head\n\n" + Compactor.ContextMarker + "old.jsonl)\n\nsummary https://a.example/summary"),
+            new("system", "GATTO.md names https://a.example/head\n\n" + Compactor.SessionLine("5e55") + "\n\n" + Compactor.ContextMarker + "old.jsonl)\n\nsummary https://a.example/summary"),
             new("assistant", "start at https://a.example/opening"),
             new("user", "look at https://a.example/typed"),
             new("assistant", null, [write]),

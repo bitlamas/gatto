@@ -353,7 +353,7 @@ public class EndToEndTests : IDisposable
         //the seed session is compacted. the --continue run recomposes the system fresh, so the stored summary block must be appended again or the model loses its history
         var store = new Gatto.Core.Session.SessionStore(_home, _cwd);
         var seed = new Gatto.Core.Session.Conversation(
-            "BASE SYSTEM\n\n" + Gatto.Core.Loop.Compactor.BuildContext("THE OLD SUMMARY LINE", "old.jsonl", null));
+            "BASE SYSTEM\n\n" + Gatto.Core.Loop.Compactor.SessionLine("5e55") + "\n\n" + Gatto.Core.Loop.Compactor.BuildContext("THE OLD SUMMARY LINE", "old.jsonl", null));
         seed.AddUser("post-compact question");
         seed.AddAssistant("post-compact answer");
         store.Save(seed);
@@ -374,9 +374,9 @@ public class EndToEndTests : IDisposable
     }
 
     [Fact]
-    public async Task Continue_after_compact_slices_the_LAST_marker_not_an_earlier_lookalike()
+    public async Task Continue_after_compact_slices_the_marker_under_the_session_line_not_a_lookalike()
     {
-        //the real block is always last, so slice from the last marker (an earlier match would pull its tail into the slice)
+        //the real block stands right under the session line, so the slice opens there and a marker quoted above it is left alone
         await using var server = new FakeOpenAiServer();
         Environment.SetEnvironmentVariable("GATTO_HOME", _home);
         Environment.CurrentDirectory = _cwd;
@@ -387,7 +387,7 @@ public class EndToEndTests : IDisposable
         var store = new Gatto.Core.Session.SessionStore(_home, _cwd);
         var fakeEarlier = Gatto.Core.Loop.Compactor.ContextMarker + "FAKE)\n\nLOOKALIKE FROM A GATTO.MD\n\n";
         var seed = new Gatto.Core.Session.Conversation(
-            "BASE\n\n" + fakeEarlier + Gatto.Core.Loop.Compactor.BuildContext("REAL SUMMARY LINE", "real.jsonl", null));
+            "BASE\n\n" + fakeEarlier + Gatto.Core.Loop.Compactor.SessionLine("5e55") + "\n\n" + Gatto.Core.Loop.Compactor.BuildContext("REAL SUMMARY LINE", "real.jsonl", null));
         seed.AddUser("q");
         seed.AddAssistant("a");
         store.Save(seed);

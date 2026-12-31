@@ -28,9 +28,15 @@ public sealed partial class Repl
     {
         var held = convo.MessagesSnapshot();
         var own = inputs with { SystemText = held.FirstOrDefault(m => m.Role == "system")?.Content ?? inputs.SystemText, Sources = convo.Baseline?.Sources };
-        //a role's opening line is an assistant record no request carried
-        return held.Any(m => m.Role is not ("system" or "assistant")) ? own
-            : own with { Shape = own.Shape with { LastSent = null }, LastTimings = null, LastUsage = null };
+        static bool Turn(ChatMessage m) => m.Role is not ("system" or "assistant");   //a role's opening line is an assistant record no request carried
+        if (own.Shape.LastSent is not null && held.Any(Turn)) return own;
+        own = own with { Shape = own.Shape with { LastSent = null }, LastTimings = null, LastUsage = null };
+        //the note of a resume rides the first message typed, so it is counted as that message
+        IReadOnlyList<ChatMessage> waiting = convo.PendingUpdate is { } note ? [.. held, new ChatMessage("user", "", Update: note)] : held;
+        if (!waiting.Any(Turn)) return own;
+        //the results the last session's requests cut stay cut. a further cut is decided when a request goes out
+        var loaded = ContextBudget.ShapeReasoning(ContextBudget.ShapeUpdates(waiting), own.Shape.ReasoningHistory);
+        return own with { Loaded = ContextBudget.Apply(loaded, own.Window, loaded.Count, _usageState.Ratio, _usageState.ElidedThrough, extend: false).Messages };
     }
 
     internal const string ContextUnavailable = "context figures are unavailable in this session";
@@ -951,7 +957,7 @@ public sealed partial class Repl
         thinkingName = result.ThinkingName;   //null when the new model has no map, the chip hides
         thinkingToggle = result.ThinkingIsToggle;   //a /model switch can change the reasoning shape (binary or levels)
         thinkingUnavailable = result.ThinkingIsUnavailable;
-        if (result.SystemText is not null) convo.ReplaceSystem(result.SystemText, result.Baseline);
+        if (result.SystemText is not null) convo.ReplaceSystem(Compactor.KeepSummary(result.SystemText, convo.SystemText), result.Baseline);
         else if (result.Baseline is not null) convo.MoveBaseline(result.Baseline);   //same text, new baseline, so the record names the model now in use
         _usageState.Clear();   //the old reading describes a conversation and model pairing that is gone
         //after the switch, so the level lands on the new model, and through the one seam that keeps the chip and the thinking mark true

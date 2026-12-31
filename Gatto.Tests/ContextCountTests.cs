@@ -230,6 +230,34 @@ public class ContextCountTests
         public Task<ToolResult> ExecuteAsync(JsonElement args, IToolContext ctx, CancellationToken ct) => Task.FromResult(new ToolResult("ok"));
     }
 
+    private static readonly string Compacted = "sys text\n\n" + Compactor.SessionLine("5e55") + "\n\n" + Compactor.BuildContext(new string('c', 800), "old.jsonl", null);
+
+    //the summary sits in the system message and is what the conversation became, so it leads the conversation's rows and the estimate counts it
+    [Fact]
+    public async Task The_compact_summary_has_its_row_before_and_after_the_first_request()
+    {
+        var before = await ContextCount.BuildAsync(Inputs(null) with { SystemText = Compacted }, null, default);
+        var after = await ContextCount.BuildAsync(Inputs([new("system", Compacted), .. Sent.Skip(1)]) with { SystemText = Compacted }, null, default);
+
+        foreach (var f in new[] { before, after })
+        {
+            var row = Assert.Single(f.Parts, p => p.Label == ContextCount.CompactSummary);
+            Assert.Equal(ContextGroup.Messages, row.Group);
+            Assert.InRange(row.Tokens, 200, 225);
+            Assert.Same(row, f.Parts.First(p => p.Group is not (ContextGroup.Prefix or ContextGroup.Extensions)));
+        }
+        Assert.Equal(before.Parts.Sum(p => p.Tokens), before.Total);
+    }
+
+    //the figures are of the request last sent, so a prompt composed since then adds no row to them
+    [Fact]
+    public async Task A_summary_the_last_request_did_not_carry_has_no_row()
+    {
+        var f = await ContextCount.BuildAsync(Inputs(Sent) with { SystemText = Compacted }, null, default);
+
+        Assert.DoesNotContain(f.Parts, p => p.Label == ContextCount.CompactSummary);
+    }
+
     //the composition names each block by its source, the parts /context counts
     [Fact]
     public void The_composition_splits_its_system_text_by_source()

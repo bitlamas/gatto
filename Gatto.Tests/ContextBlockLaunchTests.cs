@@ -451,6 +451,113 @@ public sealed partial class ContextBlockLaunchTests : IDisposable
         Assert.Equal(stored[stored.LastIndexOf(Compactor.ContextMarker, StringComparison.Ordinal)..], system[system.LastIndexOf(Compactor.ContextMarker, StringComparison.Ordinal)..]);
     }
 
+    private static string SummaryIn(string system) => system[system.LastIndexOf(Compactor.ContextMarker, StringComparison.Ordinal)..];
+
+    //the summary is all the model has of what came before, so a switch that composes the prompt again keeps it at the end, one time
+    [Theory]
+    [InlineData("/role helper", "gatto/test-model/helper")]
+    [InlineData("/model next-model", "gatto/next-model/default")]
+    public async Task A_SWITCH_AFTER_A_COMPACT_KEEPS_THE_SUMMARY(string line, string seat)
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        var port = new Uri(server.BaseUrl).Port;
+        WriteModel("test-model", port, ",\"auto_serve\":false");
+        WriteModel("next-model", port, ",\"auto_serve\":false");
+
+        await Compacting(server, ("one", null), ("/compact", null), ("two", null), (line, null), ("three", null), (line, null), ("four", null));
+
+        var held = SystemOf(server.RequestBodies.First(b => LastUser(b) == "two"));
+        Assert.Contains("Immediate next step: go on.", SummaryIn(held), StringComparison.Ordinal);
+        foreach (var asked in new[] { "three", "four" })
+        {
+            var system = SystemOf(server.RequestBodies.First(b => LastUser(b) == asked));
+            Assert.Equal(seat, SeatIn(BlockOf(system)));
+            Assert.Equal(SummaryIn(held), SummaryIn(system));
+            Assert.Equal(1, Times(system, Compactor.ContextMarker));
+        }
+    }
+
+    //the compacted conversation holds no message yet and it is not a new one, so the role switched to does not greet
+    [Fact]
+    public async Task A_ROLE_SWITCHED_TO_RIGHT_AFTER_A_COMPACT_DOES_NOT_OPEN_THE_CONVERSATION()
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        File.WriteAllText(Path.Combine(_home, "roles", "greeter.json"),
+            """{"description":"greets","tools":["shell"],"turns":3,"append":"You are greeter.","first_message":"good day to you"}""");
+
+        var (stdout, _) = await Compacting(server, ("one", null), ("/compact", null), ("/role greeter", null), ("two", null));
+
+        var last = server.RequestBodies[^1];
+        Assert.Contains("You are greeter.", SystemOf(last), StringComparison.Ordinal);
+        Assert.Contains("Immediate next step: go on.", SummaryIn(SystemOf(last)), StringComparison.Ordinal);
+        Assert.DoesNotContain("good day to you", last.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("good day to you", stdout, StringComparison.Ordinal);
+    }
+
+    //a project file that writes about the marker is no summary, wherever it puts it, so a switch does not carry the rest of the old prompt along
+    [Theory]
+    [InlineData("the block opens with `", "` and a path")]
+    [InlineData("an old one\n\n", "old.jsonl)")]
+    public async Task A_SWITCH_IN_A_PROJECT_THAT_QUOTES_THE_MARKER_CARRIES_NOTHING(string ahead, string behind)
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        File.WriteAllText(Path.Combine(_cwd, "GATTO.md"), $"{ahead}{Compactor.ContextMarker}{behind}\n\nquoted once 77aa\n");
+
+        var (stdout, _) = await InTheLoop(server, 2, ("one", null), ("/role helper", null), ("two", null), ("/context", null));
+
+        var system = SystemOf(server.RequestBodies[^1]);
+        Assert.Contains("You are helper.", system, StringComparison.Ordinal);
+        Assert.Equal(1, Times(system, "quoted once 77aa"));
+        Assert.Equal(1, Times(system, Compactor.ContextMarker));
+        Assert.DoesNotContain(ContextCount.CompactSummary, stdout, StringComparison.Ordinal);
+    }
+
+    //the summary and the exchange kept with it can hold the marker too, and all of the block stays, from its own opening on
+    [Fact]
+    public async Task A_SWITCH_KEEPS_A_SUMMARY_THAT_QUOTES_THE_MARKER_WHOLE()
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        for (var i = 0; i < 5; i++)
+            server.Enqueue(Answer($"Task / goal: go.\\n\\nImmediate next step: go on.\\n\\n{Compactor.ContextMarker}old.jsonl)\\n\\nquoted 88bb"));
+
+        await InTheLoop(server, 0, ("one", null), ("/compact", null), ("two", null), ("/role helper", null), ("three", null));
+
+        static string Block(string system) => system[system.IndexOf(Compactor.ContextMarker, StringComparison.Ordinal)..];
+        var held = Block(SystemOf(server.RequestBodies.First(b => LastUser(b) == "two")));
+        Assert.Equal(3, Times(held, Compactor.ContextMarker));
+        Assert.Equal(held, Block(SystemOf(server.RequestBodies.First(b => LastUser(b) == "three"))));
+    }
+
+    //a new conversation starts from nothing, the summary of the one before included
+    [Fact]
+    public async Task NEW_AFTER_A_COMPACT_DROPS_THE_SUMMARY()
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+
+        await Compacting(server, ("one", null), ("/compact", null), ("/new", null), ("/role helper", null), ("two", null));
+
+        Assert.DoesNotContain(Compactor.ContextMarker, SystemOf(server.RequestBodies[^1]), StringComparison.Ordinal);
+    }
+
+    //the summary is the conversation that is left, so it has a row at once and keeps it after a request and a switch
+    [Fact]
+    public async Task CONTEXT_AFTER_A_COMPACT_HAS_A_ROW_FOR_THE_SUMMARY()
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+
+        var (stdout, _) = await Compacting(server, ("one", null), ("/context", null), ("/compact", null), ("/context", null), ("two", null), ("/context", null),
+            ("/role helper", null), ("/context", null), ("/new", null), ("/context", null));
+
+        var screens = ScreenHead().Split(stdout).Skip(1).ToList();
+        Assert.Equal([false, true, true, true, false], screens.Select(s => s.Contains(ContextCount.CompactSummary, StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task CONTEXT_SHOWS_WHAT_THE_EXTENSION_ADDS_ON_ITS_OWN_ROW()
     {
@@ -494,6 +601,7 @@ public sealed partial class ContextBlockLaunchTests : IDisposable
         await Launch(["--continue"], [("/context", null), ("/quit", null)]);
 
         Assert.Contains(new string('t', 2_000), server.InputTokensRaw!, StringComparison.Ordinal);
+        Assert.Contains("\"one\"", server.InputTokensRaw!, StringComparison.Ordinal);
     }
 
     //a text that came after the session began rides a user record, and it is still the extension's, so its row holds it
@@ -553,6 +661,71 @@ public sealed partial class ContextBlockLaunchTests : IDisposable
     //the count /context printed on the extension's row, past the mark of an estimate, which differs between the two glyph sets
     private static int Row(string stdout) =>
         int.Parse(RowTokens().Match(Assert.Single(stdout.Split('\n'), l => l.Contains(" zz_block.csx ", StringComparison.Ordinal))).Groups[1].Value.Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture);
+
+    //the turns a resume loaded ride the next request, so the screen counts them before the first message, beside what a compaction left
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CONTEXT_BEFORE_THE_FIRST_MESSAGE_OF_A_RESUME_COUNTS_THE_LOADED_TURNS(bool compacted)
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        (string, Action?)[] compact = compacted ? [("one", null), ("/compact", null)] : [];
+        await Compacting(server, [.. compact, (new string('w', 3_000), null)]);
+
+        var (stdout, _) = await Launch(["--continue"], [("/context", null), ("/quit", null)]);
+
+        Assert.Contains("before the first request", stdout, StringComparison.Ordinal);
+        Assert.InRange(CountOn("user", stdout), 740, 1_000);
+        Assert.Equal(compacted, stdout.Contains(ContextCount.CompactSummary, StringComparison.Ordinal));
+    }
+
+    //the note a resume holds for the first message is as sure to be sent as the turns are, so it is counted while it waits
+    [Fact]
+    public async Task CONTEXT_COUNTS_A_RESUME_NOTE_THAT_WAITS_FOR_THE_FIRST_MESSAGE()
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        File.WriteAllText(Source, "short");
+        await OneShot(server, "one");
+        File.WriteAllText(Source, new string('n', 3_000));
+
+        var (stdout, _) = await Launch(["--continue"], [("/context", null), ("/quit", null)]);
+        (server.InputTokens, server.TokenizeCount) = (900, t => t.Length / 4);
+        await Launch(["--continue"], [("/context", null), ("/quit", null)]);
+
+        Assert.Contains("before the first request", stdout, StringComparison.Ordinal);
+        Assert.Contains("resume notes", stdout, StringComparison.Ordinal);
+        Assert.True(Row(stdout) >= 750, stdout);
+        using var counted = JsonDocument.Parse(server.InputTokensRaw!);
+        Assert.Contains(new string('n', 3_000), LastUser(counted.RootElement), StringComparison.Ordinal);
+    }
+
+    //what the last session's requests went out without stays cut in the next one, so the screen does not count it whole
+    [Fact]
+    public async Task CONTEXT_ON_A_RESUME_COUNTS_A_RESULT_AS_THE_LAST_SESSION_CUT_IT()
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        var seed = new Gatto.Core.Session.Conversation("sys");
+        seed.AddUser("read it");
+        seed.AddAssistant("", [new Gatto.Core.Client.ToolCall("c1", "read_file", "{}")]);
+        seed.AddToolResult("c1", new Gatto.Core.Tools.ToolResult(new string('t', 12_000)));
+        seed.AddAssistant("done", shape: new Gatto.Core.Client.ShapeMark(4, 1.0));
+        new Gatto.Core.Session.SessionStore(_home, _cwd).Save(seed);
+
+        var (stdout, _) = await Launch(["--continue"], [("/context", null), ("/quit", null)]);
+
+        Assert.InRange(CountOn(@"tool results \S 1", stdout), 10, 600);
+    }
+
+    //the count on the row with this label, past its swatch and the mark of an estimate, which differ between the two glyph sets
+    private static int CountOn(string label, string stdout) =>
+        int.Parse(Regex.Match(stdout, $@"\S {label}\s+\D?([\d,]+)\s+[\d.]+%").Groups[1].Value.Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture);
+
+    //the opening of one /context screen, its dot left open since the two glyph sets differ in it
+    [GeneratedRegex(@"context \S [\d,]+ of ")]
+    private static partial Regex ScreenHead();
 
     [GeneratedRegex(@"zz_block\.csx\s+\D?([\d,]+)")]
     private static partial Regex RowTokens();

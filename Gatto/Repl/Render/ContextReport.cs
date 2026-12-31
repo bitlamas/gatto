@@ -88,7 +88,7 @@ public static class ContextReport
         var left = new List<ReportLine> { Header("prefix", prefix) };
         left.AddRange(f.Parts.Where(InPrefix).Select(p => Item(g.Swatch, GroupColour(p.Group), Label(p), p.Tokens)));
         var right = new List<ReportLine>();
-        if (!f.BeforeFirstRequest)
+        if (!f.BeforeFirstRequest || f.Parts.Any(p => !InPrefix(p)))   //a compacted conversation holds its summary before it sends anything
         {
             right.Add(Header("conversation", conversation));
             right.AddRange(f.Parts.Where(p => !InPrefix(p)).Select(p => Item(g.Swatch, GroupColour(p.Group), Label(p), p.Tokens)));

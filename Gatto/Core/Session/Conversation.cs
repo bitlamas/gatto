@@ -93,6 +93,9 @@ public sealed class Conversation
     //each message keeps the Ts it was parsed with, so resumed history holds its original times
     public void Load(IEnumerable<ChatMessage> messages) { lock (_write) _messages.AddRange(messages); }
 
+    //the system text the next request leads with, null before one is set
+    public string? SystemText { get { lock (_write) return _messages.Count > 0 && _messages[0].Role == "system" ? _messages[0].Content : null; } }
+
     //re-seed the composed prompt, replacing the system message at index 0 or inserting one there
     public void ReplaceSystem(string text, SessionBaseline? baseline)
     {

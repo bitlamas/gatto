@@ -1472,10 +1472,7 @@ public static class GattoApp
                     //a reset leads with the launch's own composition and its sources, one sequence above the stored one
                     state.BaselineSeq = (stored?.Seq ?? 0) + 1;
                     var fresh = convo.Baseline! with { Seq = state.BaselineSeq };
-                    //the last marker, a GATTO.md that documents it can put an earlier one in the system prompt
-                    var idx = priorSystem?.LastIndexOf(Compactor.ContextMarker, StringComparison.Ordinal) ?? -1;
-                    //re-append the compaction block, the fresh system dropped it and the model resumes with no context behind the lead
-                    convo.ReplaceSystem(idx >= 0 ? state.Comp.SystemText + "\n\n" + priorSystem![idx..] : state.Comp.SystemText, fresh);
+                    convo.ReplaceSystem(Compactor.KeepSummary(state.Comp.SystemText, priorSystem), fresh);
                 }
 
                 var decided = Stopwatch.GetTimestamp();

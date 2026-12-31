@@ -108,6 +108,17 @@ public class ContextReportTests
         Assert.DoesNotContain(rows, r => r.Contains("conversation"));
     }
 
+    [Fact]
+    public void Before_the_first_request_after_a_compact_the_conversation_is_the_summary()
+    {
+        var parts = Sample().Parts.Where(p => p.Group is ContextGroup.Prefix or ContextGroup.Extensions).Append(new(ContextCount.CompactSummary, ContextGroup.Messages, 900)).ToList();
+        var rows = Visible(Sample() with { BeforeFirstRequest = true, Parts = parts, Total = 11_730 }, 120);
+
+        var head = rows.FindIndex(r => r.Contains("conversation", StringComparison.Ordinal));
+        Assert.Contains("900", rows[head], StringComparison.Ordinal);
+        Assert.Contains(ContextCount.CompactSummary, rows[head + 1], StringComparison.Ordinal);
+    }
+
     //no request has run, so no endpoint was asked for cache figures yet. the not-reported line is for a request that carried none
     [Fact]
     public void Before_the_first_request_the_cache_line_says_no_request_yet()

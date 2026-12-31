@@ -310,6 +310,11 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
     //opens a BuildContext block, --continue greps the prior system for this marker so a compacted session keeps its summary on resume
     public const string ContextMarker = "## Previous session summary (compacted from ";
 
+    private const string SessionLineOpening = "This is session ";
+
+    //the line every composed prompt of a session closes with, so what a compaction appends stands right under it
+    public static string SessionLine(string id) => SessionLineOpening + id + ".";
+
     //the opening both directives share, up to the words each continues in its own way
     private const string DirectiveOpen =
         "[Session was compacted mid-task. The summary in the system context is authoritative: facts, " +
@@ -374,6 +379,22 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
     public static TurnSoFar PromptOnly(string prompt, Conversation convo) =>
         new(prompt, [], convo.Messages.LastOrDefault(m => m.Role == "user")?.Images);
 
+    //the compaction block a system text ends with, null when it holds none. only the marker right under the session line is gatto's own, a project file or the summary itself can quote another
+    public static string? SummaryIn(string? systemText)
+    {
+        const string opening = "\n\n" + ContextMarker;
+        for (var at = systemText?.IndexOf(opening, StringComparison.Ordinal) ?? -1; at >= 0; at = systemText!.IndexOf(opening, at + 1, StringComparison.Ordinal))
+        {
+            var above = systemText.AsSpan(0, at);
+            if (above[(above.LastIndexOf('\n') + 1)..].StartsWith(SessionLineOpening, StringComparison.Ordinal)) return systemText![(at + 2)..];
+        }
+        return null;
+    }
+
+    //a prompt composed again for the same conversation ends with the block the one before it held, or the model loses all that was compacted
+    public static string KeepSummary(string composed, string? before) =>
+        SummaryIn(before) is { } summary ? composed + "\n\n" + summary : composed;
+
     //the labeled block a fresh session leads with, composed into the system text rather than added as messages
     public static string BuildContext(string summary, string oldSessionFile, (string User, string Assistant)? lastExchange)
     {
@@ -398,7 +419,7 @@ public sealed class Compactor(IChatClient client, string model, RequestShape? sh
         summary = MemoryPiggyback.Extract(summary).StrippedSummary;
         var oldPath = sessions?.CurrentPath;                 //read before StartSuccessor, which clears the path
         sessions?.StartSuccessor();                          //later saves open a new file of the same session, so the old transcript is left alone
-        //the compact block must stay the final append, --continue slices from the last ContextMarker to the end when it grafts a session
+        //the compact block must stay the final append, --continue slices from its marker to the end when it grafts a session
         var composed = recompose();                          //a fresh read of the context files on disk, so the prompt matches what is there now
         var systemText = composed.Text + "\n\n" + BuildContext(summary, oldPath ?? "(unsaved session)", lastExchange: null);
         //the continuation keeps this turn's images, they are the material of the task being continued rather than history that becomes text

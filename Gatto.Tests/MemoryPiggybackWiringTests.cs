@@ -333,7 +333,7 @@ ow.png", 10, "nowsha", "image/png");
     [Fact]
     public async Task ManualCompact_TheCompactBlockIsAppendedAfterTheMemoryBlock()
     {
-        //resuming with --continue slices from the last Compactor.ContextMarker. a block appended after that marker is swallowed, so the compact block goes last
+        //resuming with --continue slices from the Compactor.ContextMarker under the session line. a block appended after that marker is swallowed, so the compact block goes last
         var fx = NewFixture(SummaryWith("- a fact"), recomposed: RecomposedWithMemory);
 
         Assert.True(await fx.Repl.HandleCompactAsync(new RecordingObserver(), CancellationToken.None));

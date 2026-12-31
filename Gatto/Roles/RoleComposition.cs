@@ -132,7 +132,7 @@ public static class RoleComposition
         //after the index and before the session line
         foreach (var b in blocks) labelled.Add((null, null, b.Text));
         //last, so a second session in the same project re-reads this line and not the head before it. a raw role keeps it, it serves the user's tooling
-        if (sessionId is { Length: > 0 }) labelled.Add(("session", null, $"This is session {sessionId}."));
+        if (sessionId is { Length: > 0 }) labelled.Add(("session", null, Gatto.Core.Loop.Compactor.SessionLine(sessionId)));
         var systemText = string.Join("\n\n", labelled.Select(p => p.Text));
         //one part per source in first-seen order, the blocks of a source joined as the prompt joins them
         var systemParts = labelled.Where(p => p.Label is not null).GroupBy(p => p.Label!)

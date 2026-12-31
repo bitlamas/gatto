@@ -418,8 +418,10 @@ public sealed partial class Repl(
         var result = switchRole(arg);
         if (result.Success)
         {
-            convo.ReplaceSystem(result.SystemText!, result.Baseline);
+            var compacted = Compactor.SummaryIn(convo.SystemText) is not null;
+            convo.ReplaceSystem(Compactor.KeepSummary(result.SystemText!, convo.SystemText), result.Baseline);
             convo.SetGattoRole(result.RoleName);
+            if (compacted) return result;   //it goes on from its summary, so no role opens it again
             //a conversation holding only an opening carried no request, so the role switched to opens it afresh
             if (convo.Messages.Skip(1).All(m => m.Role == "assistant")) convo.TruncateTo(1);
             return result with { Opened = SeedFirstMessage(convo, result.FirstMessage) };

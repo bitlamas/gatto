@@ -113,7 +113,7 @@ public sealed class SeenLinksTests
     {
         var gate = Gate();
 
-        gate.OnShown(new ChatMessage("system", "GATTO.md says https://a.example/head\n\n" + Compactor.ContextMarker + "old.jsonl)\n\nthe summary cites https://a.example/summary"));
+        gate.OnShown(new ChatMessage("system", "GATTO.md says https://a.example/head\n\n" + Compactor.SessionLine("5e55") + "\n\n" + Compactor.ContextMarker + "old.jsonl)\n\nthe summary cites https://a.example/summary"));
         gate.OnShown(new ChatMessage("assistant", "hello, start at https://a.example/opening"));
 
         Assert.True(gate.WasShown("https://a.example/head"));

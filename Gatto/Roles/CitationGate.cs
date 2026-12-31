@@ -206,9 +206,7 @@ public sealed class CitationGate(CitationLedger ledger, Func<string, string?> re
     //the composed head, never the compaction summary or the last exchange a /compact quotes after its marker
     private static string? HeadOf(string? systemText)
     {
-        if (systemText is null) return null;
-        var at = systemText.IndexOf(Compactor.ContextMarker, StringComparison.Ordinal);
-        return at >= 0 ? systemText[..at] : systemText;
+        return Compactor.SummaryIn(systemText) is { } summary ? systemText![..^summary.Length] : systemText;
     }
 
     //verified citations flagged for a quoted span that the source content does not contain

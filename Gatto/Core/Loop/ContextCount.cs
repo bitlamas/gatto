@@ -30,12 +30,20 @@ public sealed record ContextInputs(
     RequestShape Shape, int? Window, double? AutoCompactAt, double Ratio, int? LastPromptTokens, string? LastTimings,
     Usage? LastUsage = null,
     IReadOnlyList<int>? OfferedWindows = null,
-    BaselineSources? Sources = null);   //what the session's own system message was composed from, which on a replay is not what this launch composed
+    BaselineSources? Sources = null,   //what the session's own system message was composed from, which on a replay is not what this launch composed
+    IReadOnlyList<ChatMessage>? Loaded = null)   //what waits for the first request of a resume: its turns as the last session's requests cut them, and the resume note
+{
+    //the messages the figures are of: the last request's, or before one the turns it will carry
+    public IReadOnlyList<ChatMessage>? Counted => Shape.LastSent ?? Loaded;
+}
 
 public static class ContextCount
 {
     //the label of what the template adds around the parts, only the exact path can know it
     public const string TemplateMarkup = "template markup";
+
+    //the label of what a compaction left of the conversation, which the system message carries
+    public const string CompactSummary = "compact summary";
 
     //an extension's row by its file name, as /tools names it, so no extension can take the name of a part of gatto's own
     public static string ExtensionLabel(string name) => name + ".csx";
@@ -50,8 +58,8 @@ public static class ContextCount
         if (counter is not null)
         {
             //a template can refuse a request with no user turn, so an empty one stands in for the wrapper the first message will have
-            var messages = inputs.Shape.LastSent
-                ?? (IReadOnlyList<ChatMessage>)[new ChatMessage("system", inputs.SystemText), new ChatMessage("user", "")];
+            var messages = inputs.Counted ?? [new ChatMessage("system", inputs.SystemText)];
+            if (before && messages[^1].Role != "user") messages = [.. messages, new ChatMessage("user", "")];
             var request = new ChatRequest(inputs.Model, messages, inputs.Shape.Tools,
                 inputs.Shape.SamplingOverrides, inputs.Shape.BodyOverrides);
             if (await counter.CountInputTokensAsync(request, ct) is int total)
@@ -88,7 +96,10 @@ public static class ContextCount
         var parts = inputs.SystemParts.ToList();
         parts.Add(new ContextPartText("tools", ContextGroup.Prefix, SpecsJson(inputs.BuiltinTools), $"{inputs.BuiltinTools.Count} built-in"));
         parts.AddRange(Extensions(inputs));
-        if (inputs.Shape.LastSent is not { } sent) return parts;
+        //read from the messages the figures are of, or from the prompt the first request will lead with
+        var system = inputs.Counted is { } counted ? counted.FirstOrDefault(m => m.Role == "system")?.Content : inputs.SystemText;
+        if (Compactor.SummaryIn(system) is { } summary) parts.Add(new ContextPartText(CompactSummary, ContextGroup.Messages, summary));
+        if (inputs.Counted is not { } sent) return parts;
 
         var chat = sent.Where(m => m.Role != "system").ToList();
         var tools = chat.Where(m => m.Role == "tool").ToList();
@@ -130,7 +141,7 @@ public static class ContextCount
     private static IEnumerable<ContextPartText> Extensions(ContextInputs inputs) =>
         (inputs.Sources?.Policy ?? []).Select(p => (p.Extension, Text: p.Line))
             .Concat((inputs.Sources?.Blocks ?? []).Select(b => (b.Extension, b.Text)))
-            .Concat(Notes(inputs.Shape.LastSent).SelectMany(n => n.Added))
+            .Concat(Notes(inputs.Counted).SelectMany(n => n.Added))
             .Concat(inputs.ExtensionTools.GroupBy(t => t.Extension, StringComparer.Ordinal)
                 .Select(g => (Extension: g.Key, Text: SpecsJson([.. g.Select(t => t.Tool)]))))
             .GroupBy(p => p.Extension, StringComparer.Ordinal)
