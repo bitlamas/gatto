@@ -5,6 +5,6 @@ public sealed class WildState
 {
     public bool On { get; set; }
 
-    //the .gatto.json that forbids wild mode in this project, null when none does. every way of turning wild on checks it
+    //the project's settings file when it forbids wild mode, null when it does not. every way of turning wild on checks it
     public string? ForbiddenBy { get; init; }
 }

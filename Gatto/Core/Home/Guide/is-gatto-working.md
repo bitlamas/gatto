@@ -17,12 +17,12 @@ A `✗` on **server reachable** is normal when no model is running. Start one, o
 - **llama_server**: the engine exists, starts and says its version.
 - **permissions**: what you always allow in this folder (permission.md).
 - **context files**: the `GATTO.md` files a session here reads (gatto-md.md).
-- **.gatto.json**: settings a project holds, here or in a folder above (downloaded-projects.md).
+- **project settings**: which keys this folder's `.gatto\config.json` sets, or what is wrong in it (change-a-setting.md).
 - **memory**: on or off, and how many facts this project has (memory.md).
 - **sessions**, **blobs** and **mailbox**: how much disk your conversations, their pictures and letters use (sessions.md).
 - **updates**: if a newer gatto exists. Doctor asks GitHub each time you run it.
 
-More lines appear only when they apply: a running server, a model file in Downloads, a project that turned off compaction, the contrast of a role's colour.
+More lines appear only when they apply: a running server, a model file in Downloads, a project that changes when the summary is made, the contrast of a role's colour.
 
 `gatto status` is shorter. It shows where gatto keeps its files, the endpoint, the default model, the role, the servers that run now, and how many sessions this folder has.
 

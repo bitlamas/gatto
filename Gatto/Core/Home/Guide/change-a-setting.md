@@ -5,7 +5,7 @@ The settings are in `~\.gatto\gatto.json`, a text file. Change it in any editor 
 ## Which file holds what
 
 - `~\.gatto\gatto.json`: your settings, for every project
-- `.gatto.json` in a project: five settings for that folder and the folders below it
+- `.gatto\config.json` in a project: settings for the sessions you start in that folder
 - `~\.gatto\models\<model>\profile.json`: one model (model-profile.md)
 - `~\.gatto\roles\<role>.json`: one role (write-a-role.md)
 
@@ -24,13 +24,24 @@ In a path, write `\\` for each `\`. An editor such as VS Code completes the name
 
 ## What a project can change
 
+Its `.gatto\config.json` takes the keys marked **home or project** on the settings pages. Under `settings` they are written as in `gatto.json`, and a value there holds over yours:
+
+```
+{
+  "format": 1,
+  "settings": { "theme": "light", "auto_compact": 0.6 }
+}
+```
+
+Three keys take one value only:
+
 - `memory.enabled`: `false` turns memory off
-- `auto_compact`: `false` turns the summary at 80% off
 - `wild`: `false` forbids wild mode
 - `sandbox.enabled`: `true` turns the sandbox on
-- `context_files.compat`: `true` or `false`, read `AGENTS.md`, `CLAUDE.md` and the skills in `.claude\skills\`
 
-For the first four, the opposite value does nothing. gatto also refuses a `.gatto.json` with another key.
+gatto reads the file once, at the start. With another key or a wrong value in it, gatto does not start. If the file cannot be read, gatto says so and uses your settings.
+
+To make it, type `/init` first: that makes the `.gatto\` folder and keeps it out of git.
 
 ## Every key of gatto.json
 

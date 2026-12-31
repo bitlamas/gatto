@@ -787,13 +787,6 @@ public sealed partial class Repl(
         }
     }
 
-    //the configured threshold unless a project file vetoes it from the drive root down, null means not armed. pass configured: true, a project can only veto
-    internal static double? ArmedAutoCompactAt(double? configured, string cwd) =>
-        configured is not null
-        && Gatto.Core.Home.ProjectFileConfig.EffectiveAutoCompact(cwd, configured: true)
-            ? configured
-            : null;
-
     //called once, when the session first waits for input, which is where the launch span closes
     public Action? OnReady { get; set; }
 
@@ -806,9 +799,8 @@ public sealed partial class Repl(
 
     public async Task<int> RunAsync(CancellationToken appCt)
     {
-        //a session's arming site, -p arms its own and run_agent only elides. a project file can only veto, an edit builds the behaviour driver
-        var armedAt = ArmedAutoCompactAt(autoCompact, cwd);
-        loop.EnableAutoCompact(armedAt is null ? null : new AutoCompactionHandler(this), _usageState, armedAt);
+        //a session's arming site, -p arms its own and run_agent only elides
+        loop.EnableAutoCompact(autoCompact is null ? null : new AutoCompactionHandler(this), _usageState, autoCompact);
 
         var caps = TermCaps.Detect();
         //a rich TTY still takes the plain renderer when the user turns the alt screen off

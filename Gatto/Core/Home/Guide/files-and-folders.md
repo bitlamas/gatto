@@ -20,11 +20,12 @@ All of it is in `~\.gatto\` and in a `.gatto\` folder in each project. Most of i
 - `audition\`: the reports about your models
 - `history.txt`: the messages you typed, for the `↑` key
 - `cache\`: answers from Hugging Face that gatto keeps. You can delete it
-- `profile\`: the memory and the letters of sessions you start in your user folder
+- `profile\`: the memory, the letters and the settings of sessions you start in your user folder
 
 ## In a project
 
-- `GATTO.md` and `.gatto.json`: notes and settings that you write
+- `GATTO.md`: notes that you write
+- `.gatto\config.json`: the project's settings, if you wrote any (change-a-setting.md). After `/init`, git ignores it
 - `.gatto\memory\`, `.gatto\mailbox\`: facts and letters. git ignores them
 - `.gatto\skills\`: the project's skills. git does not ignore them
 

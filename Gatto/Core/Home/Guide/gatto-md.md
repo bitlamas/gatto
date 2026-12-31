@@ -27,7 +27,7 @@ At the next start, `/new` or `/role`, and after a summary (context.md).
 
 ## Use the file of another AI tool
 
-gatto can read `AGENTS.md`, or `CLAUDE.md` if there is no `AGENTS.md`, in a folder that has no `GATTO.md`. Set this in `gatto.json`, or in one project's `.gatto.json`:
+gatto can read `AGENTS.md`, or `CLAUDE.md` if there is no `AGENTS.md`, in a folder that has no `GATTO.md`. Set this in `gatto.json`, or in one project's `.gatto\config.json` (change-a-setting.md):
 
 ```
 "context_files": { "compat": true }

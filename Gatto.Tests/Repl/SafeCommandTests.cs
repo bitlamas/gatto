@@ -71,11 +71,11 @@ public class SafeCommandTests
         Assert.True(h.Saw("persistence removed from your gatto home"), h.Written());
     }
 
-    //a project's .gatto.json keeps every launch in that folder off, so the next launch is not wild there
+    //a project's settings file keeps every launch in that folder off, so the next launch is not wild there
     [Fact]
     public async Task WILD_NEVER_UNDER_A_PROJECT_VETO_PROMISES_NO_WILD_NEXT_LAUNCH()
     {
-        var wild = new WildState { On = false, ForbiddenBy = Path.Combine(Path.GetTempPath(), ".gatto.json") };
+        var wild = new WildState { On = false, ForbiddenBy = Path.Combine(Path.GetTempPath(), ".gatto", "config.json") };
         var h = new RichReplHarness(Path.GetTempPath(), wild: wild, wildFromHome: true, persistWild: _ => { }, wildPersisted: () => false);
         h.Keys.Line("/wild never").Line("/quit");
         await h.RunAsync();

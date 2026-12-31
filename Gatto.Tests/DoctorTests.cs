@@ -1241,8 +1241,8 @@ public class DoctorTests : IDisposable
     public async Task Check7_ReportsTheEffectiveSet_IncludingACompatPulledClaudeMd()
     {
         WriteGreenHome();
-        //the config leaves compat false by default, the project's .gatto.json flips it true, and CLAUDE.md is what loads
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"context_files":{"compat":true}}""");
+        //the config leaves compat false by default, the project's settings file sets it true, and CLAUDE.md is what loads
+        Support.ProjectFile.Set(_cwd, """{"context_files":{"compat":true}}""");
         File.WriteAllText(Path.Combine(_cwd, "CLAUDE.md"), "# project context\n");
 
         var doctor = NewDoctor(HealthyClient());
@@ -1265,7 +1265,7 @@ public class DoctorTests : IDisposable
     public async Task Check7_NamesTheFallbackShadowedByAGattoMd_SoAnInertCompatIsVisible()
     {
         WriteGreenHome();
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"context_files":{"compat":true}}""");
+        Support.ProjectFile.Set(_cwd, """{"context_files":{"compat":true}}""");
         File.WriteAllText(Path.Combine(_cwd, "GATTO.md"), "# gatto context\n");
         File.WriteAllText(Path.Combine(_cwd, "CLAUDE.md"), "# claude context\n");
 
@@ -1324,14 +1324,13 @@ public class DoctorTests : IDisposable
     public async Task Memory_DisabledByAProjectFile_NamesTheDecidingFile()
     {
         WriteGreenHome();
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"memory":{"enabled":false}}""");
+        Support.ProjectFile.Set(_cwd, """{"memory":{"enabled":false}}""");
 
         var output = new StringWriter();
         await NewDoctor(HealthyClient()).RunAsync(_home, _cwd, output, CancellationToken.None);
 
         var line = Line(output, "memory:");
-        Assert.Contains("disabled", line);
-        Assert.Contains(".gatto.json", line);
+        Assert.Contains($"disabled by {ProjectFileRow}", line);
     }
 
     [Fact]
@@ -1355,8 +1354,8 @@ public class DoctorTests : IDisposable
 
         var line = Line(output, "memory:");
         Assert.Contains("disabled", line);
-        Assert.Contains("gatto.json", line);
-        Assert.DoesNotContain(".gatto.json", line);
+        Assert.Contains("in gatto.json", line);
+        Assert.DoesNotContain("config.json", line);
     }
 
     [Fact]
@@ -1460,111 +1459,116 @@ public class DoctorTests : IDisposable
         Assert.DoesNotContain("first run writes the default", line);
     }
 
-    [Fact]
-    public async Task Doctor_ReportsGattoJsonOnWalk()
+    //the project's file as a row names it, by the folder it was run in
+    private static readonly string ProjectFileRow = Path.Combine(".gatto", "config.json");
+
+    private async Task<(int Exit, StringWriter Out)> Report()
     {
-        WriteGreenHome();
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"context_files":{"compat":true}}""");
-
-        var doctor = NewDoctor(HealthyClient());
-        var output = new StringWriter();
-
-        var exit = await doctor.RunAsync(_home, _cwd, output, CancellationToken.None);
-
-        Assert.Equal(0, exit);
-        var line = Line(output, ".gatto.json at");
-        Assert.StartsWith("✓", line);
-        Assert.Contains(_cwd, line);
-        Assert.Contains("compat: true", line);
+        var output = new StringWriter { NewLine = "\n" };
+        var exit = await NewDoctor(HealthyClient()).RunAsync(_home, _cwd, output, CancellationToken.None);
+        return (exit, output);
     }
 
     [Fact]
-    public async Task Doctor_FailsCheckOnMalformedGattoJson()
+    public async Task THE_PROJECT_ROW_SAYS_WHAT_THE_FILE_SETS_AND_LOOKS_IN_NO_PARENT()
     {
         WriteGreenHome();
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"bogus":true}""");
+        var (_, none) = await Report();
+        Assert.Equal("✓ project settings: none here", Line(none, "project settings:"));
 
-        var doctor = NewDoctor(HealthyClient());
-        var output = new StringWriter();
+        Support.ProjectFile.Set(_cwd, "{}");
+        var (_, empty) = await Report();
+        Assert.Equal($"✓ project settings: {ProjectFileRow} sets nothing", Line(empty, "project settings:"));
 
-        var exit = await doctor.RunAsync(_home, _cwd, output, CancellationToken.None);
+        Support.ProjectFile.Set(_cwd, """{"sandbox":{"enabled":true},"theme":"dark"}""");
+        var (exit, two) = await Report();
+        Assert.Equal(0, exit);
+        Assert.Equal($"✓ project settings: {ProjectFileRow} sets theme, sandbox.enabled", Line(two, "project settings:"));
+
+        var below = Directory.CreateDirectory(Path.Combine(_cwd, "sub")).FullName;
+        var output = new StringWriter { NewLine = "\n" };
+        await NewDoctor(HealthyClient()).RunAsync(_home, below, output, CancellationToken.None);
+        Assert.Equal("✓ project settings: none here", Line(output, "project settings:"));
+    }
+
+    //a launch here would stop on this file, so the two rows on values it may set answer nothing, and no other row is touched
+    [Fact]
+    public async Task A_PROJECT_FILE_THAT_IS_WRONG_IS_A_FAULT_AND_THE_ROWS_IT_COULD_CHANGE_SAY_SO()
+    {
+        WriteGreenHome();
+        Support.ProjectFile.Set(_cwd, """{"bogus\u001b[2J":true}""");
+
+        var (exit, output) = await Report();
 
         Assert.Equal(1, exit);
-        var line = Line(output, ".gatto.json");
-        Assert.StartsWith("✗", line);
-        Assert.Contains("unknown key", line);
-        Assert.Contains("run: gatto doctor", line);
-
-        //one failure must never abort the other checks, so every other line stays green.
-        var lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        foreach (var l in lines)
-            if (!l.Contains(".gatto.json") && !l.StartsWith("i "))
+        var line = Line(output, "project settings:");
+        Assert.StartsWith($"✗ project settings: unknown key in {ProjectFileRow} settings: bogus", line);
+        Assert.EndsWith($" · fix {ProjectFileRow}, then run: gatto doctor", line);
+        Assert.DoesNotContain('\u001b', line);
+        foreach (var row in new[] { "context files:", "memory:" })
+            Assert.Equal($"✗ {row} cannot determine · {ProjectFileRow} failed to load · fix it (see the project settings check), then run: gatto doctor", Line(output, row));
+        foreach (var l in output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            if (!l.Contains("config.json") && !l.StartsWith("i "))
                 Assert.StartsWith("✓", l);
     }
 
+    //memory off in the home stays off however the project's file is mended, so the row has its answer and names the file to edit
     [Fact]
-    public async Task Doctor_PresentButNoRulingGattoJson_ReportedNotTreatedAsAbsent()
+    public async Task A_WRONG_PROJECT_FILE_DOES_NOT_HIDE_THAT_THE_HOME_TURNED_MEMORY_OFF()
     {
-        //a well-formed file that pins nothing is still a file, so it must be reported as present
         WriteGreenHome();
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), "{}");
+        var config = Path.Combine(_home, "gatto.json");
+        File.WriteAllText(config, File.ReadAllText(config).TrimEnd().TrimEnd('}') + ",\"memory\":{\"enabled\":false}}");
+        Support.ProjectFile.Set(_cwd, """{"memory":{"enabled":true}}""");
 
-        var doctor = NewDoctor(HealthyClient());
-        var output = new StringWriter();
-
-        var exit = await doctor.RunAsync(_home, _cwd, output, CancellationToken.None);
-
-        Assert.Equal(0, exit);
-        var line = Line(output, ".gatto.json at");
-        Assert.StartsWith("✓", line);
-        Assert.Contains(_cwd, line);
-        Assert.DoesNotContain("no .gatto.json on the walk", output.ToString());
-    }
-
-    [Fact]
-    public async Task Doctor_PresentButUnreadableGattoJson_FailsInsteadOfSilentlyAbsent()
-    {
-        //the collect path survives an unreadable file, but doctor must say it exists and cannot be read. a silent skip hides it from the user
-        WriteGreenHome();
-        var path = Path.Combine(_cwd, ".gatto.json");
-        File.WriteAllText(path, """{"context_files":{"compat":true}}""");
-
-        var doctor = NewDoctor(HealthyClient());
-        var output = new StringWriter();
-
-        using var handle = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-        var exit = await doctor.RunAsync(_home, _cwd, output, CancellationToken.None);
+        var (exit, output) = await Report();
 
         Assert.Equal(1, exit);
-        var line = Line(output, ".gatto.json");
-        Assert.StartsWith("✗", line);
-        Assert.Contains("unreadable", line);
-        Assert.Contains("run: gatto doctor", line);
+        Assert.StartsWith("✗ project settings: ", Line(output, "project settings:"));
+        Assert.StartsWith("✗ context files: cannot determine", Line(output, "context files:"));
+        Assert.Contains("in gatto.json", Line(output, "memory:"));
     }
 
-    [Fact]
-    public async Task Doctor_MalformedGattoJson_StillListsValidOnesFoundElsewhereOnTheWalk()
+    //the launch goes on without a file it cannot read, so the rows say the home's values and the file's own row is the fault
+    [WindowsFact]
+    public async Task A_PROJECT_FILE_THAT_CANNOT_BE_READ_IS_NEVER_NONE_HERE()
     {
-        //a malformed file in one directory must not swallow a valid file found elsewhere on the walk, and the failure line reports both
         WriteGreenHome();
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"bogus":true}""");
-        var subDir = Path.Combine(_cwd, "sub");
-        Directory.CreateDirectory(subDir);
-        File.WriteAllText(Path.Combine(subDir, ".gatto.json"), """{"context_files":{"compat":true}}""");
+        var path = Support.ProjectFile.Set(_cwd, """{"memory":{"enabled":false}}""");
 
-        var doctor = NewDoctor(HealthyClient());
-        var output = new StringWriter();
-
-        var exit = await doctor.RunAsync(_home, subDir, output, CancellationToken.None);
+        using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        var (exit, output) = await Report();
 
         Assert.Equal(1, exit);
-        //use that check's own phrasing here, since a short string would also match another line naming the same file
-        var line = Line(output, ".gatto.json at");
-        Assert.StartsWith("✗", line);
-        Assert.Contains("unknown key", line);      //the line reports the malformed ancestor's error.
-        Assert.Contains(subDir, line);              //the valid nearer file survives on the same line.
-        Assert.Contains("compat: true", line);
-        Assert.Contains("run: gatto doctor", line);
+        var line = Line(output, "project settings:");
+        Assert.StartsWith($"✗ project settings: {ProjectFileRow} could not be read (", line);
+        Assert.EndsWith($"), its settings are not used · fix {ProjectFileRow}, then run: gatto doctor", line);
+        Assert.StartsWith("✓ memory: enabled", Line(output, "memory:"));
+    }
+
+    //a row that says which file to edit names the one that holds the value
+    [Fact]
+    public async Task THE_HOME_LAYER_AND_THE_INDEX_BUDGET_NAME_THE_FILE_THAT_SET_THEM()
+    {
+        WriteGreenHome();
+        Support.ProjectFile.Set(_cwd, """{"context_files":{"home":false},"memory":{"index_budget":2500}}""");
+
+        var (_, output) = await Report();
+
+        Assert.Contains($"or set home back to true in {ProjectFileRow}", Line(output, "context files:"));
+        Assert.EndsWith($"index budget 2500 tokens ({ProjectFileRow})", Line(output, "memory:"));
+
+        Support.ProjectFile.Set(_cwd, "{}");
+        AddToHome("\"context_files\":{\"home\":false},\"memory\":{\"index_budget\":2500}");
+        var (_, home) = await Report();
+        Assert.Contains("or set home back to true in gatto.json", Line(home, "context files:"));
+        Assert.EndsWith("index budget 2500 tokens (gatto.json)", Line(home, "memory:"));
+    }
+
+    private void AddToHome(string keys)
+    {
+        var path = Path.Combine(_home, "gatto.json");
+        File.WriteAllText(path, File.ReadAllText(path).TrimEnd().TrimEnd('}') + $",{keys}}}");
     }
 
     [Fact]
@@ -1621,14 +1625,29 @@ public class DoctorTests : IDisposable
     public async Task Doctor_names_the_project_file_that_vetoed_auto_compaction()
     {
         WriteGreenHome();
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"auto_compact":false}""");
+        Support.ProjectFile.Set(_cwd, """{"auto_compact":false}""");
 
         var output = new StringWriter();
         await NewDoctor(HealthyClient()).RunAsync(_home, _cwd, output, CancellationToken.None);
 
         var line = Line(output, "auto-compaction: disabled by");
         Assert.StartsWith("i ", line);                       //a project veto reports as info rather than a failure
-        Assert.Contains(".gatto.json", line, StringComparison.Ordinal);
+        Assert.Contains(ProjectFileRow, line, StringComparison.Ordinal);
+    }
+
+    //a project's number holds over the home's off, so the row says it whether the home armed or not
+    [Theory]
+    [InlineData("false")]
+    [InlineData("0.9")]
+    public async Task THE_PROJECT_NUMBER_FOR_AUTO_COMPACTION_IS_SAID_WITH_ITS_FILE(string home)
+    {
+        WriteGreenHome();
+        AddToHome($"\"auto_compact\":{home}");
+        Support.ProjectFile.Set(_cwd, """{"auto_compact":0.6}""");
+
+        var (_, output) = await Report();
+
+        Assert.Equal($"i auto-compaction: at 60% of the window, set by {ProjectFileRow}", Line(output, "auto-compaction:"));
     }
 
     [Fact]
@@ -1651,7 +1670,7 @@ public class DoctorTests : IDisposable
         var configPath = Path.Combine(_home, "gatto.json");
         var config = File.ReadAllText(configPath).TrimEnd().TrimEnd('}');
         File.WriteAllText(configPath, config + ",\"auto_compact\":false}");
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"auto_compact":false}""");
+        Support.ProjectFile.Set(_cwd, """{"auto_compact":false}""");
 
         var output = new StringWriter();
         await NewDoctor(HealthyClient()).RunAsync(_home, _cwd, output, CancellationToken.None);

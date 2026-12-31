@@ -210,7 +210,7 @@
     "wild": {
       "type": "boolean",
       "default": false,
-      "description": "start every session from this home in wild mode: no permission prompts. a project's .gatto.json with \"wild\": false still forbids it. /safe turns it off for one session."
+      "description": "start every session from this home in wild mode: no permission prompts. a project's .gatto\\config.json with \"wild\": false still forbids it. /safe turns it off for one session."
     },
     "inbox": {
       "type": "object",
@@ -237,7 +237,7 @@
         "enabled": {
           "type": "boolean",
           "default": false,
-          "description": "start every session from this home in sandbox mode: the shell may write only inside the project, sandbox.grants, the NuGet caches and a temp folder gatto gives it. a project's .gatto.json can turn it on, never off."
+          "description": "start every session from this home in sandbox mode: the shell may write only inside the project, sandbox.grants, the NuGet caches and a temp folder gatto gives it. a project's .gatto\\config.json can turn it on, never off."
         },
         "grants": {
           "type": "array",

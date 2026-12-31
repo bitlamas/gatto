@@ -16,13 +16,16 @@ To turn it on, press `Shift+Tab` or type `/wild`. It stays on until you turn it 
 
 ## Never allow it in a project
 
-Write this in the project's `.gatto.json`. It is also valid for the folders below it.
+Write this in the project's `.gatto\config.json`. It is valid for the sessions you start in that folder.
 
 ```
-{ "wild": false }
+{
+  "format": 1,
+  "settings": { "wild": false }
+}
 ```
 
-A project cannot turn wild mode on. gatto ignores `true` in that file.
+A project cannot turn wild mode on. gatto does not start with `true` in that file.
 
 ## What still asks
 

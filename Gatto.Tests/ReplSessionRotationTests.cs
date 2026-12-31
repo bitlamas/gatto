@@ -58,8 +58,8 @@ public class ReplSessionRotationTests
         Gatto.Repl.Repl.RotateForNew(
             recomposeSystem: () =>
             {
-                //what the real recompose does on a malformed .gatto.json: keep the last good prefix and warn
-                sink.Warn("context files not re-read — unknown key \"com\" in .gatto.json");
+                //what the real recompose does when an extension's block throws: compose without it and warn
+                sink.Warn("extension: notes context: the file is gone");
                 return Composed.Text("the last prefix that composed cleanly");
             },
             held: sink.Hold(),
@@ -75,7 +75,7 @@ public class ReplSessionRotationTests
         //the reset is total, so screen, file and --continue cannot diverge
         Assert.DoesNotContain(m.Items, i => i is UserEchoItem);
         //the warning survives the reset and reaches the screen
-        Assert.Contains(SystemLines(m), t => t.Contains("context files not re-read"));
+        Assert.Contains(SystemLines(m), t => t.Contains("extension: notes context"));
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public class ReplSessionRotationTests
         m.Append(new UserEchoItem(new[] { "a turn from the old conversation" }));
 
         Gatto.Repl.Repl.RotateForNew(
-            recomposeSystem: () => { sink.Warn("context files not re-read — unknown key \"com\""); return Composed.Text("fresh"); },
+            recomposeSystem: () => { sink.Warn("extension: notes context: the file is gone"); return Composed.Text("fresh"); },
             held: sink.Hold(),
             adopt: _ => { },
             model: m,
@@ -227,7 +227,7 @@ public class ReplSessionRotationTests
             {
                 "memory not updated — would exceed 64 KB",
                 CarriedFailure,
-                "context files not re-read — unknown key \"com\"",
+                "extension: notes context: the file is gone",
                 ConfirmationLine,
             },
             lines);
@@ -268,14 +268,14 @@ public class ReplSessionRotationTests
 
         //the recompose sits inside CompactAsync, so the handler opens the hold around everything
         using var held = sink.Hold();
-        sink.Warn("context files not re-read — unknown key \"com\" in .gatto.json");
+        sink.Warn("extension: notes context: the file is gone");
 
         Gatto.Repl.Repl.RotateDisplay(m, r, new SessionLeadItem("what happened before", After: null), "compacted",
             held, Array.Empty<string>());
 
         Assert.DoesNotContain(m.Items, i => i is UserEchoItem);
         Assert.Contains(m.Items, i => i is SessionLeadItem s && s.Text == "what happened before");
-        Assert.Contains(SystemLines(m), t => t.Contains("context files not re-read"));
+        Assert.Contains(SystemLines(m), t => t.Contains("extension: notes context"));
         Assert.Contains(SystemLines(m), t => t == "compacted");
     }
 

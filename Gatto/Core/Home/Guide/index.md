@@ -1,4 +1,4 @@
-# gatto 0.5.15: the manual, one file per subject
+# gatto 0.5.16: the manual, one file per subject
 
 Start:
 - what-gatto-does.md: what can gatto do for me? what can it not do?

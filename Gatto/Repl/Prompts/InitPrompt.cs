@@ -123,7 +123,7 @@ public static class InitPrompt
         - the README and any docs folder index
         - manifest and build files (package.json, *.csproj, *.sln, Cargo.toml, pyproject.toml, go.mod, pom.xml, Makefile, build scripts)
         - CI configuration, lint and formatter configuration, test configuration
-        - .gatto.json, .gitignore, .env.example (never copy values from any .env file)
+        - .gatto\config.json, .gitignore, .env.example (never copy values from any .env file)
         - other agents' instruction files: AGENTS.md, CLAUDE.md, .cursor/rules or .cursorrules, .github/copilot-instructions.md, .windsurf/rules or .windsurfrules, .clinerules. gatto does not load AGENTS.md or CLAUDE.md by default, so what matters in them must reach GATTO.md.
         - the top two levels of the directory tree, and the entry points
         - the recent history: git log --oneline -20, to see the commit style and what is being worked on

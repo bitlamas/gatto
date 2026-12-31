@@ -86,6 +86,45 @@ public sealed class ResumeFolderTests : IDisposable
         Assert.Equal(_a, SessionStore.CwdOf(newest));
     }
 
+    //the settings follow the session's folder, and a file in the folder the command was typed in is not looked at, a bad one included
+    [Fact]
+    public async Task A_CONTINUE_BY_ID_READS_THE_FILE_OF_THE_FOLDER_IT_MOVES_TO()
+    {
+        await using var server = new FakeOpenAiServer();
+        var id = SavedInA(server);
+        Assert.Contains("memory_write", ToolNames(server));
+        Support.ProjectFile.Set(_a, """{"memory":{"enabled":false}}""");
+        Support.ProjectFile.Write(_b, "{ this is not json");
+        Environment.CurrentDirectory = _b;
+        Answer(server);
+
+        await Run("-p", "again", "--continue", id);
+
+        Assert.DoesNotContain("memory_write", ToolNames(server));
+    }
+
+    //a short path is read against the folder the shell is in, so a launch that moved away from it names the file from the user's folder
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_REFUSAL_AFTER_A_CONTINUE_BY_ID_NAMES_THE_FILE_FROM_WHERE_THE_SHELL_IS(bool moved)
+    {
+        await using var server = new FakeOpenAiServer();
+        var id = SavedInA(server);
+        var path = Support.ProjectFile.Set(_a, """{"wild":true}""");
+        Environment.CurrentDirectory = moved ? _b : _a;
+        var err = new StringWriter();
+        Console.SetError(err);
+
+        Assert.Equal(2, await GattoApp.RunAsync(["-p", "again", "--continue", id]));
+
+        var shown = moved ? PathWords.Home(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) : Support.ProjectFile.Shown;
+        Assert.StartsWith($"{shown} has an invalid \"wild\": true", err.ToString(), StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<string?> ToolNames(FakeOpenAiServer server) =>
+        server.RequestBodies[^1].GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("function").GetProperty("name").GetString());
+
     [Fact]
     public async Task A_continue_by_id_whose_folder_is_gone_stays_and_resets()
     {

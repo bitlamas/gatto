@@ -62,19 +62,6 @@ public sealed class SandboxDoorsTests : IDisposable
         Assert.Contains("sandbox.grants", ex.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_PROJECT_UP_THE_PATH_TURNS_IT_ON_AND_A_NEARER_FALSE_DOES_NOT_TURN_IT_OFF()
-    {
-        var child = Directory.CreateDirectory(Path.Combine(Project, "src", "app")).FullName;
-        Assert.False(ProjectFileConfig.EffectiveSandbox(child, out var none));
-        Assert.Null(none);
-
-        File.WriteAllText(Path.Combine(Project, ".gatto.json"), """{"sandbox":{"enabled":true}}""");
-        File.WriteAllText(Path.Combine(child, ".gatto.json"), """{"sandbox":{"enabled":false}}""");
-        Assert.True(ProjectFileConfig.EffectiveSandbox(child, out var by));
-        Assert.Equal(Path.Combine(Project, ".gatto.json"), by);
-    }
-
     //read as saying nothing, each of these would be a sandbox that silently did not start, and a project never widens where the shell writes
     [Theory]
     [InlineData("""{"sandbox":{"enabled":"yes"}}""", "sandbox.enabled")]
@@ -82,8 +69,8 @@ public sealed class SandboxDoorsTests : IDisposable
     [InlineData("""{"sandbox":{"enabled":true,"grants":[]}}""", "sandbox.grants")]
     public void A_PROJECT_SANDBOX_OF_THE_WRONG_SHAPE_IS_A_CONFIG_ERROR(string json, string named)
     {
-        File.WriteAllText(Path.Combine(Project, ".gatto.json"), json);
-        var ex = Assert.Throws<GattoConfigException>(() => ProjectFileConfig.TryReadSandbox(Project));
+        Support.ProjectFile.Set(Project, json);
+        var ex = Assert.Throws<GattoConfigException>(() => ProjectSettings.Read(Project, Home, out _));
         Assert.Contains(named, ex.Message, StringComparison.Ordinal);
     }
 
@@ -92,12 +79,14 @@ public sealed class SandboxDoorsTests : IDisposable
     {
         Assert.True(ArgRouter.Parse(["--sandbox"]).Sandbox);
         Assert.False(ArgRouter.Parse(["--yes"]).Sandbox);
-        File.WriteAllText(Path.Combine(Project, ".gatto.json"), """{"sandbox":{"enabled":true}}""");
-        Assert.Equal("--sandbox", GattoApp.SandboxSource(true, true, Project));
-        Assert.Equal("gatto.json", GattoApp.SandboxSource(false, true, Project));
-        Assert.Equal(Path.Combine(Project, ".gatto.json"), GattoApp.SandboxSource(false, false, Project));
-        File.Delete(Path.Combine(Project, ".gatto.json"));
-        Assert.Null(GattoApp.SandboxSource(false, false, Project));
+        var path = Support.ProjectFile.Set(Project, """{"sandbox":{"enabled":true}}""");
+        var project = ProjectSettings.Read(Project, Home, out _);
+        Assert.Equal("--sandbox", GattoApp.SandboxSource(true, true, project));
+        Assert.Equal("gatto.json", GattoApp.SandboxSource(false, true, project));
+        Assert.Equal(path, GattoApp.SandboxSource(false, false, project));
+        Support.ProjectFile.Set(Project, "{}");
+        Assert.Null(GattoApp.SandboxSource(false, false, ProjectSettings.Read(Project, Home, out _)));
+        Assert.Null(GattoApp.SandboxSource(false, false, null));
     }
 
     [WindowsFact]

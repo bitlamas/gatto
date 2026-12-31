@@ -88,7 +88,7 @@ public class LaunchWarningsLaunchTests : IDisposable
     public async Task THE_VETO_NOTICE_CARRIES_NO_WAY_OFF()
     {
         await using var server = new FakeOpenAiServer();
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), "{\"wild\": false}");
+        Support.ProjectFile.Set(_cwd, """{"wild":false}""");
 
         var (stdout, _) = await LaunchPlain(server, configExtra: ",\"wild\":true");
 

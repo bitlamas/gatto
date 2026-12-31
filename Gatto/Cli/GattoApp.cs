@@ -427,7 +427,9 @@ public static class GattoApp
             return new Gatto.Roles.Audition.SessionPrefix(state.Comp.SystemText, tools.Specs());
         }
 
-        private GattoConfig config = null!;
+        private GattoConfig config = null!;   //the values in force, the home's with the project's laid over them
+        private ProjectSettings? project;
+        private string? projectNotRead;   //the line for a project's file that could not be read, held until there is a sink to say it
         private long homeTicks, shippedTicks, probeTicks;
         private string rolesDir = "", modelsDir = "", cwd = "", launchRole = "";
         private string? continueById, goneFolder, sessionModel, continuePath, resumeLine, resumedFrom;
@@ -547,7 +549,8 @@ public static class GattoApp
 
         private int? LoadHome()
         {
-            //config resolution runs before anything is created, so a launch that dies on a config error leaves the home untouched
+            var startedIn = Environment.CurrentDirectory;
+            //the home's file is read before anything is created, so a launch that dies on a fault in it leaves the home untouched
             var homeFrom = Stopwatch.GetTimestamp();
             try { config = GattoConfig.Load(home); }
             catch (GattoConfigException ex) { err.WriteLine(ex.Message); return 2; }
@@ -576,6 +579,13 @@ public static class GattoApp
             }
 
             cwd = Environment.CurrentDirectory;
+            if (bare) return null;   //a bare launch prices the home alone
+            try { project = ProjectSettings.Read(cwd, home, out projectNotRead, path => PathWords.Of(path, cwd, startedIn)); }
+            //the message quotes the file, which a stranger may have written
+            catch (GattoConfigException ex) { err.WriteLine(TermText.Sanitize(ex.Message)); return 2; }
+            if (project is null) return null;
+            config = project.Over(config);
+            glyphs = CommandBanner.GlyphsForSetting(config.Glyphs);
             return null;
         }
 
@@ -597,8 +607,7 @@ public static class GattoApp
 
         private void Begin()
         {
-            //project memory: resolved once here from the home setting and every .gatto.json ruling, which can only remove it
-            memoryOn = bare ? config.MemoryEnabled : ProjectFileConfig.EffectiveMemoryEnabled(cwd, config.MemoryEnabled);
+            memoryOn = config.MemoryEnabled;
             //the session's -m, seeded at launch and moved by every switch, so ResolveRole reads it rather than the stale args.Model
             sessionModel = args.Model;
 
@@ -611,6 +620,7 @@ public static class GattoApp
             var carryWarnings = args.Prompt is null && Gatto.Repl.Repl.RichFace(TermCaps.Detect(), config.AltScreen);
             //stderr until the rich loop rebinds it to a system line, so a mid-session diagnostic never corrupts the alt-screen frame
             warn = new Gatto.Core.WarningSink(bare ? _ => { } : LaunchSink(launchWarnings, carryWarnings));
+            if (projectNotRead is not null) warn.Warn(TermText.Sanitize(projectNotRead));
             //null until the prompters are built below, so an extension that asks at load time gets the no-interactive-input error
             prompter = null;
             //whether the prompters will hold someone to ask, decided before the extensions load and read again by the prompter build. a rich face needs stdin attached, so this holds there too
@@ -949,7 +959,7 @@ public static class GattoApp
             state.Endpoint = r.Endpoint;
             state.EndpointName = r.EndpointName;
             state.ModelString = r.ModelString;
-            //the prefix RecomposeSystem falls back to when a mid-session .gatto.json edit is malformed, so it holds the last one that composed
+            //the prompt the session holds, which a switch compares its own against
             state.Commit(r.Comp, r.Skills);
             //the launch and every committed switch write the three shell variables through the one helper, and a refused switch never reaches it
             state.AdoptEnvironment();
@@ -1129,13 +1139,13 @@ public static class GattoApp
             return ServeNotice.Using(res.ModelString, port);
         }
 
-        //the sandbox is one per process: the command line, then the home, then a .gatto.json up the path, and none of them turns it off
+        //the sandbox is one per process: the command line, then the home, then the project's file, and none of them turns it off
         private async Task StartSandboxAsync()
         {
             if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
             {
                 //asked for and not there must be said, or the user trusts a wall that does not exist
-                if (SandboxSource(args.Sandbox, config.Sandbox, cwd) is { } asked)
+                if (SandboxSource(args.Sandbox, config.Sandbox, project) is { } asked)
                     sandboxLine = TermText.Sanitize($"sandbox did not start: it works on Windows and Linux only for now, so commands run without it (asked for by {asked})");
                 return;
             }
@@ -1143,7 +1153,7 @@ public static class GattoApp
             sandbox = new Gatto.Core.Sandbox.SandboxState(cwd, home, config.SandboxGrants ?? [], sandboxFolders?.NuGet, sandboxFolders?.HttpCache, sandboxFolders?.TempParent);
             //every launch that opens a session looks for labels a killed gatto left, so nothing is built on a labelled tree whether the mode is on or not
             using var sandboxTick = args.Prompt is null ? new TickLine(Console.Out, launchTheme is not null, blankBeforeFirst: true) : null;
-            var sandboxSource = SandboxSource(args.Sandbox, config.Sandbox, cwd);
+            var sandboxSource = SandboxSource(args.Sandbox, config.Sandbox, project);
             if (await PrepareSandboxAsync(sandbox, sandboxSource, sandboxTick, glyphs, launchTheme) is { } residue) residueLine = TermText.Sanitize(residue);
             if (sandboxSource is not null) sandboxLine = TermText.Sanitize(sandbox.Line);
         }
@@ -1155,8 +1165,8 @@ public static class GattoApp
             permissions = PermissionStore.Load(home, cwd, out var permWarning);   //a corrupt permissions file loads as no grants, so every mutating tool prompts, with a warning
             if (permWarning is not null) warn.Warn(permWarning);
 
-            //one shared switch that auto-allows every permission, seeded from the folder's grant or gatto.json's wild unless a .gatto.json up the path forbids it
-            var wildForbiddenBy = ProjectFileConfig.EffectiveWildAllowed(cwd, out var forbiddingFile) ? null : forbiddingFile;
+            //one shared switch that auto-allows every permission, seeded from the folder's grant or gatto.json's wild unless the project's file forbids it
+            var wildForbiddenBy = project is { ForbidsWild: true } ? project.Shown : null;
             wildState = new WildState { On = (permissions.Wild || config.Wild) && wildForbiddenBy is null, ForbiddenBy = wildForbiddenBy };
 
             gate = new PermissionGate(permissions, permPrompter, autoYes: args.Yes, wild: wildState, home: home, profile: state.Profile,
@@ -1433,7 +1443,7 @@ public static class GattoApp
             progress: m => subagentProgress[0]?.Invoke(m),
             contextBudget: state.ContextBudget,
             reasoningHistory: state.ReasoningHistory,
-            marks: CommandBanner.MarksFor(home));
+            marks: CommandBanner.MarksFor(glyphs));
 
         private void Resume()
         {
@@ -1537,8 +1547,8 @@ public static class GattoApp
             Console.CancelKeyPress += cancelHandler;
             //set for the whole -p run, so a kill mid-run still saves what was written
             loop.OnRoundPersisted = sessions.Save;
-            //a headless run compacts on the same threshold and project veto as a session, so a long task outlives the window instead of ending on a 400
-            var oneShotArmedAt = Gatto.Repl.Repl.ArmedAutoCompactAt(config.AutoCompact, cwd);
+            //a headless run compacts on the same threshold as a session, so a long task outlives the window instead of ending on a 400
+            var oneShotArmedAt = config.AutoCompact;
             var oneShotUsage = new ContextUsageState();
             oneShotUsage.SeedFrom(convo.Messages);   //a --continue keeps the last reply's cut, a fresh conversation has no reply and seeds nothing
             loop.EnableAutoCompact(
@@ -1785,14 +1795,14 @@ public static class GattoApp
 
     private static readonly TimeSpan ResidueFrame = TimeSpan.FromMilliseconds(Setup.AuditionTicker.FrameMs);   //the pulse's step, one home for it
 
-    //what turns the sandbox on, the command line first, then the home, then the nearest .gatto.json that asks. null leaves it off
-    internal static string? SandboxSource(bool flag, bool fromHome, string cwd) =>
+    //what turns the sandbox on, the command line first, then the home, then the project's file. null leaves it off
+    internal static string? SandboxSource(bool flag, bool fromHome, ProjectSettings? project) =>
         flag ? "--sandbox"
         : fromHome ? "gatto.json"
-        : ProjectFileConfig.EffectiveSandbox(cwd, out var by) ? by
+        : project is { TurnsSandboxOn: true } ? project.Shown
         : null;
 
-    //the launch line about wild mode: on from a project grant, or off because a project's .gatto.json forbids what the home says. null when wild is plainly off, and when gatto.json turned it on, since the user chose it for every launch
+    //the launch line about wild mode: on from a project grant, or off because the project's file forbids what the home says. null when wild is plainly off, and when gatto.json turned it on, since the user chose it for every launch
     internal static string? WildNotice(PermissionStore permissions, WildState wild, bool wildFromHome) =>
         wild.On && wildFromHome ? null
         : wild.On ? "wild mode: ON for this project, stored in your gatto home"

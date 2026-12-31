@@ -126,21 +126,24 @@ public class UnknownKeyMessageTests
         Assert.DoesNotContain("known keys: enabled", msg);
     }
 
-    //the sentence is rendered from the arrays, and the keys it offers must be exactly the ones the reader takes
-    [Fact]
-    public void THE_PROJECT_FILES_SENTENCE_IS_RENDERED_FROM_ITS_ARRAYS()
+    //the keys the refusal offers must be exactly the ones the reader takes, so each offered name is handed back to it
+    [Theory]
+    [InlineData("""{"memory":{"budget":1}}""", "memory.index_budget")]
+    [InlineData("""{"budget":1}""", "memory")]
+    public void THE_PROJECT_FILES_REFUSAL_OFFERS_ONLY_KEYS_THE_READER_TAKES(string settings, string known)
     {
         var dir = NewHome();
-        File.WriteAllText(Path.Combine(dir, ".gatto.json"), """{"memory":{"budget":1}}""");
+        Support.ProjectFile.Set(dir, settings);
 
-        var msg = Assert.Throws<GattoConfigException>(() => ProjectFileConfig.TryReadMemoryEnabled(dir)).Message;
+        var msg = Assert.Throws<GattoConfigException>(() => ProjectSettings.Read(dir, NewHome(), out _)).Message;
 
-        Assert.Contains(".gatto.json accepts only ", msg);
-        var offered = msg[(msg.IndexOf("accepts only ", StringComparison.Ordinal) + 13)..]
-            .Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
-
-        Assert.Equal(
-            new[] { "auto_compact", "context_files.compat", "memory.enabled", "sandbox.enabled", "wild" },
-            offered.OrderBy(s => s, StringComparer.Ordinal).ToArray());
+        var offered = msg[(msg.IndexOf("it accepts ", StringComparison.Ordinal) + "it accepts ".Length)..].Split(", ");
+        Assert.Contains(known, offered);
+        Assert.All(offered, key =>
+        {
+            Support.ProjectFile.Set(dir, key.Split('.') is [var section, var inner] ? $"{{\"{section}\":{{\"{inner}\":[]}}}}" : $"{{\"{key}\":[]}}");
+            //a list is the wrong value for each of them, and the refusal of a value is what a known key gets
+            Assert.DoesNotContain("unknown key", Assert.Throws<GattoConfigException>(() => ProjectSettings.Read(dir, NewHome(), out _)).Message);
+        });
     }
 }

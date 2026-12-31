@@ -23,12 +23,12 @@ internal static class ConfigSection
     }
 
     //one boolean of a section, the fallback when the section or the key is absent
-    public static bool Flag(JsonElement? section, string name, string key, bool fallback)
+    public static bool Flag(JsonElement? section, string name, string key, bool fallback, string where)
     {
         if (section is not { } s || !s.TryGetProperty(key, out var v)) return fallback;
         return v.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? v.GetBoolean()
-            : throw new GattoConfigException($"gatto.json {name}.{key} has the wrong type, it must be a boolean");
+            : throw new GattoConfigException($"{where} {name}.{key} has the wrong type, it must be a boolean");
     }
 
     //one value of a section for a reader that runs without the loader, false when the file holds none or not in that shape
@@ -93,7 +93,7 @@ public sealed record GattoConfig(
     //the role a bare launch runs and wild for every launch from this home, both optional so hand-built instances stay terse
     string? DefaultRole = null,
     bool Wild = false,
-    //the seat's inbox opened at every launch from this home, and the pause after K letters with no typed message, both home only
+    //the seat's inbox opened at every launch from this home, which no project can set, and the pause after K letters with no typed message
     bool Inbox = false,
     bool InboxPause = false,
     //sandbox mode for every launch from this home, and the folders beyond the project the confined shell may write
@@ -170,16 +170,23 @@ public sealed record GattoConfig(
         if (root.ValueKind != JsonValueKind.Object)
             throw new GattoConfigException("gatto.json must be a JSON object");
 
+        return Parse(root, "gatto.json");
+    }
+
+    //the one copy of the value rules, for the home's file and for a project's. where names the file in every message, and a project's holds no endpoints and none of what picks one
+    internal static GattoConfig Parse(JsonElement root, string where, bool project = false)
+    {
         foreach (var prop in root.EnumerateObject())
             if (!TopKeys.Contains(prop.Name))
                 throw new GattoConfigException(
-                    $"unknown key in gatto.json: {prop.Name} — {ConfigSection.Known(TopKeys)}");
+                    $"unknown key in {where}: {prop.Name} — {ConfigSection.Known(TopKeys)}");
 
-        if (!root.TryGetProperty("endpoints", out var eps) || eps.ValueKind != JsonValueKind.Object)
-            throw new GattoConfigException("gatto.json needs an \"endpoints\" object");
+        JsonElement eps = default;
+        if (!project && (!root.TryGetProperty("endpoints", out eps) || eps.ValueKind != JsonValueKind.Object))
+            throw new GattoConfigException($"{where} needs an \"endpoints\" object");
 
         var endpoints = new Dictionary<string, EndpointConfig>();
-        foreach (var ep in eps.EnumerateObject())
+        foreach (var ep in project ? [] : eps.EnumerateObject().ToArray())
         {
             if (ep.Value.ValueKind != JsonValueKind.Object)
                 throw new GattoConfigException($"endpoint '{ep.Name}' must be a JSON object");
@@ -187,7 +194,7 @@ public sealed record GattoConfig(
             foreach (var k in ep.Value.EnumerateObject())
                 if (!EndpointKeys.Contains(k.Name))
                     throw new GattoConfigException(
-                        $"unknown key in gatto.json endpoint '{ep.Name}': {k.Name} — {ConfigSection.Known(EndpointKeys)}");
+                        $"unknown key in {where} endpoint '{ep.Name}': {k.Name} — {ConfigSection.Known(EndpointKeys)}");
 
             //only the local endpoint may leave out base_url, since the active model's port gives it, the others need one
             string? baseUrl = null;
@@ -265,8 +272,8 @@ public sealed record GattoConfig(
         }
 
         //checked at launch and not here, since an extension may contribute the endpoint it names
-        var defaultEp = root.TryGetProperty("default_endpoint", out var de) && de.ValueKind == JsonValueKind.String
-            ? de.GetString()! : throw new GattoConfigException("gatto.json needs default_endpoint");
+        var defaultEp = project ? "" : root.TryGetProperty("default_endpoint", out var de) && de.ValueKind == JsonValueKind.String
+            ? de.GetString()! : throw new GattoConfigException($"{where} needs default_endpoint");
 
         var defaults = ReadDefaults(root);
 
@@ -274,25 +281,25 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("llama_server", out var ls))
         {
             if (ls.ValueKind != JsonValueKind.String)
-                throw new GattoConfigException("gatto.json has a \"llama_server\" with the wrong type — must be a string");
+                throw new GattoConfigException($"{where} has a \"llama_server\" with the wrong type — must be a string");
             llamaServer = ls.GetString();
         }
 
         var contextCompat = false;
         var contextHome = true;
-        if (ConfigSection.Read(root, "context_files", ContextFilesKeys, "gatto.json") is { } cf)
+        if (ConfigSection.Read(root, "context_files", ContextFilesKeys, where) is { } cf)
         {
             if (cf.TryGetProperty("compat", out var compat))
             {
                 if (compat.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                    throw new GattoConfigException("gatto.json context_files.compat has the wrong type — must be a boolean");
+                    throw new GattoConfigException($"{where} context_files.compat has the wrong type — must be a boolean");
                 contextCompat = compat.GetBoolean();
             }
 
             if (cf.TryGetProperty("home", out var homeLayer))
             {
                 if (homeLayer.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                    throw new GattoConfigException("gatto.json context_files.home has the wrong type — must be a boolean");
+                    throw new GattoConfigException($"{where} context_files.home has the wrong type — must be a boolean");
                 contextHome = homeLayer.GetBoolean();
             }
         }
@@ -303,11 +310,11 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("theme", out var th2))
         {
             if (th2.ValueKind != JsonValueKind.String)
-                throw new GattoConfigException("gatto.json has a \"theme\" with the wrong type — must be a string");
+                throw new GattoConfigException($"{where} has a \"theme\" with the wrong type — must be a string");
             theme = th2.GetString()!;
             if (!ValidThemes.Contains(theme))
                 throw new GattoConfigException(
-                    $"gatto.json has an invalid \"theme\": '{theme}' — valid values are dark, light, auto");
+                    $"{where} has an invalid \"theme\": '{theme}' — valid values are dark, light, auto");
         }
 
         //the glyph vocabulary, validated like theme, where an invalid value names the three valid ones rather than falling back and drawing tofu
@@ -315,11 +322,11 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("glyphs", out var gl))
         {
             if (gl.ValueKind != JsonValueKind.String)
-                throw new GattoConfigException("gatto.json has a \"glyphs\" with the wrong type — must be a string");
+                throw new GattoConfigException($"{where} has a \"glyphs\" with the wrong type — must be a string");
             glyphs = gl.GetString()!;
             if (!ValidGlyphs.Contains(glyphs))
                 throw new GattoConfigException(
-                    $"gatto.json has an invalid \"glyphs\": '{glyphs}' — valid values are auto, unicode, ascii");
+                    $"{where} has an invalid \"glyphs\": '{glyphs}' — valid values are auto, unicode, ascii");
         }
 
         //reasoning display only, where collapsed folds to a one-row summary and expanded stays open, and a legacy show or hide hard-errors with the new name
@@ -327,13 +334,13 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("reasoning", out var rs))
         {
             if (rs.ValueKind != JsonValueKind.String)
-                throw new GattoConfigException("gatto.json has a \"reasoning\" with the wrong type — must be a string");
+                throw new GattoConfigException($"{where} has a \"reasoning\" with the wrong type — must be a string");
             reasoning = rs.GetString()!;
             if (reasoning is not ("collapsed" or "expanded"))
                 throw new GattoConfigException(reasoning is "show" or "hide"
-                    ? $"gatto.json has a pre-3.5B \"reasoning\": '{reasoning}' — it is now " +
-                      $"'{(reasoning == "show" ? "expanded" : "collapsed")}'; please update gatto.json"
-                    : $"gatto.json has an invalid \"reasoning\": '{reasoning}' — valid values are collapsed, expanded");
+                    ? $"{where} has a pre-3.5B \"reasoning\": '{reasoning}' — it is now " +
+                      $"'{(reasoning == "show" ? "expanded" : "collapsed")}'; please update {where}"
+                    : $"{where} has an invalid \"reasoning\": '{reasoning}' — valid values are collapsed, expanded");
         }
 
         //the session default for a Toggle-capable model's reasoning switch, where absent leaves the server's default and other models ignore it
@@ -341,7 +348,7 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("think", out var tk))
         {
             if (tk.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has a \"think\" with the wrong type, it must be a boolean");
+                throw new GattoConfigException($"{where} has a \"think\" with the wrong type, it must be a boolean");
             think = tk.GetBoolean();
         }
 
@@ -350,31 +357,31 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("search", out var sc))
         {
             if (sc.ValueKind != JsonValueKind.Object)
-                throw new GattoConfigException("gatto.json has a \"search\" with the wrong type — must be an object");
+                throw new GattoConfigException($"{where} has a \"search\" with the wrong type — must be an object");
 
             foreach (var k in sc.EnumerateObject())
                 if (!SearchKeys.Contains(k.Name))
                     throw new GattoConfigException(
-                        $"unknown key in gatto.json search: {k.Name} — {ConfigSection.Known(SearchKeys)}");
+                        $"unknown key in {where} search: {k.Name} — {ConfigSection.Known(SearchKeys)}");
 
             var providers = new List<string>(SearchConfig.Default.Providers);
             if (sc.TryGetProperty("providers", out var pv))
             {
                 if (pv.ValueKind != JsonValueKind.Array)
-                    throw new GattoConfigException("gatto.json search.providers has the wrong type — must be an array of strings");
+                    throw new GattoConfigException($"{where} search.providers has the wrong type — must be an array of strings");
                 providers.Clear();
                 foreach (var item in pv.EnumerateArray())
                 {
                     var name = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
                     if (name is null || !ValidProviders.Contains(name))
                         throw new GattoConfigException(
-                            $"gatto.json search.providers contains an invalid provider — valid values are {string.Join(", ", ValidProviders)}");
+                            $"{where} search.providers contains an invalid provider — valid values are {string.Join(", ", ValidProviders)}");
                     if (providers.Contains(name))
-                        throw new GattoConfigException($"gatto.json search.providers: '{name}' is listed twice");
+                        throw new GattoConfigException($"{where} search.providers: '{name}' is listed twice");
                     providers.Add(name);
                 }
                 if (providers.Count == 0)
-                    throw new GattoConfigException("gatto.json search.providers must not be empty");
+                    throw new GattoConfigException($"{where} search.providers must not be empty");
             }
 
             //checked here and read by the script, which takes a missing key as a call with no account
@@ -382,31 +389,31 @@ public sealed record GattoConfig(
             {
                 if (!sc.TryGetProperty(name, out var keyed)) continue;
                 if (keyed.ValueKind != JsonValueKind.Object)
-                    throw new GattoConfigException($"gatto.json has a \"search.{name}\" with the wrong type — must be an object");
+                    throw new GattoConfigException($"{where} has a \"search.{name}\" with the wrong type — must be an object");
                 foreach (var k in keyed.EnumerateObject())
                     if (!KeyedProviderKeys.Contains(k.Name))
                         throw new GattoConfigException(
-                            $"unknown key in gatto.json search.{name}: {k.Name} — {ConfigSection.Known(KeyedProviderKeys)}");
+                            $"unknown key in {where} search.{name}: {k.Name} — {ConfigSection.Known(KeyedProviderKeys)}");
                 if (keyed.TryGetProperty("api_key", out var ak) && ak.ValueKind != JsonValueKind.String)
-                    throw new GattoConfigException($"gatto.json search.{name}.api_key has the wrong type — must be a string");
+                    throw new GattoConfigException($"{where} search.{name}.api_key has the wrong type — must be a string");
             }
 
             string? searxngUrl = null;
             if (sc.TryGetProperty("searxng", out var sxc))
             {
                 if (sxc.ValueKind != JsonValueKind.Object)
-                    throw new GattoConfigException("gatto.json has a \"search.searxng\" with the wrong type — must be an object");
+                    throw new GattoConfigException($"{where} has a \"search.searxng\" with the wrong type — must be an object");
                 foreach (var k in sxc.EnumerateObject())
                     if (!SearxngKeys.Contains(k.Name))
                         throw new GattoConfigException(
-                            $"unknown key in gatto.json search.searxng: {k.Name} — {ConfigSection.Known(SearxngKeys)}");
+                            $"unknown key in {where} search.searxng: {k.Name} — {ConfigSection.Known(SearxngKeys)}");
                 if (sxc.TryGetProperty("url", out var su))
                 {
                     if (su.ValueKind != JsonValueKind.String)
-                        throw new GattoConfigException("gatto.json search.searxng.url has the wrong type — must be a string");
+                        throw new GattoConfigException($"{where} search.searxng.url has the wrong type — must be a string");
                     searxngUrl = su.GetString();
                     if (!Uri.TryCreate(searxngUrl, UriKind.Absolute, out var sxUri) || sxUri.Scheme is not ("http" or "https"))
-                        throw new GattoConfigException($"gatto.json search.searxng.url must be an absolute http(s) URL, got '{searxngUrl}'");
+                        throw new GattoConfigException($"{where} search.searxng.url must be an absolute http(s) URL, got '{searxngUrl}'");
                 }
             }
 
@@ -421,7 +428,7 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("weights_root", out var md))
         {
             if (md.ValueKind != JsonValueKind.String)
-                throw new GattoConfigException("gatto.json has a \"weights_root\" with the wrong type — must be a string");
+                throw new GattoConfigException($"{where} has a \"weights_root\" with the wrong type — must be a string");
             weightsDir = md.GetString();
         }
 
@@ -430,13 +437,13 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("alt_screen", out var asc))
         {
             if (asc.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has an \"alt_screen\" with the wrong type — must be a boolean");
+                throw new GattoConfigException($"{where} has an \"alt_screen\" with the wrong type — must be a boolean");
             altScreen = asc.GetBoolean();
         }
 
-        var onExit = ConfigSection.Read(root, "on_exit", OnExitKeys, "gatto.json");
-        var dumpOnExit = ConfigSection.Flag(onExit, "on_exit", "dump", false);
-        var stopServerOnExit = ConfigSection.Flag(onExit, "on_exit", "stop_server", false);
+        var onExit = ConfigSection.Read(root, "on_exit", OnExitKeys, where);
+        var dumpOnExit = ConfigSection.Flag(onExit, "on_exit", "dump", false, where);
+        var stopServerOnExit = ConfigSection.Flag(onExit, "on_exit", "stop_server", false, where);
 
         //the role a bare launch runs, absent means no role, and the launch refuses a name with no file
         string? defaultRole = null;
@@ -444,39 +451,39 @@ public sealed record GattoConfig(
         {
             if (dr2.ValueKind == JsonValueKind.Null) defaultRole = null;
             else if (dr2.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(dr2.GetString()))
-                throw new GattoConfigException("gatto.json has a \"default_role\" with the wrong type — must be a role name");
+                throw new GattoConfigException($"{where} has a \"default_role\" with the wrong type — must be a role name");
             else defaultRole = dr2.GetString()!.Trim();
         }
 
-        //wild for every launch from this home, and a .gatto.json up the path still forbids it
+        //wild for every launch from this home, and a project's settings file still forbids it
         var wildDefault = false;
         if (root.TryGetProperty("wild", out var wd))
         {
             if (wd.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has a \"wild\" with the wrong type — must be a boolean");
+                throw new GattoConfigException($"{where} has a \"wild\" with the wrong type — must be a boolean");
             wildDefault = wd.GetBoolean();
         }
 
         //the seat's inbox opened at launch and at /new, home only since a project must not arm its own mail, and the pause after K letters with no typed message
-        var inboxSection = ConfigSection.Read(root, "inbox", InboxKeys, "gatto.json");
-        var inbox = ConfigSection.Flag(inboxSection, "inbox", "enabled", false);
-        var inboxPause = ConfigSection.Flag(inboxSection, "inbox", "pause", false);
+        var inboxSection = ConfigSection.Read(root, "inbox", InboxKeys, where);
+        var inbox = ConfigSection.Flag(inboxSection, "inbox", "enabled", false, where);
+        var inboxPause = ConfigSection.Flag(inboxSection, "inbox", "pause", false, where);
 
         //sandbox mode for every launch from this home. a project can turn it on too, never off
-        var sandboxSection = ConfigSection.Read(root, "sandbox", SandboxKeys, "gatto.json");
-        var sandbox = ConfigSection.Flag(sandboxSection, "sandbox", "enabled", false);
+        var sandboxSection = ConfigSection.Read(root, "sandbox", SandboxKeys, where);
+        var sandbox = ConfigSection.Flag(sandboxSection, "sandbox", "enabled", false, where);
 
         //each grant an absolute path to a folder that exists, since a typo would otherwise surface as a refused write mid-session
         var sandboxGrants = new List<string>();
         if (sandboxSection is { } sbs && sbs.TryGetProperty("grants", out var sg))
         {
             if (sg.ValueKind != JsonValueKind.Array)
-                throw new GattoConfigException("gatto.json has a \"sandbox.grants\" with the wrong type, it must be a list of folder paths");
+                throw new GattoConfigException($"{where} has a \"sandbox.grants\" with the wrong type, it must be a list of folder paths");
             foreach (var g in sg.EnumerateArray())
             {
                 if (g.ValueKind != JsonValueKind.String || g.GetString() is not { Length: > 0 } grant
                     || !Path.IsPathFullyQualified(grant) || !Directory.Exists(grant))
-                    throw new GattoConfigException($"gatto.json has a \"sandbox.grants\" entry that is not an existing folder's full path: {g.GetRawText()}");
+                    throw new GattoConfigException($"{where} has a \"sandbox.grants\" entry that is not an existing folder's full path: {g.GetRawText()}");
                 sandboxGrants.Add(grant);
             }
         }
@@ -485,18 +492,18 @@ public sealed record GattoConfig(
         var extensionRepos = ReadExtensionRepos(root);
 
         //mouse capture and the lines per wheel notch, with no cross-validation: mouse true and alt_screen false is a silent no-mouse
-        var mouseSection = ConfigSection.Read(root, "mouse", MouseKeys, "gatto.json");
-        var mouse = ConfigSection.Flag(mouseSection, "mouse", "enabled", true);
+        var mouseSection = ConfigSection.Read(root, "mouse", MouseKeys, where);
+        var mouse = ConfigSection.Flag(mouseSection, "mouse", "enabled", true, where);
         //auto-copy on select, silent when the mouse is off
-        var copyOnSelect = ConfigSection.Flag(mouseSection, "mouse", "copy_on_select", false);
+        var copyOnSelect = ConfigSection.Flag(mouseSection, "mouse", "copy_on_select", false, where);
 
         var wheelLines = 3;
         if (mouseSection is { } mss && mss.TryGetProperty("wheel_lines", out var wl))
         {
             if (wl.ValueKind != JsonValueKind.Number || !wl.TryGetInt32(out var wlv))
-                throw new GattoConfigException("gatto.json has a \"mouse.wheel_lines\" with the wrong type, it must be a number");
+                throw new GattoConfigException($"{where} has a \"mouse.wheel_lines\" with the wrong type, it must be a number");
             if (wlv < 1)
-                throw new GattoConfigException($"gatto.json has an invalid \"mouse.wheel_lines\": {wlv}, it must be >= 1");
+                throw new GattoConfigException($"{where} has an invalid \"mouse.wheel_lines\": {wlv}, it must be >= 1");
             wheelLines = wlv;
         }
 
@@ -505,7 +512,7 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("deny_reason", out var dr))
         {
             if (dr.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has a \"deny_reason\" with the wrong type — must be a boolean");
+                throw new GattoConfigException($"{where} has a \"deny_reason\" with the wrong type — must be a boolean");
             denyReason = dr.GetBoolean();
         }
 
@@ -514,7 +521,7 @@ public sealed record GattoConfig(
         if (root.TryGetProperty("update_check", out var uc))
         {
             if (uc.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new GattoConfigException("gatto.json has an \"update_check\" with the wrong type — must be a boolean");
+                throw new GattoConfigException($"{where} has an \"update_check\" with the wrong type — must be a boolean");
             updateCheck = uc.GetBoolean();
         }
 
@@ -527,18 +534,18 @@ public sealed record GattoConfig(
                 autoCompact = ac.GetDouble();
             else
                 throw new GattoConfigException(
-                    $"gatto.json has an invalid \"auto_compact\": {ac.GetRawText()} — must be a number 0.5–0.95, or false");
+                    $"{where} has an invalid \"auto_compact\": {ac.GetRawText()} — must be a number 0.5–0.95, or false");
         }
 
         //the memory section: enabled defaults to true. an absent index_budget stays null, the launch derives the budget from the context
         var memoryEnabled = true;
         int? memoryIndexBudget = null;
-        if (ConfigSection.Read(root, "memory", MemoryKeys, "gatto.json") is { } mem)
+        if (ConfigSection.Read(root, "memory", MemoryKeys, where) is { } mem)
         {
             if (mem.TryGetProperty("enabled", out var menabled))
             {
                 if (menabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                    throw new GattoConfigException("gatto.json memory.enabled has the wrong type — must be a boolean");
+                    throw new GattoConfigException($"{where} memory.enabled has the wrong type — must be a boolean");
                 memoryEnabled = menabled.GetBoolean();
             }
 
@@ -546,7 +553,7 @@ public sealed record GattoConfig(
             {
                 if (mbudget.ValueKind != JsonValueKind.Number || !mbudget.TryGetInt32(out var mbudgetv) || mbudgetv < 1)
                     throw new GattoConfigException(
-                        $"gatto.json has an invalid \"memory.index_budget\": {mbudget.GetRawText()} — must be a number >= 1");
+                        $"{where} has an invalid \"memory.index_budget\": {mbudget.GetRawText()} — must be a number >= 1");
                 memoryIndexBudget = mbudgetv;
             }
         }
@@ -554,11 +561,11 @@ public sealed record GattoConfig(
         //the skills section: the list in the prompt is on unless the user turns it off, and the folders above the launch folder are read only when asked
         var skillsList = true;
         var skillsParents = false;
-        if (ConfigSection.Read(root, "skills", SkillsKeys, "gatto.json") is { } sk)
+        if (ConfigSection.Read(root, "skills", SkillsKeys, where) is { } sk)
         {
-            static bool Flag(JsonElement v, string key) => v.ValueKind is JsonValueKind.True or JsonValueKind.False
+            bool Flag(JsonElement v, string key) => v.ValueKind is JsonValueKind.True or JsonValueKind.False
                 ? v.GetBoolean()
-                : throw new GattoConfigException($"gatto.json skills.{key} has the wrong type — must be a boolean");
+                : throw new GattoConfigException($"{where} skills.{key} has the wrong type — must be a boolean");
             if (sk.TryGetProperty("list", out var slist)) skillsList = Flag(slist, "list");
             if (sk.TryGetProperty("parents", out var sparents)) skillsParents = Flag(sparents, "parents");
         }

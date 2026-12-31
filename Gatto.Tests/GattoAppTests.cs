@@ -66,18 +66,18 @@ public class GattoAppTests : IDisposable
     }
 
     [Fact]
-    public async Task A_PROJECT_FILE_THAT_FAILS_AT_LAUNCH_EXITS_AS_A_CONFIG_ERROR()
+    public async Task A_BAD_PROJECT_FILE_REFUSES_THE_LAUNCH_WITH_ITS_PATH()
     {
         UseHome();
         WriteConfig("""{ "endpoints": { "local": { "base_url": "http://127.0.0.1:1235" } }, "default_endpoint": "local" }""");
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"default_model":"x"}""");
+        Support.ProjectFile.Set(_cwd, """{"default_model":"x"}""");
         var stderr = new StringWriter();
         Console.SetError(stderr);
 
         var exit = await GattoApp.RunAsync(new[] { "-p", "hi" });
 
         Assert.Equal(2, exit);
-        Assert.StartsWith($"unknown key in {Path.Combine(_cwd, ".gatto.json")}: default_model", stderr.ToString(), StringComparison.Ordinal);
+        Assert.StartsWith($"unknown key in {Support.ProjectFile.Shown} settings: default_model", stderr.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -3064,21 +3064,21 @@ public class GattoAppTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_cwd, "wild-out.txt")));
     }
 
-    //a .gatto.json that forbids wild mode wins over wild set in the home: the write is refused and the launch says which file forbids it
+    //a project's file that forbids wild mode wins over wild set in the home: the write is refused and the launch says which file forbids it
     [Fact]
     public async Task Launch_HomeWildTrue_ForbiddenByTheProject_TheWriteIsRefused_AndTheNoticeNamesTheFile()
     {
         await using var server = new FakeOpenAiServer();
         UseHome();
         PermissionStore.Load(_home, _cwd, out _).SetWild(true, persist: true);
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"wild":false}""");
+        Support.ProjectFile.Set(_cwd, """{"wild":false}""");
 
         var (exit, _, stderr, toolText) = await RunWriteOneShot(server);
 
         Assert.Equal(0, exit);
         Assert.StartsWith("blocked: no interactive terminal", toolText, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(_cwd, "wild-out.txt")));
-        Assert.Contains($"wild mode: off, {Path.Combine(_cwd, ".gatto.json")} sets \"wild\": false for this project", stderr, StringComparison.Ordinal);
+        Assert.Contains($"wild mode: off, {Support.ProjectFile.Shown} sets \"wild\": false for this project", stderr, StringComparison.Ordinal);
     }
 
     //wild mode set for this folder in the home runs the write unprompted, and the notice on stderr names where it is stored
@@ -3244,7 +3244,7 @@ public class GattoAppTests : IDisposable
         Assert.DoesNotContain("- the new fact", SystemTextOf(server), StringComparison.Ordinal);
     }
 
-    //a malformed .gatto.json must not end the session, editing it mid-session is a workflow. these tests drive the real closures
+    //a project's settings file is read once a launch, so one that goes bad in the middle of a session is not looked at. these tests drive the real closures
 
     //scripted stdin runs onTrigger just before handing back the trigger line. it is the only way to make a file appear mid-session when all input is a fixed script
     private sealed class TriggeredInput(string[] lines, string trigger, Action onTrigger) : TextReader
@@ -3263,7 +3263,7 @@ public class GattoAppTests : IDisposable
 
     private const string MarkerAlpha = "LAUNCH-CONTEXT-ALPHA";
     private const string MarkerBeta = "EDITED-CONTEXT-BETA";
-    private const string MalformedProjectFile = "{\"context_files\": {\"compat\": tru";
+    private const string MalformedProjectFile = "{\"format\": 1, \"settings\": {\"theme\": tru";
 
     //this launch scaffolding seeds GATTO.md with a marker that shows in the composed prefix. a test can then assert which prefix went out
     private void ArrangeContextFileLaunch(FakeOpenAiServer server, params string[] modelIds)
@@ -3276,15 +3276,15 @@ public class GattoAppTests : IDisposable
         File.WriteAllText(Path.Combine(_cwd, "GATTO.md"), MarkerAlpha);
     }
 
-    //rewrite GATTO.md and drop a malformed .gatto.json beside it. the rewrite is the discriminator, so the old marker proves the last-good prefix
+    //rewrite GATTO.md and drop a malformed settings file into the folder. the rewrite is the discriminator, so the new marker proves a prefix composed after the edit
     private void BreakProjectFileMidSession()
     {
         File.WriteAllText(Path.Combine(_cwd, "GATTO.md"), MarkerBeta);
-        File.WriteAllText(Path.Combine(_cwd, ProjectFileConfig.FileName), MalformedProjectFile);
+        Support.ProjectFile.Write(_cwd, MalformedProjectFile);
     }
 
     [Fact]
-    public async Task MalformedProjectFileMidSession_SlashNew_WarnsAndKeepsTheLastGoodPrefix()
+    public async Task A_PROJECT_FILE_THAT_GOES_BAD_MID_SESSION_LEAVES_SLASH_NEW_ALONE()
     {
         await using var server = new FakeOpenAiServer();
         ArrangeContextFileLaunch(server, "test-model");
@@ -3300,19 +3300,12 @@ public class GattoAppTests : IDisposable
         Assert.Equal(0, await GattoApp.RunAsync(Array.Empty<string>()));
 
         Assert.Equal(2, server.RequestCount);
-        var warned = stderr.ToString();
-        Assert.Contains("context files not re-read", warned, StringComparison.Ordinal);
-        Assert.Contains("is not valid JSON", warned, StringComparison.Ordinal);   //the warning must include the parse message itself.
-        Assert.Contains(ProjectFileConfig.FileName, warned, StringComparison.Ordinal);
-
-        //the degraded prefix is the last one composed in full, so a mid-recompose never picks up the edited GATTO.md
-        var system = SystemTextOf(server);
-        Assert.Contains(MarkerAlpha, system, StringComparison.Ordinal);
-        Assert.DoesNotContain(MarkerBeta, system, StringComparison.Ordinal);
+        Assert.DoesNotContain("config.json", stderr.ToString(), StringComparison.Ordinal);
+        Assert.Contains(MarkerBeta, SystemTextOf(server), StringComparison.Ordinal);   //the notes are read again at /new, the settings are not
     }
 
     [Fact]
-    public async Task MalformedProjectFileMidSession_SlashModel_FailsTheSwitch_ArmsNothing()
+    public async Task A_PROJECT_FILE_THAT_GOES_BAD_MID_SESSION_LEAVES_SLASH_MODEL_ALONE()
     {
         await using var server = new FakeOpenAiServer();
         ArrangeContextFileLaunch(server, "model-a", "model-b");
@@ -3325,18 +3318,11 @@ public class GattoAppTests : IDisposable
         Console.SetIn(new TriggeredInput(
             new[] { "hello", "/model model-b", "again", "/quit" }, "/model model-b", BreakProjectFileMidSession));
 
-        var configPath = Path.Combine(_home, "gatto.json");
-        var configBefore = File.ReadAllText(configPath);
-
         Assert.Equal(0, await GattoApp.RunAsync(Array.Empty<string>()));
 
         Assert.Equal(2, server.RequestCount);
-        Assert.Contains("is not valid JSON", stdout.ToString(), StringComparison.Ordinal);
-        Assert.Equal(configBefore, File.ReadAllText(configPath));
-        //a failed switch arms nothing, so the next turn still runs the launch prefix.
-        var system = SystemTextOf(server);
-        Assert.Contains(MarkerAlpha, system, StringComparison.Ordinal);
-        Assert.DoesNotContain(MarkerBeta, system, StringComparison.Ordinal);
+        Assert.DoesNotContain("is not valid JSON", stdout.ToString(), StringComparison.Ordinal);
+        Assert.Contains(MarkerBeta, SystemTextOf(server), StringComparison.Ordinal);
     }
 
     //these tests drive ModelSwitch.Switch directly, its closure sits behind a launch. each model gets a distinct model_path for MatchesLoaded

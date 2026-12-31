@@ -291,46 +291,6 @@ public class PolicyLineLaunchTests : IDisposable
         Assert.All(systems, s => Assert.Contains(recorded, line => s.EndsWith(line, StringComparison.Ordinal)));
     }
 
-    //when the /new re-read throws, the closure serves its last composed system verbatim, so keep the policy block in that local
-    [Fact]
-    public async Task A_failed_new_rewalk_serves_the_launch_prefix_with_its_policy_block()
-    {
-        await using var server = new FakeOpenAiServer();
-        WriteExtension("zz_policy.csx", $"Gatto.Policy(\"{Line}\");");
-        WriteConfig(server);
-        EnqueueOneAnswer(server);
-        EnqueueOneAnswer(server);
-        Environment.SetEnvironmentVariable("GATTO_HOME", _home);
-        Environment.CurrentDirectory = _cwd;
-        //write the bad file after the launch reads its config and before /new, or the launch fails and the degrade path never runs
-        Console.SetOut(new StringWriter());
-        Console.SetIn(new ScriptedInput(
-            new[] { "hi", "/new", "hi again", "/quit" },
-            before: "/new",
-            act: () => File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), "{ this is not json")));
-
-        await GattoApp.RunAsync(Array.Empty<string>());
-
-        Assert.Equal(2, server.RequestCount);
-        var systems = server.RequestBodies.Select(SystemOf).ToList();
-        Assert.Contains(Line, systems[1]);          //the degraded prefix still includes the policy block.
-        Assert.Equal(systems[0], systems[1]);       //the served prefix is identical byte for byte.
-    }
-
-    //the action runs just before its line reaches the reader, the only moment a reader-driven REPL can change state between turns
-    private sealed class ScriptedInput(string[] lines, string before, Action act) : TextReader
-    {
-        private int _i;
-
-        public override string? ReadLine()
-        {
-            if (_i >= lines.Length) return null;
-            var line = lines[_i++];
-            if (line == before) act();
-            return line;
-        }
-    }
-
     [Fact]
     public void The_launch_resolves_the_role_exactly_twice_never_a_third_time()
     {

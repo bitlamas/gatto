@@ -937,20 +937,6 @@ public class ConfigTests : IDisposable
         Assert.Equal("gatto.json skills.list has the wrong type — must be a boolean", ex.Message);
     }
 
-    //a project file only removes capability, and the list is the home's to turn off
-    [Fact]
-    public void SKILLS_IN_THE_PROJECT_FILE_IS_REFUSED()
-    {
-        var dir = Directory.CreateTempSubdirectory("gatto-skills-pfc-").FullName;
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, ProjectFileConfig.FileName), """{"skills":{"list":false}}""");
-            var ex = Assert.Throws<GattoConfigException>(() => ProjectFileConfig.TryReadCompat(dir));
-            Assert.Contains("skills", ex.Message);
-        }
-        finally { Directory.Delete(dir, recursive: true); }
-    }
-
     [Fact]
     public void Journal_KeyIsGone_AndNowFailsAsAnUnknownKey()
     {

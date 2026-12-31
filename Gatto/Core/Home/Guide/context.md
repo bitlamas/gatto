@@ -15,7 +15,7 @@ The model keeps the summary and the request it works on, and forgets the rest. T
 
 ## Change when it happens
 
-Set `auto_compact` in `gatto.json` to a number from `0.5` to `0.95`, or to `false` to turn it off. The default is `0.8`. A project can turn it off for itself.
+Set `auto_compact` in `gatto.json` to a number from `0.5` to `0.95`, or to `false` to turn it off. The default is `0.8`. A project can set its own number, or turn it off (change-a-setting.md).
 
 If it is off, gatto leaves old tool output out of what it sends when 90% is full, and goes down to 60%. It does not touch your messages or the answers. Subagents always work this way.
 

@@ -232,14 +232,14 @@ public class ReplWildTests : IDisposable
         Assert.False(File.Exists(PermissionsPath));   //a bare toggle must not write the permissions file.
     }
 
-    //a project whose .gatto.json forbids wild mode keeps it off on every way in, and the refusal names the file
+    //a project whose settings file forbids wild mode keeps it off on every way in, and the refusal names the file
     [Theory]
     [InlineData("/wild\n/quit\n")]
     [InlineData("/wild always\n/quit\n")]
     public void Wild_ForbiddenByTheProject_StaysOff_AndNamesTheFile(string stdin)
     {
         var store = PermissionStore.Load(_root, _root, out _);
-        var forbidding = Path.Combine(_root, ".gatto.json");
+        var forbidding = Path.Combine(_root, ".gatto", "config.json");
         var wild = new WildState { On = false, ForbiddenBy = forbidding };
 
         var (output, w) = RunWild(stdin, wild, store);

@@ -21,10 +21,13 @@ In `gatto.json`, with other folders that commands can write to:
 }
 ```
 
-A project can turn it on for itself, in its `.gatto.json`. A project cannot turn it off and cannot add folders.
+A project can turn it on for itself, in its `.gatto\config.json`. A project cannot turn it off and cannot add folders.
 
 ```
-{ "sandbox": { "enabled": true } }
+{
+  "format": 1,
+  "settings": { "sandbox": { "enabled": true } }
+}
 ```
 
 ## Turn it off

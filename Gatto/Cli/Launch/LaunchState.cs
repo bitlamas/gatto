@@ -134,10 +134,10 @@ internal sealed class LaunchState(
     //the list's budget, 2 percent of the model's window clamped as the memory index is, the floor when the window is unknown
     internal static int SkillsBudget(Model? p) => GattoApp.DerivedMemoryBudget(p?.Profile.Context);
 
-    //the skills read beside the context files. bare holds the home's alone, read under the home's own compat key
-    private SkillSet ReadSkills(bool compatAtCwd)
+    //the skills read beside the context files, under the same compat. bare holds the home's alone
+    private SkillSet ReadSkills()
     {
-        var set = SkillDiscovery.Read(home, Profile, cwd, bare ? config.ContextCompat : compatAtCwd, parents: !bare && config.SkillsParents);
+        var set = SkillDiscovery.Read(home, Profile, cwd, config.ContextCompat, parents: !bare && config.SkillsParents);
         return bare ? new SkillSet([.. set.Skills.Where(s => s.Place is SkillPlace.Home or SkillPlace.ClaudeHome)],
             [.. set.NotSkills.Where(n => n.Place is SkillPlace.Home or SkillPlace.ClaudeHome)]) : set;
     }
@@ -325,10 +325,10 @@ internal sealed class LaunchState(
 
         var readFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         var homeFile = config.ContextHome ? Path.GetFullPath(Path.Combine(home, "GATTO.md")) : null;
-        var contextFiles = ContextFiles.Collect(cwd, config.ContextCompat, homeFile, out var compatAtCwd);
+        var contextFiles = ContextFiles.Collect(cwd, config.ContextCompat, homeFile);
         //bare keeps the home's own file, which every session here carries, and drops each project's
         if (bare) contextFiles = [.. contextFiles.Where(f => string.Equals(f.Path, homeFile, StringComparison.OrdinalIgnoreCase))];
-        var skills = ReadSkills(compatAtCwd);
+        var skills = ReadSkills();
         var memoryFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         ContextFilesTicks += memoryFrom - readFrom;
         //reloaded beside the context files at launch and on every /role, so the memory budget follows the model the role resolves to
@@ -539,20 +539,8 @@ internal sealed class LaunchState(
     //the session the prompt names is an argument, so /new can compose with the identity it is about to start. nothing here remembers it
     internal ComposedSystem RecomposeSystem(SessionIdentity? session)
     {
-        IReadOnlyList<(string Path, string Content)> contextFiles;
-        bool compatAtCwd;
-        try
-        {
-            //first, so a throw here leaves memory and the held skills untouched and the degrade cannot half-apply a write
-            contextFiles = ContextFiles.Collect(
-                cwd, config.ContextCompat, config.ContextHome ? Path.Combine(home, "GATTO.md") : null, out compatAtCwd);
-        }
-        catch (GattoConfigException ex)   //never throws: a bad .gatto.json warns and hands back the last prefix that composed, since /new is how an edit is picked up
-        {
-            warn.Warn($"context files not re-read: {ex.Message}");
-            return new ComposedSystem(LastComposedSystem, NextBaseline(LastComposedSources));
-        }
-        var skills = ReadSkills(compatAtCwd);
+        var contextFiles = ContextFiles.Collect(cwd, config.ContextCompat, config.ContextHome ? Path.Combine(home, "GATTO.md") : null);
+        var skills = ReadSkills();
 
         var memory = LoadMemory(Model);
         var cut = CutSkills(skills, Model);
@@ -683,19 +671,8 @@ internal sealed class LaunchState(
         if (route == SwitchRoute.Refuse)
             return new ModelSwitchResult(false, requestedModel, null, null, UnmanagedSession.ModelUnavailable(LaunchBaseUrl), null, null);
 
-        IReadOnlyList<(string Path, string Content)> contextFiles;
-        bool compatAtCwd;
-        //a malformed .gatto.json fails the switch and leaves the session as it was, nothing is armed yet
-        try
-        {
-            contextFiles = ContextFiles.Collect(
-                cwd, config.ContextCompat, config.ContextHome ? Path.Combine(home, "GATTO.md") : null, out compatAtCwd);
-        }
-        catch (GattoConfigException ex)
-        {
-            return new ModelSwitchResult(false, requestedModel, null, null, ex.Message, null, null);
-        }
-        var skills = ReadSkills(compatAtCwd);
+        var contextFiles = ContextFiles.Collect(cwd, config.ContextCompat, config.ContextHome ? Path.Combine(home, "GATTO.md") : null);
+        var skills = ReadSkills();
 
         //captured before the swap, since model still names the outgoing one and the deed's confirm and failure message name it
         var outgoing = Model;

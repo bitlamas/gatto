@@ -13,4 +13,8 @@ internal static class PathWords
         var rel = Path.GetRelativePath(cwd, path);
         return rel.Length < best.Length ? rel : best;
     }
+
+    //the short form for a launch, and the ~ one when the launch moved to a session's own folder, where a relative path would be read against the shell's
+    public static string Of(string path, string cwd, string startedIn) =>
+        string.Equals(cwd, startedIn, Gatto.Core.PathCase.Comparison) ? Short(path, cwd) : Home(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 }

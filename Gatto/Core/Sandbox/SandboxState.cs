@@ -12,7 +12,7 @@ public sealed class SandboxState(string cwd, string home, IReadOnlyList<string> 
 {
     public bool On { get; private set; }
 
-    //what turned it on: the --sandbox flag, gatto.json, the .gatto.json that asked, or /sandbox on
+    //what turned it on: the --sandbox flag, gatto.json, the project's settings file, or /sandbox on
     public string? Source { get; private set; }
 
     //the line said instead of the consent line when a folder refused the grant, null otherwise

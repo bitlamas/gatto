@@ -85,8 +85,9 @@ public sealed class ExtensionReposTests : IDisposable
     [Fact]
     public void A_PROJECT_FILE_HOLDING_THE_KEY_IS_REFUSED()
     {
-        File.WriteAllText(Path.Combine(_home, ProjectFileConfig.FileName), "{\"extensions\":{\"repos\":[\"someone/tools\"]}}");
-        var ex = Assert.Throws<GattoConfigException>(() => ProjectFileConfig.TryReadCompat(_home));
+        var project = Directory.CreateDirectory(Path.Combine(_home, "a-project")).FullName;
+        Support.ProjectFile.Set(project, """{"extensions":{"repos":["someone/tools"]}}""");
+        var ex = Assert.Throws<GattoConfigException>(() => ProjectSettings.Read(project, _home, out _));
         Assert.Contains("unknown key", ex.Message);
         Assert.Contains("extensions", ex.Message);
     }

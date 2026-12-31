@@ -51,6 +51,7 @@ public sealed class Doctor(
         string? configError = null;
         try { config = GattoConfig.Load(home); }
         catch (GattoConfigException ex) { configError = ex.Message; }
+        var project = FolderSettings.Read(cwd, home);
 
         var modelIds = Model.ListIds(modelsDir);
         var loadedModels = new Dictionary<string, (Model? Model, string? Error)>(StringComparer.OrdinalIgnoreCase);
@@ -92,14 +93,14 @@ public sealed class Doctor(
         results.AddRange(new List<CheckResult>
         {
             CheckPermissions(home, cwd, g),
-            CheckContextFiles(home, cwd, config, g),
-            CheckProjectFiles(cwd, g),
-            CheckMemory(cwd, config, g),
+            CheckContextFiles(home, cwd, config, project, g),
+            CheckProjectSettings(cwd, project, g),
+            CheckMemory(cwd, config, project, g),
         });
 
         //info lines are appended after the pass and fail block so they stay grouped, a null producer contributes no line
         if (CheckDownloadsLocation(loadedModels, g) is { } dlLine) results.Add(dlLine);
-        if (CheckAutoCompactVeto(cwd, config, g) is { } acLine) results.Add(acLine);
+        if (CheckAutoCompact(cwd, config, project, g) is { } acLine) results.Add(acLine);
         results.AddRange(CheckRunningServers(running, loadedModels, g));
         results.AddRange(CheckTintContrast(rolesDir));
         results.AddRange(CheckStores(home, cwd, g));
@@ -255,22 +256,15 @@ public sealed class Doctor(
         return null;
     }
 
-    //names the project file that turned auto-compaction off, and stays silent when gatto.json did it. it resolves through EffectiveAutoCompact, the Repl's own call
-    private static CheckResult? CheckAutoCompactVeto(string cwd, GattoConfig? config, Gatto.Terminal.GlyphSet g)
+    //names the project's file when it sets auto-compaction, and stays silent when the home has it off too
+    private static CheckResult? CheckAutoCompact(string cwd, GattoConfig? home, FolderSettings project, Gatto.Terminal.GlyphSet g)
     {
-        if (config?.AutoCompact is null) return null;
-
-        try
-        {
-            if (ProjectFileConfig.EffectiveAutoCompact(cwd, configured: true, out var disabledBy)
-                || disabledBy is null)
-                return null;
-
-            return new CheckResult(true,
-                $"auto-compaction: disabled by {Short(disabledBy, cwd)} {g.Dot} long sessions will elide instead",
-                Info: true);
-        }
-        catch (GattoConfigException) { return null; }
+        if (home is null || project.Settings is not { } own || !own.Sets("auto_compact")) return null;
+        var path = Short(own.Path, cwd);
+        return own.Over(home).AutoCompact is double at
+            ? new CheckResult(true, $"auto-compaction: at {(int)Math.Round(at * 100)}% of the window, set by {path}", Info: true)
+            : home.AutoCompact is null ? null
+            : new CheckResult(true, $"auto-compaction: disabled by {path} {g.Dot} long sessions will elide instead", Info: true);
     }
 
     //info: one row per gatto-managed server running, in the records' order
@@ -603,27 +597,17 @@ public sealed class Doctor(
     }
 
     //7. context files: the files actually loaded for this folder, through the same Collect call the launch makes. paths in load order, the nearest last
-    private static CheckResult CheckContextFiles(string home, string cwd, GattoConfig? config,
+    private static CheckResult CheckContextFiles(string home, string cwd, GattoConfig? homeConfig, FolderSettings project,
         Gatto.Terminal.GlyphSet g)
     {
         var defaultPath = Path.Combine(home, "GATTO.md");
-        if (config is null)
+        if (homeConfig is null)
             return new CheckResult(false,
                 "context files: cannot determine " + g.Dot + " gatto.json failed to load " + g.Dot + " fix gatto.json (see the gatto.json check above), then run: gatto doctor");
+        if (project.Refused) return Undetermined("context files", cwd, project, g);
 
-        IReadOnlyList<(string Path, string Content)> files;
-        bool effectiveCompat;
-        try
-        {
-            files = ContextFiles.Collect(
-                cwd, config.ContextCompat, config.ContextHome ? defaultPath : null, out effectiveCompat);
-        }
-        catch (GattoConfigException ex)
-        {
-            //a malformed .gatto.json is the one throwing path, and with no effective set this check cannot do its job
-            return new CheckResult(false,
-                $"context files: cannot be collected {g.Dot} {ex.Message} {g.Dot} fix the .gatto.json named below, then run: gatto doctor");
-        }
+        var config = project.Over(homeConfig);
+        var files = ContextFiles.Collect(cwd, config.ContextCompat, config.ContextHome ? defaultPath : null);
 
         if (files.Count > 0)
         {
@@ -631,12 +615,12 @@ public sealed class Doctor(
             var listsHome = files.Any(f => PathsEqual(f.Path, defaultPath));
             var note = listsHome ? "" : config.ContextHome ? HomeAbsentNote(defaultPath, g) : $" {g.Dot} home layer off";
             note += CwdFileNote(g, cwd, files, config.ContextCompat, config.ContextHome ? defaultPath : null);
-            //name the shadowed file, a count of 1 loaded reads as if compat did something. the shadow check stays unconditional, effective compat is per-directory
+            //name the shadowed file, a count of 1 loaded reads as if compat did something. the shadow check stays unconditional
             var shadowed = ContextFiles.ShadowedFallbacks(files.Select(f => f.Path));
             if (shadowed.Count > 0)
                 note += $" {g.Dot} shadowed by GATTO.md: " + string.Join(", ", shadowed.Select(p => Short(p, cwd)));
             return new CheckResult(true,
-                $"context files: {files.Count} loaded for {Tilde(cwd)} (compat: {(effectiveCompat ? "true" : "false")}) " + g.Dot + " "
+                $"context files: {files.Count} loaded for {Tilde(cwd)} (compat: {(config.ContextCompat ? "true" : "false")}) " + g.Dot + " "
                 + string.Join($" {g.Right} ", files.Select(f => Short(f.Path, cwd))) + note);
         }
 
@@ -646,7 +630,7 @@ public sealed class Doctor(
             ? new CheckResult(true, EmptySetLine(cwd, defaultPath, g) + cwdNote)
             : new CheckResult(true,
                 $"context files: none loaded for {Tilde(cwd)} {g.Dot} no GATTO.md here or above it, and context_files.home is false {g.Dot} "
-                + "run: write a GATTO.md for this project, or set home back to true in gatto.json" + cwdNote);
+                + $"run: write a GATTO.md for this project, or set home back to true in {(project.Settings?.Sets("context_files.home") == true ? Short(project.Path, cwd) : "gatto.json")}" + cwdNote);
     }
 
     //the reason comes from ContextFiles.WhyMissing, so a note never says the home file is missing when it is there
@@ -690,35 +674,25 @@ public sealed class Doctor(
         } + ancestors;
     }
 
-    //8. project memory: whether memory is on for this folder and which file turned it off, resolved through the same EffectiveMemoryEnabled call the launch makes
-    private static CheckResult CheckMemory(string cwd, GattoConfig? config, Gatto.Terminal.GlyphSet g)
+    //8. project memory: whether memory is on for this folder and which file turned it off
+    private static CheckResult CheckMemory(string cwd, GattoConfig? home, FolderSettings project, Gatto.Terminal.GlyphSet g)
     {
-        if (config is null)
+        if (home is null)
             return new CheckResult(false,
                 "memory: cannot determine " + g.Dot + " gatto.json failed to load " + g.Dot + " fix gatto.json (see the gatto.json check above), then run: gatto doctor");
+        //off in the home is off whatever the project says, so the file to edit is the home's
+        if (!home.MemoryEnabled)
+            return new CheckResult(true, "memory: disabled by \"memory\": {\"enabled\": false} in gatto.json " + g.Dot + " no facts are read or written");
+        if (project.Refused) return Undetermined("memory", cwd, project, g);
 
-        bool on;
-        string? disabledBy;
-        try
-        {
-            on = ProjectFileConfig.EffectiveMemoryEnabled(cwd, config.MemoryEnabled, out disabledBy);
-        }
-        catch (GattoConfigException ex)
-        {
-            //a malformed .gatto.json here names what it costs, with no ruling this line cannot answer its own question
-            return new CheckResult(false,
-                $"memory: cannot determine {g.Dot} {ex.Message} {g.Dot} fix the .gatto.json named below, then run: gatto doctor");
-        }
-
-        if (!on)
-            return new CheckResult(true, disabledBy is null
-                ? "memory: disabled by \"memory\": {\"enabled\": false} in gatto.json " + g.Dot + " no facts are read or written"
-                : $"memory: disabled by {Short(disabledBy, cwd)} {g.Dot} no facts are read or written");
+        var config = project.Over(home);
+        if (!config.MemoryEnabled)
+            return new CheckResult(true, $"memory: disabled by {Short(project.Path, cwd)} {g.Dot} no facts are read or written");
 
         var facts = MemoryDir.FactFiles(MemoryDir.FindProjectRoot(cwd)).Count;
         //report the effective budget and which source decided it, a derived number with no provenance sends the operator hunting
         var budget = config.MemoryIndexBudget is int b
-            ? $"{b} tokens (gatto.json)"
+            ? $"{b} tokens ({(project.Settings?.Sets("memory.index_budget") == true ? Short(project.Path, cwd) : "gatto.json")})"
             : $"{GattoApp.DerivedMemoryBudget(null)} tokens (derived {g.Dot} no model armed; a model's context sets it, capped {GattoApp.MemoryBudgetFloor}{g.Range}{GattoApp.MemoryBudgetCeiling})";
         return new CheckResult(true,
             $"memory: enabled {g.Dot} {facts} fact{(facts == 1 ? "" : "s")} in {Short(MemoryDir.DirFor(MemoryDir.FindProjectRoot(cwd)), cwd)}, index budget {budget}");
@@ -737,66 +711,33 @@ public sealed class Doctor(
     private static bool PathsEqual(string a, string b) =>
         string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), Gatto.Core.PathCase.Comparison);
 
-    //per-directory context_files.compat overrides from .gatto.json
-    private static CheckResult CheckProjectFiles(string cwd, Gatto.Terminal.GlyphSet g)
-    {
-        var found = new List<string>();      //present and readable (with or without an actual ruling)
-        var problems = new List<string>();   //malformed content, or present but unreadable
+    //the folder's own settings file: what it sets, or what is wrong with it
+    private static CheckResult CheckProjectSettings(string cwd, FolderSettings project, Gatto.Terminal.GlyphSet g) =>
+        project.Fault is { } fault
+            //the fault quotes the file, which a stranger may have written
+            ? new CheckResult(false, $"project settings: {TermText.Sanitize(fault)} {g.Dot} fix {Short(project.Path, cwd)}, then run: gatto doctor")
+        : project.Settings is not { } own ? new CheckResult(true, "project settings: none here")
+        : new CheckResult(true, $"project settings: {Short(own.Path, cwd)} sets {(own.Held.Count == 0 ? "nothing" : string.Join(", ", own.Held))}");
 
-        string? dir = Path.GetFullPath(cwd);
-        while (dir is not null)
+    //a file that was read and is wrong refuses the launch here, so a row on a value it may set has no answer
+    private static CheckResult Undetermined(string row, string cwd, FolderSettings project, Gatto.Terminal.GlyphSet g) =>
+        new(false, $"{row}: cannot determine {g.Dot} {Short(project.Path, cwd)} failed to load {g.Dot} fix it (see the project settings check), then run: gatto doctor");
+
+    //the folder's settings as a launch here would read them, with the fault when they did not load. refused means the launch would stop on it
+    private sealed record FolderSettings(string Path, ProjectSettings? Settings, string? Fault, bool Refused)
+    {
+        public GattoConfig Over(GattoConfig home) => Settings?.Over(home) ?? home;
+
+        public static FolderSettings Read(string cwd, string home)
         {
-            var path = Path.Combine(dir, ProjectFileConfig.FileName);
-            if (File.Exists(path))
+            var path = ProjectSettings.PathFor(cwd, home);
+            try
             {
-                try
-                {
-                    var compat = ProjectFileConfig.TryReadCompat(dir);
-                    if (compat is not null)
-                    {
-                        found.Add($"{ProjectFileConfig.FileName} at {dir} (compat: {(compat.Value ? "true" : "false")})");
-                    }
-                    else
-                    {
-                        //an unreadable file here gets a ✗ like a corrupt permissions.json. a well-formed file with no ruling is named but stays a check
-                        if (IsReadable(path))
-                            found.Add($"{ProjectFileConfig.FileName} at {dir} (no ruling {g.Dot} context_files.compat not set)");
-                        else
-                            problems.Add($"{path} is present but unreadable");
-                    }
-                }
-                catch (GattoConfigException ex)
-                {
-                    problems.Add(ex.Message);
-                }
+                var settings = ProjectSettings.Read(cwd, home, out var notRead, p => Short(p, cwd));
+                return new(path, settings, notRead, Refused: false);
             }
-
-            dir = Directory.GetParent(dir)?.FullName;
+            catch (GattoConfigException ex) { return new(path, null, ex.Message, Refused: true); }
         }
-
-        if (problems.Count > 0)
-        {
-            //a bad file in one folder must never hide a valid one elsewhere, list both with the problems first
-            var all = found.Count == 0 ? problems : problems.Concat(found);
-            return new CheckResult(false,
-                $"{string.Join("; ", all)} " + g.Dot + " fix the listed .gatto.json file(s), then run: gatto doctor");
-        }
-
-        return found.Count == 0
-            ? new CheckResult(true, $"no {ProjectFileConfig.FileName} on the walk")
-            : new CheckResult(true, string.Join("; ", found));
-    }
-
-    private static bool IsReadable(string path)
-    {
-        //a cheap doctor-only probe that tells unreadable apart from readable but pinning nothing
-        try
-        {
-            File.ReadAllText(path);
-            return true;
-        }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
     }
 }
 

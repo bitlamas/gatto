@@ -186,9 +186,9 @@ public class LaunchStateSessionTests : IDisposable
         Assert.Equal("first", Assert.Single(state.Skills.Skills).Name);
     }
 
-    //the compat that decides the other harness's folders is the effective one at the launch folder, which a project file can turn on
+    //the compat that decides the other harness's folders is the one in force for the launch, the same the context files take
     [Fact]
-    public void A_PROJECT_FILE_THAT_TURNS_COMPAT_ON_BRINGS_BOTH_OTHER_HARNESS_PLACES_IN()
+    public void COMPAT_IN_FORCE_BRINGS_BOTH_OTHER_HARNESS_PLACES_IN()
     {
         Skill(Path.Combine(_profile, ".claude", "skills"), "theirs-home");
         Skill(Path.Combine(_cwd, ".claude", "skills"), "theirs-project");
@@ -197,8 +197,7 @@ public class LaunchStateSessionTests : IDisposable
         Assert.Empty(off.Skills.Skills);
         Assert.Empty(off.Skills.NotSkills);
 
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"context_files":{"compat":true}}""");
-        var on = Committed(new SessionStore(_home, _cwd));
+        var on = Committed(new SessionStore(_home, _cwd), ",\"context_files\":{\"compat\":true}");
         Assert.Equal([Gatto.Core.Skills.SkillPlace.ClaudeHome, Gatto.Core.Skills.SkillPlace.ClaudeProject], on.Skills.Skills.Select(s => s.Place));
     }
 

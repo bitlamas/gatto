@@ -10,11 +10,10 @@ namespace Gatto.Cli;
 internal static class CommandBanner
 {
     //the four marks come from the resolved glyph set, one composition point so an engine row and the banner stay in one vocabulary
-    public static Gatto.Roles.Serve.EngineMarks MarksFor(string home)
-    {
-        var g = GlyphsFor(home);
-        return new(g.Ok, g.Bad, g.Dot, g.Ellipsis);
-    }
+    public static Gatto.Roles.Serve.EngineMarks MarksFor(string home) => MarksFor(GlyphsFor(home));
+
+    //for a session, whose set is the one its launch resolved and not the home's
+    public static Gatto.Roles.Serve.EngineMarks MarksFor(GlyphSet g) => new(g.Ok, g.Bad, g.Dot, g.Ellipsis);
 
     //the glyph set is resolved once here, and threaded as a defaulted constructor parameter rather than read from a static
     public static GlyphSet GlyphsFor(string home)
@@ -22,8 +21,12 @@ internal static class CommandBanner
         var configured = "auto";
         try { configured = GattoConfig.Load(home).Glyphs; }
         catch (GattoConfigException) { } //the command's own checks own this failure, as with the theme
+        return GlyphsForSetting(configured);
+    }
 
-        return GlyphSet.Resolve(
+    //the set a glyphs setting names on this host, for a caller that holds the value in force
+    public static GlyphSet GlyphsForSetting(string configured) =>
+        GlyphSet.Resolve(
             configured switch
             {
                 "unicode" => GlyphMode.Unicode,
@@ -32,7 +35,6 @@ internal static class CommandBanner
             },
             //environment names on Windows are case-insensitive, a host that spells one differently would read as unset and drop to ASCII
             GlyphSet.HostEnv());
-    }
 
     //the theme a command paints with, detected from output only (a redirected stdout stays plain), and an unloadable gatto.json falls back to auto
     public static Theme? Chrome(string home)

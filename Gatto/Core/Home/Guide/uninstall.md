@@ -12,7 +12,7 @@ Run `gatto uninstall` in a terminal. It asks what to remove, shows a list of wha
 
 - Model files. They are the largest part, often many gigabytes. Delete them yourself in `~\.gatto\weights\` or in the folder you chose.
 - A llama.cpp that you installed yourself.
-- Files in your projects: `GATTO.md`, `.gatto.json` and the `.gatto\` folder.
+- Files in your projects: `GATTO.md` and the `.gatto\` folder.
 - The files you made so that another AI tool gets letters (letters-to-others.md).
 
 ## If something stays

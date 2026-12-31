@@ -55,53 +55,6 @@ public class ReplAutoCompactTests : IDisposable
     }
 
     [Fact]
-    public void AN_ANCESTOR_SAYING_FALSE_LEAVES_AUTO_COMPACT_UNARMED()
-    {
-        var deep = Directory.CreateDirectory(Path.Combine(_cwd, "src", "sub")).FullName;
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"auto_compact":false}""");
-
-        Assert.Null(Gatto.Repl.Repl.ArmedAutoCompactAt(0.8, deep));
-    }
-
-    [Fact]
-    public void NO_PROJECT_FILE_LEAVES_THE_CONFIGURED_THRESHOLD_UNCHANGED()
-    {
-        //an unwritten veto must not quietly become one, so absence keeps the configured threshold.
-        Assert.Equal(0.8, Gatto.Repl.Repl.ArmedAutoCompactAt(0.8, _cwd));
-    }
-
-    [Fact]
-    public void A_PROJECT_SAYING_TRUE_CANNOT_ARM_WHAT_THE_HOME_TURNED_OFF()
-    {
-        //a project file can only disarm auto-compact, so another repo may give gatto less to do and not more
-        File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"auto_compact":true}""");
-
-        Assert.Null(Gatto.Repl.Repl.ArmedAutoCompactAt(null, _cwd));
-    }
-
-    //the arming site has no unit-test seam, so this pins source text and fails if the threshold gets inlined
-    [Fact]
-    public void THE_ARMING_SITE_USES_THE_PROJECT_VETO()
-    {
-        var source = File.ReadAllText(Path.Combine(RepoRoot(), "Gatto", "Repl", "Repl.cs"));
-
-        Assert.Contains("var armedAt = ArmedAutoCompactAt(autoCompact, cwd);", source, StringComparison.Ordinal);
-        Assert.Contains(
-            "loop.EnableAutoCompact(armedAt is null ? null : new AutoCompactionHandler(this), _usageState, armedAt);",
-            source, StringComparison.Ordinal);
-    }
-
-    //search upward for the folder holding Gatto.sln and fail when none exists
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Gatto.sln")))
-            dir = dir.Parent;
-        Assert.NotNull(dir);
-        return dir!.FullName;
-    }
-
-    [Fact]
     public async Task AutoCompactAsync_Success_RotatesSession_BuildsContinuationConvo_SkipsJournal()
     {
         var fx = NewFixture(scriptedSummary: "SUMMARY TEXT\n\nImmediate next step: go on.");

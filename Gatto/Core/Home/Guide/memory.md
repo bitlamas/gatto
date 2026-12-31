@@ -25,4 +25,4 @@ Ask for it: **forget the fact about the server**. Or delete the file.
 
 ## Turn it off
 
-Set `memory.enabled` to `false` in `gatto.json`, or in one project's `.gatto.json`. The files stay. For a rule that must always apply, use GATTO.md (gatto-md.md), which the model reads in full.
+Set `memory.enabled` to `false` in `gatto.json`, or in one project's `.gatto\config.json` (change-a-setting.md). The files stay. For a rule that must always apply, use GATTO.md (gatto-md.md), which the model reads in full.

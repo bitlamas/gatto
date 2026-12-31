@@ -53,7 +53,7 @@ public class MemoryRichSurfaceTests
         var warned = false;
         h.Recompose = () =>
         {
-            if (!warned) { warned = true; h.Warn.Warn("context files not re-read — .gatto.json is not valid JSON"); }
+            if (!warned) { warned = true; h.Warn.Warn("extension: notes context: the file is gone"); }
             return "sys";
         };
         h.Keys.Line("/new").Line("/quit");
@@ -61,7 +61,7 @@ public class MemoryRichSurfaceTests
         await h.RunAsync();
 
         var screen = h.ScreenText();
-        var iWarn = screen.IndexOf("context files not re-read", StringComparison.Ordinal);
+        var iWarn = screen.IndexOf("extension: notes context", StringComparison.Ordinal);
         var iBanner = screen.IndexOf("gatto · ", StringComparison.Ordinal);
         Assert.True(iWarn >= 0, $"the degrade warning never reached the frame:\n{screen}");
         Assert.True(iBanner >= 0 && iWarn > iBanner, $"the warning should sit under the banner:\n{screen}");
