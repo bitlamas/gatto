@@ -760,8 +760,9 @@ public sealed partial class Repl(
                 case "user" when m.Skill is { } skill:
                     echoUser(Gatto.Core.Skills.SkillInvocation.Row(skill));
                     break;
-                case "user" when m.Content is { Length: > 0 }:
-                    echoUser(m.Content);
+                //a command that sent a prompt echoes the line the user typed
+                case "user" when (m.Typed ?? m.Content) is { Length: > 0 } said:
+                    echoUser(said);
                     break;
                 case "assistant":
                     if (m.Content is { Length: > 0 } text)

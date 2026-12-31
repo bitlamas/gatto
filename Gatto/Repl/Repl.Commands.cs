@@ -853,7 +853,7 @@ public sealed partial class Repl
     {
         for (var i = 0; i < convo.Count; i++)
             if (convo.Messages[i].Role == "user" && convo.Messages[i].Content is { } c)
-                return CommandText.MakeGist(convo.Messages[i].Skill is { } skill ? Gatto.Core.Skills.SkillInvocation.Row(skill) : c);   //a skill's gist is the typed line, not its body
+                return CommandText.MakeGist(convo.Messages[i].Skill is { } skill ? Gatto.Core.Skills.SkillInvocation.Row(skill) : convo.Messages[i].Typed ?? c);   //the gist of a skill or a command is the typed line, not the text it sent
         return "";
     }
 

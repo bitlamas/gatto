@@ -33,7 +33,9 @@ public sealed record ChatMessage(string Role, string? Content,
     //the skill the user invoked by name, so the screen draws the typed row and a compaction keeps where the skill is, never its body
     SkillMark? Skill = null,
     //the round's output items in order on the responses wire, reasoning whole and messages and calls as stubs, never stripped and never sent on the chat wire
-    string? OutputItems = null);
+    string? OutputItems = null,
+    //the line typed when a command sent a prompt in its place, for the screen and the gist alone. a compaction keeps the prompt, which is in no file to read again
+    string? Typed = null);
 
 //what a user record that invoked a skill names: the skill, its SKILL.md and the argument typed, null when none was
 public sealed record SkillMark(string Name, string Path, string? Argument);

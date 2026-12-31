@@ -201,6 +201,7 @@ public sealed class SessionStore(string homePath, string cwd)
             if (m.Background is int task) w.WriteNumber("background", task);
             if (m.Watch is not null) w.WriteString("watch", m.Watch);
             if (m.By is not null) w.WriteString("by", m.By);
+            if (m.Typed is not null) w.WriteString("typed", m.Typed);
             if (m.Skill is { } skill)
             {
                 w.WriteStartObject("skill");
@@ -337,7 +338,8 @@ public sealed class SessionStore(string homePath, string cwd)
             el.TryGetProperty("by", out var by) && by.ValueKind == JsonValueKind.String ? by.GetString() : null,
             el.TryGetProperty("served_model", out var sv) && sv.ValueKind == JsonValueKind.String ? sv.GetString() : null,
             ReadSkill(el),
-            el.TryGetProperty("output_items", out var oi) && oi.ValueKind == JsonValueKind.String ? oi.GetString() : null);
+            el.TryGetProperty("output_items", out var oi) && oi.ValueKind == JsonValueKind.String ? oi.GetString() : null,
+            el.TryGetProperty("typed", out var ty) && ty.ValueKind == JsonValueKind.String ? ty.GetString() : null);
     }
 
     //a name and a path or no mark, an argument only when one was typed

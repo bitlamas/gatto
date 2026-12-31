@@ -1074,6 +1074,7 @@ public sealed partial class Repl
             s.Renderer.CommitAnswer(untaken, SystemTone.Warn);
             return false;
         }
+        string? typed = null;   //the line typed, kept beside the prompt a command sends in its place
         if (SlashGate.TryMatchCommand(trimmed, "/remember", out var rememberArg))
         {
             if (rememberArg.Length == 0)
@@ -1086,12 +1087,12 @@ public sealed partial class Repl
                 s.Renderer.CommitAnswer(RememberUnarmed, SystemTone.Warn);
                 return false;
             }
-            input = CommandText.RememberPrompt(rememberArg);   //sent through the normal turn below, as if the user had typed it
+            (typed, input) = (trimmed, CommandText.RememberPrompt(rememberArg));   //sent through the normal turn below, as if the user had typed it
         }
         if (trimmed == "/init")
         {
             EnsureInitFolder();
-            input = InitPrompt.For(cwd);   //sent through the normal turn below, as if the user had typed it
+            (typed, input) = (trimmed, InitPrompt.For(cwd));   //sent through the normal turn below, as if the user had typed it
         }
 
         //a typed message reaching the model resets the watch's count, and a pause stays until /inbox lifts it
@@ -1099,7 +1100,7 @@ public sealed partial class Repl
         lock (s.Gate) watch = _watch;
         watch?.Typed();
         await RunModelTurnAsync(s, attach.Notices,
-            ct => RunTurnGuardedAsync(loop, convo, input, s.Renderer, sessions, ct, s.Painter.Model, attach.Images, serverGone, _takeQueued), appCt);
+            ct => RunTurnGuardedAsync(loop, convo, convo.UserRecord(input, attach.Images, typed: typed), s.Renderer, sessions, ct, s.Painter.Model, serverGone, _takeQueued), appCt);
         return false;
     }
 

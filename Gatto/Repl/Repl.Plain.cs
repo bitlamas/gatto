@@ -275,6 +275,7 @@ public sealed partial class Repl
                 Console.WriteLine(untaken);
                 continue;
             }
+            string? typed = null;   //the line typed, kept beside the prompt a command sends in its place
             if (SlashGate.TryMatchCommand(trimmedLine, "/remember", out var rememberArg))
             {
                 if (rememberArg.Length == 0)
@@ -287,12 +288,12 @@ public sealed partial class Repl
                     Console.WriteLine(RememberUnarmed);
                     continue;
                 }
-                line = CommandText.RememberPrompt(rememberArg);   //the prompt goes through the normal turn below, as if typed
+                (typed, line) = (trimmedLine, CommandText.RememberPrompt(rememberArg));   //the prompt goes through the normal turn below, as if typed
             }
             if (trimmedLine == "/init")
             {
                 EnsureInitFolder();
-                line = InitPrompt.For(cwd);   //the prompt goes through the normal turn below, as if typed
+                (typed, line) = (trimmedLine, InitPrompt.For(cwd));   //the prompt goes through the normal turn below, as if typed
             }
 
             RefreshServingBeforeTurn(renderer);   //re-probe the server and check the context fit before the request is sent
@@ -306,9 +307,8 @@ public sealed partial class Repl
             var kept = false;
             try
             {
-                kept = invoked is { } run
-                    ? await RunTurnGuardedAsync(loop, convo, SkillRecord(run.Skill, run.Arg), renderer, sessions, turnCts.Token, serverGone: serverGone)
-                    : await RunTurnGuardedAsync(loop, convo, line, renderer, sessions, turnCts.Token, serverGone: serverGone);
+                var record = invoked is { } run ? SkillRecord(run.Skill, run.Arg) : convo.UserRecord(line, typed: typed);
+                kept = await RunTurnGuardedAsync(loop, convo, record, renderer, sessions, turnCts.Token, serverGone: serverGone);
             }
             finally
             {

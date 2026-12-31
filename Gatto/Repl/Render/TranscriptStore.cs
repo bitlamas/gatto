@@ -110,7 +110,7 @@ public static class TranscriptStore
                     model.Append(new UserEchoItem([Gatto.Core.Skills.SkillInvocation.Row(skill)]));
                     break;
                 case "user":
-                    if (m.Content is { Length: > 0 } u) model.Append(new UserEchoItem(u.Split('\n')));
+                    if ((m.Typed ?? m.Content) is { Length: > 0 } u) model.Append(new UserEchoItem(u.Split('\n')));   //a command that sent a prompt draws the line typed
                     break;
                 case "assistant":
                     if (Shown(m) is { Length: > 0 } a) model.Append(new AssistantBlockItem(a.Split('\n'), m.GattoRole ?? role));
