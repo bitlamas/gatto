@@ -488,15 +488,14 @@ public sealed partial class Repl
         return true;
     }
 
-    //the skeleton /init makes before its turn, the project's gatto folder and its ignore file. any failure is swallowed, /init still reaches the model
+    //the empty folders /init makes before its turn, each with the ignore file above it. a failure is swallowed so the other is still made and /init reaches the model
     private void EnsureInitFolder()
     {
-        try
+        foreach (var name in new[] { "memory", "mailbox" })
         {
-            Directory.CreateDirectory(Path.Combine(cwd, Gatto.Core.Home.GattoFolder.Name));
-            Gatto.Core.Home.GattoFolder.EnsureIgnore(Path.Combine(cwd, Gatto.Core.Home.GattoFolder.Name, ".gitignore"));
+            try { Watch.CreateFolder(Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(cwd), name)); }
+            catch (Exception) { }
         }
-        catch (Exception) { }
     }
 
     internal const string WildUsage =

@@ -292,7 +292,7 @@ public sealed partial class Repl
             if (trimmedLine == "/init")
             {
                 EnsureInitFolder();
-                line = InitPrompt.Text;   //the prompt goes through the normal turn below, as if typed
+                line = InitPrompt.For(cwd);   //the prompt goes through the normal turn below, as if typed
             }
 
             RefreshServingBeforeTurn(renderer);   //re-probe the server and check the context fit before the request is sent

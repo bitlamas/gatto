@@ -118,15 +118,32 @@ public class ReplSlashTests
     public void InitPrompt_InterviewsWithAskUserAndWritesGattoMd()
     {
         //the brief must name the file it writes and the tool it interviews with
-        Assert.Contains("GATTO.md", Gatto.Repl.Prompts.InitPrompt.Text);
-        Assert.Contains("ask_user", Gatto.Repl.Prompts.InitPrompt.Text);
+        foreach (var text in new[] { Gatto.Repl.Prompts.InitPrompt.Text, Gatto.Repl.Prompts.InitPrompt.Empty })
+        {
+            Assert.Contains("GATTO.md", text);
+            Assert.Contains("ask_user", text);
+            Assert.Contains("Cancel: stop here and leave GATTO.md as it is.", text);
+            Assert.Contains("Never write a secret, key, token, password or private address into GATTO.md", text);
+        }
+    }
+
+    //the three questions an empty folder gets are fixed text, the model copies them and writes only what follows
+    [Theory]
+    [InlineData("Project", "What do you want to make here?", "A program or script", "A website or app", "Notes, writing or research")]
+    [InlineData("Tools", "Have you decided the language or tools?", "Not yet, suggest something", "Yes, I will type it", "It is not a code project")]
+    [InlineData("Workflow", "How do you want to work with gatto here?", "Build it for me and show me when it runs", "Step by step, I decide each part", "I write, gatto helps and reviews")]
+    public void InitPrompt_AsksThreeFixedQuestionsInAnEmptyFolder(string header, string question, string first, string second, string third)
+    {
+        Assert.Contains($"- Header \"{header}\": \"{question}\"\n  Options: \"{first}\" | \"{second}\" | \"{third}\"",
+            Gatto.Repl.Prompts.InitPrompt.Empty.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain(question, Gatto.Repl.Prompts.InitPrompt.Text, StringComparison.Ordinal);
     }
 
     [Fact]
     public void InitPrompt_NamesNoRoleTool()
     {
         //roles change on their own schedule, a role tool named here would go stale
-        Assert.DoesNotContain("task_restate", Gatto.Repl.Prompts.InitPrompt.Text);
+        Assert.DoesNotContain("task_restate", Gatto.Repl.Prompts.InitPrompt.Text + Gatto.Repl.Prompts.InitPrompt.Empty);
     }
 }
 
