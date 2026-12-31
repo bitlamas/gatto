@@ -81,9 +81,9 @@ public static class ContextCount
             }
         }
 
-        //chars over four scaled by the server's ratio, and the total is the server's own reading when there is one
+        //chars over four and the pictures, scaled by the server's ratio, and the total is the server's own reading when there is one
         var estimated = parts.Select(p => new ContextPart(p.Label, p.Group,
-            (int)Math.Round((p.Text.Length / 4.0) * inputs.Ratio) + PicturesTokens(p), p.Detail)).ToList();
+            (int)Math.Round((p.Text.Length / 4.0 + PicturesTokens(p)) * inputs.Ratio), p.Detail)).ToList();
         var sum = estimated.Sum(e => e.Tokens);
         var totalEstimate = before ? sum : inputs.LastPromptTokens ?? sum;
         return new ContextFigures(inputs.Window, totalEstimate, false, counter is not null, before, inputs.AutoCompactAt,

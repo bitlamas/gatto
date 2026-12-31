@@ -14,7 +14,7 @@ public sealed class CtxState
 
     public void RecordUsage(Usage u) => _lastTotal = u.PromptTokens + u.CompletionTokens;
 
-    //called after each turn with the chars/4 estimate and the resolved budget, which outranks the probe-based percent once it is above 0
+    //called at each refresh with the size of the next request and the resolved budget, which outranks the probe-based percent once it is above 0
     public void RecordEstimate(int estimateTokens, int? budgetTokens)
     {
         _estimateTokens = estimateTokens;

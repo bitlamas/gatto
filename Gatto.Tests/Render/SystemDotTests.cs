@@ -8,6 +8,7 @@ using Xunit;
 namespace Gatto.Tests.Render;
 
 //a line from the loop holds the middle dot, and each face draws the dot of the glyph set it knows
+[Collection("e2e")]
 public sealed class SystemDotTests
 {
     private static readonly Theme T = new(new TermCaps(true, true));

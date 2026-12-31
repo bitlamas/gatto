@@ -204,7 +204,9 @@ public sealed class RichReplHarness
         Gatto.Core.Aside? memoryAside = null,
         //the launch's update row, absent as a launch with no newer release to tell
         Gatto.Core.Aside? updateNotice = null, Action? updateCounted = null,
-        bool noTerminal = false)   //a session no person holds the terminal of, absent as one typed at a terminal
+        bool noTerminal = false,   //a session no person holds the terminal of, absent as one typed at a terminal
+        ISlotsReader? slotsReader = null,   //the server's progress counters, absent as a server without them
+        Gatto.Repl.Commands.ExtensionCommands? extensionCommands = null)   //the worded forms of /extensions, absent as a home whose words answer the usage
     {
         Surface = new VtScreenSurface(width, height);
         _tap = new TappedSurface(Surface, _changes);
@@ -256,7 +258,8 @@ public sealed class RichReplHarness
             armTasks: tasks => _context.Tasks = tasks,
             readAllowance: readAllowance, allowanceEndpoint: allowanceEndpoint, noAllowanceLine: noAllowanceLine,
             loginNow: loginNow, logoutNow: logoutNow, noLoginLine: noLoginLine, newSession: newSession, citedSink: citedSink,
-            listSkills: listSkills, listedSkills: listedSkills, skillsList: skillsList, noTerminal: noTerminal);
+            listSkills: listSkills, listedSkills: listedSkills, skillsList: skillsList, noTerminal: noTerminal, slotsReader: slotsReader,
+            extensionCommands: extensionCommands);
     }
 
     //the tool context the loop runs on, which the rich face arms with its background tasks as the app context is armed

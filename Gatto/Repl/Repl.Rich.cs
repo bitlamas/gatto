@@ -116,7 +116,7 @@ public sealed partial class Repl
             //the one context figure, the compactor's expression over a copy, since a press refreshes from the pump thread while a turn appends
             var messages = convo.MessagesSnapshot();
             ctx.RecordUsedTokens(ContextBudget.UsedTokens(messages, _usageState));
-            ctx.RecordEstimate(ContextBudget.Estimate(messages), contextBudget);
+            ctx.RecordEstimate(RequestTokens(messages), contextBudget);
             //the Alt+V hint is listed while the clipboard holds an image, ahead of the focus hint, and the check is safe on every refresh
             var pasteImage = _clipboardImages?.Hint() is not null and not Gatto.Terminal.ClipboardImageKind.None;
             IReadOnlyList<HintKind> lastKinds;
@@ -329,6 +329,7 @@ public sealed partial class Repl
             renderer.EndTurn();
         }
         ShowAside(banner, memoryAside);
+        s.Refresh();   //the footer's first count ran before a resume restored its cut and its ratio, or a role opened the conversation
         painter.Repaint();   //first paint, so the banner and empty composer are up before the loop starts
 
         //on the mouse-on path this handler is dormant for Ctrl+C and only catches Ctrl+Break, so don't delete it, the plain path still needs it

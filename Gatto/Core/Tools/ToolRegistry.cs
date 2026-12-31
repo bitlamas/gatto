@@ -54,6 +54,6 @@ public sealed partial class ToolRegistry
             .Select(t => new ToolSpec(t.Name, t.Description, t.ParametersSchema)).ToList();
 
     //a tool of a source the user turned off is skipped beside the seat's list, so a role resolve brings nothing back
-    private bool Holds(string name) =>
-        (_allowed is null || _allowed.Contains(name)) && (_armed is null || _armed.IsOn(_origins.GetValueOrDefault(name)));
+    private bool Holds(string name) =>   //the list is read once, since a role switch can replace it while the footer counts the tools
+        (_allowed is not { } allowed || allowed.Contains(name)) && (_armed is null || _armed.IsOn(_origins.GetValueOrDefault(name)));
 }

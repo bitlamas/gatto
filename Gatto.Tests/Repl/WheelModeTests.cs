@@ -9,6 +9,7 @@ using Gatto.Tests.Fakes;
 namespace Gatto.Tests.Repl;
 
 //with no mouse capture the wheel would arrive as arrow keys and walk the composer's history, so the session turns that mode off for its alt screen
+[Collection("e2e")]
 public class WheelModeTests : IDisposable
 {
     private readonly string _cwd = Directory.CreateTempSubdirectory("gatto-wheel-").FullName;

@@ -647,7 +647,7 @@ public sealed partial class Repl
             queue.Texts(), input.Split('\n'), Cats.Face(_glyphs), KnownCommands(),
             () => DispatchLinearBodyAsync(input, s, queue, attach, appCt, gate.Literal),
             //what the model is about to re-read, measured before the turn appends anything
-            promptEstimate: ScaledPromptEstimate(ContextBudget.Estimate(convo.Messages), _usageState.Ratio),
+            promptEstimate: RequestEstimate(convo.MessagesSnapshot()),
             purrSet: purrSet, classifyAs: submitted);
     }
 
@@ -711,7 +711,7 @@ public sealed partial class Repl
                 if (!kept) lock (s.Gate) { queue.Park(entry with { Drawn = true, Counted = true }); s.Painter.State.QueueTexts = queue.Texts(); }
                 return false;
             },
-            promptEstimate: ScaledPromptEstimate(ContextBudget.Estimate(convo.Messages), _usageState.Ratio),
+            promptEstimate: RequestEstimate(convo.MessagesSnapshot()),
             purrSet: purrSet, classifyAs: head);
     }
 
@@ -733,7 +733,7 @@ public sealed partial class Repl
                 else lock (s.Gate) { queue.Park(entry with { Drawn = true }); s.Painter.State.QueueTexts = queue.Texts(); }
                 return false;
             },
-            promptEstimate: ScaledPromptEstimate(ContextBudget.Estimate(convo.Messages), _usageState.Ratio),
+            promptEstimate: RequestEstimate(convo.MessagesSnapshot()),
             purrSet: purrSet, classifyAs: head);
     }
 
@@ -1066,6 +1066,7 @@ public sealed partial class Repl
                 foreach (var line in await ExtensionWordsAsync(trimmed, s.TurnCts!.Token, RichExtensionFace(s)) ?? []) s.Renderer.CommitAnswer(line);
             }
             finally { lock (_ctsLock) { s.TurnCts?.Dispose(); s.TurnCts = null; } }
+            s.Refresh();   //a removed source took its tools out of the footer's estimate
             return false;
         }
         //a declared command with an argument no branch above took is answered here, never sent as text

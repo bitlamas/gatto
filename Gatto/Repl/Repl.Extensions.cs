@@ -123,7 +123,12 @@ public sealed partial class Repl
         }
 
         //a tool that left or joined the list moves the prefix, which a session that has talked pays for on its next request
-        if (!ArmedToolNames().SequenceEqual(armedAtOpen, StringComparer.Ordinal) && convo.Messages.Any(m => m.Role != "system"))
-            lock (s.Gate) s.Renderer.CommitSystemBetweenBlocks(EffortRereadsLine, transient: true);
+        if (ArmedToolNames().SequenceEqual(armedAtOpen, StringComparer.Ordinal)) return;
+        lock (s.Gate)
+        {
+            if (convo.MessagesSnapshot().Any(m => m.Role != "system")) s.Renderer.CommitSystemBetweenBlocks(EffortRereadsLine, transient: true);
+            s.Refresh();   //until the server reports a count the footer counts the definitions itself
+            s.Painter.Repaint();
+        }
     }
 }

@@ -500,7 +500,7 @@ public sealed partial class Repl(
     private void MaybeOfferCompact(ITurnObserver renderer, CtxState? ctx = null)
     {
         var crossed = ctx?.Percent is int p ? p >= 85
-            : ShouldOfferCompact(ContextBudget.Estimate(convo.Messages), contextBudget, _offered);
+            : ShouldOfferCompact(RequestTokens(convo.MessagesSnapshot()), contextBudget, _offered);
         if (crossed && !_offered)
         {
             renderer.OnWarning(CommandText.CompactOfferLineFor(loop.ArmedAutoCompactAt));
@@ -520,7 +520,8 @@ public sealed partial class Repl(
             _ => null,
         };
 
-        var estimate = ContextBudget.Estimate(convo.Messages);
+        //the history alone, since the line names nothing else, and as it goes out, with the results already cut left out
+        var estimate = ContextBudget.Estimate(Waiting(convo.MessagesSnapshot(), loop.RequestShape.ReasoningHistory, contextBudget));
         if (ShouldWarnContextFit(estimate, effective, _contextFitWarned))
         {
             //name the server's window when it is the smaller one, the model's declared size would be a lie here

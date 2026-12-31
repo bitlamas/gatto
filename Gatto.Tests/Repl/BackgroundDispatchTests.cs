@@ -441,6 +441,7 @@ public sealed class BackgroundDispatchTests : IDisposable
 }
 
 //the plain face never arms a registry, so it says there is nothing to list or end
+[Collection("e2e")]
 public sealed class BackgroundTasksPlainFaceTests : IDisposable
 {
     private readonly TextReader _in = Console.In;

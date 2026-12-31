@@ -31,12 +31,27 @@ public sealed partial class Repl
         static bool Turn(ChatMessage m) => m.Role is not ("system" or "assistant");   //a role's opening line is an assistant record no request carried
         if (own.Shape.LastSent is not null && held.Any(Turn)) return own;
         own = own with { Shape = own.Shape with { LastSent = null }, LastTimings = null, LastUsage = null };
+        var waiting = Waiting(held, own.Shape.ReasoningHistory, own.Window);
+        return waiting.Any(Turn) ? own with { Loaded = waiting } : own;
+    }
+
+    //the conversation as the next request will send it, the results an earlier request cut still cut. a further cut is decided when a request goes out
+    private IReadOnlyList<ChatMessage> Waiting(IReadOnlyList<ChatMessage> held, ReasoningHistory history, int? window)
+    {
         //the note of a resume rides the first message typed, so it is counted as that message
-        IReadOnlyList<ChatMessage> waiting = convo.PendingUpdate is { } note ? [.. held, new ChatMessage("user", "", Update: note)] : held;
-        if (!waiting.Any(Turn)) return own;
-        //the results the last session's requests cut stay cut. a further cut is decided when a request goes out
-        var loaded = ContextBudget.ShapeReasoning(ContextBudget.ShapeUpdates(waiting), own.Shape.ReasoningHistory);
-        return own with { Loaded = ContextBudget.Apply(loaded, own.Window, loaded.Count, _usageState.Ratio, _usageState.ElidedThrough, extend: false).Messages };
+        if (convo.PendingUpdate is { } note) held = [.. held, new ChatMessage("user", "", Update: note)];
+        var shaped = ContextBudget.ShapeReasoning(ContextBudget.ShapeUpdates(held), history);
+        return ContextBudget.Apply(shaped, window, shaped.Count, _usageState.Ratio, _usageState.ElidedThrough, extend: false).Messages;
+    }
+
+    //the figure the footer shows, the server's last count and what was added since, or gatto's estimate while there is none
+    private int RequestTokens(IReadOnlyList<ChatMessage> held) => ContextBudget.UsedTokens(held, _usageState) ?? RequestEstimate(held);
+
+    //the size of the request as it would go out now, the tool definitions in it, which a role switch or a source turned off changes at once
+    private int RequestEstimate(IReadOnlyList<ChatMessage> held)
+    {
+        var shape = loop.RequestShape;
+        return (int)ScaledPromptEstimate(ContextBudget.Estimate(Waiting(held, shape.ReasoningHistory, contextBudget)) + ContextBudget.EstimateTools(shape.Tools), _usageState.Ratio);
     }
 
     internal const string ContextUnavailable = "context figures are unavailable in this session";
@@ -684,10 +699,10 @@ public sealed partial class Repl
         return true;
     }
 
-    //the chars÷4 percent of the live conversation, the plain path's stand-in for the footer. it is only ever compared with itself
+    //the percent the next request takes of the window, the plain path's stand-in for the footer
     private int? EstimatedPercent() =>
         contextBudget is int b && b > 0
-            ? (int)Math.Round(100.0 * ContextBudget.Estimate(convo.Messages) / b)
+            ? (int)Math.Round(100.0 * RequestTokens(convo.MessagesSnapshot()) / b)
             : null;
 
     //the /compact confirmation line, silent about zero banked and always reporting a non-zero drop count

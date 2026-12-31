@@ -214,6 +214,50 @@ public sealed class HelpPanelReplTests : IDisposable
         await run;
     }
 
+    //until the server reports a count the footer counts the definitions itself, so a source turned off leaves it as the panel closes
+    [Fact]
+    public async Task A_SOURCE_TURNED_OFF_LEAVES_THE_FOOTER_S_COUNT_AS_THE_PANEL_CLOSES()
+    {
+        var home = new Home(_home);
+        home.Tools.Register(new FooterContextTests.WordyTool(), extension: true, origin: "web_search");
+        var h = new RichReplHarness(_cwd, tools: home.Tools, commands: home.Commands, contextBudget: 10_000,
+            listTools: () => [.. home.Tools.Specs().Select(s => new ToolInfo(s.Name, s.Description, null))],
+            listExtensions: home.Views, setExtension: home.Set);
+        var run = h.RunAsync(60_000);
+
+        await Shows(h, s => s.Contains("ctx 2"), "the footer never counted the wordy tool");
+        await ToExtensions(h);
+        for (var i = 0; i < 3; i++) await Press(h, Down);
+        await Press(h, Space);
+        await Shows(h, s => s.Contains("off  tools web_search"), "the row never said off");
+        await Press(h, Esc);
+        await Shows(h, s => s.Contains("ctx 0%"), "the footer kept the definitions of a source that is off");
+        await Release(h);
+        h.Keys.Line("/quit");
+        await run;
+    }
+
+    [Fact]
+    public async Task A_SOURCE_REMOVED_BY_ITS_WORDS_LEAVES_THE_FOOTER_S_COUNT_TOO()
+    {
+        var home = new Home(_home);
+        home.Tools.Register(new FooterContextTests.WordyTool(), extension: true, origin: "web_search");
+        var ok = new Gatto.Core.Repos.RepoResult(Gatto.Core.Repos.RepoOutcome.Done, [Gatto.Core.Repos.RepoLine.Of("it is gone")]);
+        var words = new Gatto.Repl.Commands.ExtensionCommands(_ => Task.FromResult(ok), () => ok, (_, _) => Task.FromResult(ok), _ => ok, () => null)
+        {
+            PlanRemove = (name, _) => { home.Armed.Remove(name); return (null, ok); }
+        };
+        var h = new RichReplHarness(_cwd, tools: home.Tools, commands: home.Commands, contextBudget: 10_000, extensionCommands: words);
+        var run = h.RunAsync(60_000);
+
+        await Shows(h, s => s.Contains("ctx 2"), "the footer never counted the wordy tool");
+        h.Keys.Line("/extensions remove web_search");
+        await Shows(h, s => s.Contains("it is gone"), "the remove never answered");
+        await Shows(h, s => s.Contains("ctx 0%"), "the footer kept the definitions of a source that was removed");
+        h.Keys.Line("/quit");
+        await run;
+    }
+
     [Fact]
     public async Task A_SOURCE_OFF_AT_LAUNCH_TURNED_ON_WAITS_FOR_THE_NEXT_LAUNCH_AND_THE_ENDPOINT_S_FILE_NAMES_NO_SPACE()
     {
