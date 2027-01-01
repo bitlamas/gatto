@@ -14,6 +14,15 @@ internal static class PathWords
         return rel.Length < best.Length ? rel : best;
     }
 
+    //the ~ spelling for every path in a sentence, where the user's folder starts a word. a longer path that only holds its letters stays whole
+    public static string InText(string text, string profile)
+    {
+        var root = profile.TrimEnd('\\', '/');
+        return root.Length == 0 ? text : System.Text.RegularExpressions.Regex.Replace(text,
+            $@"(?<![^\s'""(\[]){System.Text.RegularExpressions.Regex.Escape(root)}(?=[\\/])", "~",
+            Gatto.Core.PathCase.Comparison is StringComparison.OrdinalIgnoreCase ? System.Text.RegularExpressions.RegexOptions.IgnoreCase : System.Text.RegularExpressions.RegexOptions.None);
+    }
+
     //the short form for a launch, and the ~ one when the launch moved to a session's own folder, where a relative path would be read against the shell's
     public static string Of(string path, string cwd, string startedIn) =>
         string.Equals(cwd, startedIn, Gatto.Core.PathCase.Comparison) ? Short(path, cwd) : Home(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));

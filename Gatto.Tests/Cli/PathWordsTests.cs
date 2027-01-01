@@ -27,6 +27,15 @@ public class PathWordsTests
     public void ANY_OTHER_PATH_PRINTS_WHOLE(string path) =>
         Assert.Equal(path, PathWords.Home(path, Profile));
 
+    //in a sentence the fold is per path, at a word's start and at a separator, so another folder that holds the same letters stays whole
+    [Theory]
+    [InlineData(@"C:\Users\you\a.json is not valid JSON", @"~\a.json is not valid JSON")]
+    [InlineData(@"'x': not found at C:\Users\you\m\a.gguf (and C:\Users\you\m\b.gguf)", @"'x': not found at ~\m\a.gguf (and ~\m\b.gguf)")]
+    [InlineData(@"C:\Users\you2\a.json and D:\C:\Users\you\a.json", @"C:\Users\you2\a.json and D:\C:\Users\you\a.json")]
+    [InlineData("nothing here", "nothing here")]
+    public void EVERY_PATH_IN_A_SENTENCE_READS_AS_A_TILDE(string text, string shown) =>
+        Assert.Equal(shown, PathWords.InText(text, Profile));
+
     //a profile given with its trailing separator folds the same paths
     [Fact]
     public void A_PROFILE_WITH_A_TRAILING_SEPARATOR_FOLDS_THE_SAME() =>

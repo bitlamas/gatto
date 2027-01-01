@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using Gatto.Cli.Install;
+using Gatto.Cli.Launch;
+using Gatto.Cli.Setup;
 using Gatto.Cli.Update;
 using Gatto.Core;
 using Gatto.Core.Acquire;
@@ -16,7 +18,7 @@ using Gatto.Terminal;
 
 namespace Gatto.Cli.Diagnose;
 
-//every failed line ends with a fix to type, one line per check, and a single failure makes the exit non-zero
+//a row per check, and a failed row has its fix under it. one fault fails one row, and a row that waits on it says it was not checked
 public sealed class Doctor(
     HttpClient http,
     Func<string, ProbeResult>? probeBinary = null,
@@ -25,10 +27,26 @@ public sealed class Doctor(
     //the update fetch is injected like every outside-world seam here, null adds no line so the test suite stays hermetic
     Func<CancellationToken, Task<UpdateState?>>? checkUpdate = null,
     //the historical set behind the extensions check, a test injects it and production passes null
-    IReadOnlySet<string>? shippedHistorical = null)
+    IReadOnlySet<string>? shippedHistorical = null,
+    //the columns a long row folds in, 0 folds nothing, so through a pipe each row is one line
+    int width = 0)
 {
-    //info lines draw as i and never affect the exit code, Ok true keeps them out of the fail count
-    private sealed record CheckResult(bool Ok, string Text, bool Info = false);
+    //only Failed makes the exit non-zero
+    private enum Mark { Passed, Failed, Info, NotChecked }
+
+    //a name for the column, the text beside it, and what goes under the text: the other problems, then the fix
+    private sealed record Row(Mark Mark, string Name, string Text, params string[] Under);
+
+    private static Row Passed(string name, string text) => new(Mark.Passed, name, text);
+    private static Row Info(string name, string text) => new(Mark.Info, name, text);
+    private static Row Failed(string name, string text, params string[] under) => new(Mark.Failed, name, text, under);
+    private static Row Failed(string name, IReadOnlyList<string> problems, string fix) => new(Mark.Failed, name, problems[0], [.. problems.Skip(1), fix]);
+    private static Row NotChecked(string name, string because) => new(Mark.NotChecked, name, "not checked, " + because);
+
+    private const string NoConfig = "gatto.json failed to load";
+
+    //the cells of the longest name, context files
+    private const int NameWidth = 13;
 
     //each network check holds its own deadline, since the client carries none
     private static readonly TimeSpan ReadDeadline = TimeSpan.FromSeconds(5);
@@ -64,43 +82,44 @@ public sealed class Doctor(
         //the glyph set is resolved once here and handed to every check that draws a mark, the same resolver the banner uses
         var g = CommandBanner.GlyphsFor(home);
 
-        //read once, so the reachable check and the running rows describe the same servers
+        //the two folders are named once and before the checks run, so no passing row spells them
+        var user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        new CliSurface(output, theme, g).Row((CliSurface.Gutter + $"home {PathWords.Home(home, user)} {g.Dot} folder {PathWords.Home(cwd, user)}", CliInk.Dim));
+        output.WriteLine();
+
+        //read once, so the server check and the running rows describe the same servers
         var running = runningServers?.Invoke() ?? [];
 
         //the checks print in the numbered order, and config and models are resolved once above so the checks that need them never re-parse
-        var results = new List<CheckResult>
+        var results = new List<Row>
         {
-            await CheckServerAsync(config, loadedModels, running, g, ct).ConfigureAwait(false),
+            await CheckServerAsync(rolesDir, config, loadedModels, running, g, ct).ConfigureAwait(false),
         };
 
-        //every non-local endpoint with a base_url gets a reachability check, the local one keeps CheckServerAsync
-        if (config is not null)
-            foreach (var (name, ep) in config.Endpoints)
-                if (name != "local" && ep.BaseUrl is not null)
-                    results.Add(await CheckEndpointReachableAsync(name, ep, g, ct).ConfigureAwait(false));
+        if (config is not null) results.AddRange(await CheckEndpointsAsync(rolesDir, config, g, ct).ConfigureAwait(false));
 
-        var conflicts = new List<string>();   //the roles check finds them, the companions line says them, since their fix is a companion file
-        results.AddRange(new List<CheckResult>
+        var conflicts = new List<string>();   //the roles check finds them, the companions row says them, since their fix is a companion file
+        results.AddRange(new List<Row>
         {
-            CheckConfig(config, configError, configPath, g),
-            CheckModels(modelsDir, Gatto.Core.Acquire.ModelLocation.SuggestedDir(home, config?.WeightsRoot),
+            CheckConfig(config, configError, configPath),
+            CheckModels(modelsDir, Gatto.Core.Acquire.ModelLocation.SuggestedDir(home, null), Gatto.Core.Acquire.ModelLocation.SuggestedDir(home, config?.WeightsRoot),
                 modelIds, loadedModels, g),
             CheckRoles(rolesDir, home, config, g, conflicts),
             CheckExtensions(home, extensionsDir, g, shippedHistorical),
         });
-        if (CheckCompanions(home, extensionsDir, conflicts, g) is { } companions) results.Add(companions);
-        results.AddRange(CheckEngines(config, modelIds, loadedModels, g));
-        results.AddRange(new List<CheckResult>
+        if (CheckCompanions(home, extensionsDir, conflicts) is { } companions) results.Add(companions);
+        results.AddRange(CheckEngines(home, config, modelIds, loadedModels, g));
+        results.AddRange(new List<Row>
         {
-            CheckPermissions(home, cwd, g),
+            CheckPermissions(home, cwd),
             CheckContextFiles(home, cwd, config, project, g),
-            CheckProjectSettings(cwd, project, g),
+            CheckProjectSettings(cwd, project),
             CheckMemory(cwd, config, project, g),
         });
 
-        //info lines are appended after the pass and fail block so they stay grouped, a null producer contributes no line
+        //info rows are appended after the checks so they stay grouped, a null producer contributes no row
         if (CheckDownloadsLocation(loadedModels, g) is { } dlLine) results.Add(dlLine);
-        if (CheckAutoCompact(cwd, config, project, g) is { } acLine) results.Add(acLine);
+        if (CheckAutoCompact(config, project, g) is { } acLine) results.Add(acLine);
         results.AddRange(CheckRunningServers(running, loadedModels, g));
         results.AddRange(CheckTintContrast(rolesDir));
         results.AddRange(CheckStores(home, cwd, g));
@@ -108,55 +127,65 @@ public sealed class Doctor(
         if (checkUpdate is not null)
             results.Add(await CheckUpdateAsync(checkUpdate, SelfInstall.IsInstalled(), ct).ConfigureAwait(false));
 
-        //no version header here, the banner every command opens with already says it
-        foreach (var r in results)
-            output.WriteLine(r.Info
-                ? Paint("i", Theme.Dim) + " " + r.Text
-                : Paint(r.Ok ? g.Ok : g.Bad, r.Ok ? Theme.Ok : Theme.Err) + " " + r.Text);
+        foreach (var row in results) Print(output, row, g);
 
-        return results.All(r => r.Ok) ? 0 : 1;
+        return results.Any(r => r.Mark is Mark.Failed) ? 1 : 0;
     }
 
+    //the mark, the name in its column and the text beside it. a fold and every line under the text start where the text does
+    private void Print(TextWriter output, Row row, Gatto.Terminal.GlyphSet g)
+    {
+        var mark = row.Mark switch
+        {
+            Mark.Passed => Paint(g.Ok, Theme.Ok),
+            Mark.Failed => Paint(g.Bad, Theme.Err),
+            Mark.Info => Paint("i", Theme.Dim),
+            _ => Paint(g.Dot, Theme.Dim),
+        };
+        var lead = $"{mark} {row.Name.PadRight(NameWidth)}  ";
+        var hang = new string(' ', 2 + NameWidth + 2);
+        foreach (var text in row.Under.Prepend(row.Text))
+            foreach (var (_, line) in SetupRows.Wrap(PathWords.InText(text, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), width, glyphs: g, frameGutter: hang))
+            {
+                output.WriteLine(lead + line);
+                lead = hang;
+            }
+    }
 
-    //an info line even when the version is behind, that is not a fault of this machine. the budget is 1s for the whole exchange and 500ms to connect
-    private static async Task<CheckResult> CheckUpdateAsync(
+    //an info row even when the version is behind, that is not a fault of this machine. the budget is 1s for the whole exchange and 500ms to connect
+    private static async Task<Row> CheckUpdateAsync(
         Func<CancellationToken, Task<UpdateState?>> fetch, bool installed, CancellationToken ct)
     {
         var state = await fetch(ct).ConfigureAwait(false);
 
         if (state is null)
             //quiet and true: gatto could not ask, and that is not a failure of the setup
-            return new CheckResult(true, "updates: couldn't reach GitHub just now", Info: true);
+            return Info("updates", "couldn't reach GitHub just now");
 
-        return new CheckResult(true,
-            UpdateCheck.Line(state, Gatto.Core.GattoVersion.String, installed) is { } line
-                ? "updates: " + line
-                : "updates: " + UpdateCheck.SilenceNote(state.Latest, Gatto.Core.GattoVersion.String),
-            Info: true);
+        return Info("updates", UpdateCheck.Line(state, Gatto.Core.GattoVersion.String, installed)
+            ?? UpdateCheck.SilenceNote(state.Latest, Gatto.Core.GattoVersion.String));
     }
 
-    //only the glyph is painted, a fix line reads best in the terminal's foreground. a null theme hands the text back plain, so a piped doctor stays clean
+    //only the glyph is painted, a row reads best in the terminal's foreground. a null theme hands the text back plain, so a piped doctor stays clean
     private string Paint(string s, RgbColor color) => theme is null ? s : theme.Paint(s, color);
 
-    //1. server reachable, at the default model's live record, else base_url, else its profile's port unless another server of ours holds that port
-    private async Task<CheckResult> CheckServerAsync(
+    //1. the default model's server, at its live record, else base_url, else its profile's port unless another server of ours holds that port
+    private async Task<Row> CheckServerAsync(string rolesDir,
         GattoConfig? config, IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels,
         IReadOnlyList<Gatto.Roles.Serve.RunningInfo> running, Gatto.Terminal.GlyphSet g, CancellationToken ct)
     {
-        if (config is null)
-            return new CheckResult(false,
-                "server reachable: cannot determine " + g.Dot + " gatto.json failed to load " + g.Dot + " fix gatto.json (see the check below), then run: gatto doctor");
+        const string name = "server";
+        if (config is null) return NotChecked(name, NoConfig);
 
         if (!config.Endpoints.TryGetValue("local", out var localEp))
-            return new CheckResult(true, "server reachable: skipped " + g.Dot + " no \"local\" endpoint configured (cloud-only setup)");
+            return Passed(name, $"skipped {g.Dot} no \"local\" endpoint configured (cloud-only setup)");
 
-        string url;
         //the local endpoint's own entry, since the default endpoint's model may belong to a cloud endpoint
         var localModel = config.ModelDefaultFor("local");
-        var modelHint = localModel ?? "<model>";
-        var own = localModel is not null && loadedModels.TryGetValue(localModel, out var known) && known.Model is { } ownModel
-            ? running.FirstOrDefault(r => string.Equals(r.Model, ownModel.Id, StringComparison.OrdinalIgnoreCase))
-            : null;
+        var active = localModel is not null && loadedModels.TryGetValue(localModel, out var known) ? known.Model : null;
+        var own = active is null ? null : running.FirstOrDefault(r => string.Equals(r.Model, active.Id, StringComparison.OrdinalIgnoreCase));
+
+        string url;
         if (own is not null)
         {
             url = $"http://127.0.0.1:{own.Port}";
@@ -165,52 +194,104 @@ public sealed class Doctor(
         {
             url = localEp.BaseUrl;
         }
-        else if (localModel is null && config.DefaultEndpoint != "local")
+        else if (NoModelYet(config))
         {
-            //the starter's empty local entry beside a default elsewhere is a home that never set up a local model, so setup is not the remedy
-            return new CheckResult(true, $"server reachable: skipped {g.Dot} no local model set up, the default endpoint is '{config.DefaultEndpoint}'");
+            //no address and no model to take a port from is a home before setup, so setup is the remedy and not a gatto.json edit
+            return Failed(name, "no model is set up", "run: gatto setup");
         }
         else if (localModel is null)
         {
-            //no address and no model to take a port from is a home before setup, so setup is the remedy and not a gatto.json edit
-            return new CheckResult(false, "server reachable: no model is set up " + g.Dot + " run: gatto setup");
+            //the starter's empty local entry beside a default elsewhere is a home that never set up a local model, so setup is not the remedy
+            return Passed(name, $"skipped {g.Dot} no local model set up, the default endpoint is '{config.DefaultEndpoint}'");
         }
-        else if (!loadedModels.TryGetValue(localModel, out var active) || active.Model is null)
+        else if (active is null)
         {
-            var reason = loadedModels.TryGetValue(localModel, out var e) ? e.Error : "no such model";
-            return new CheckResult(false,
-                $"server reachable: cannot derive a port {g.Dot} model '{localModel}' failed to load ({reason}) {g.Dot} " +
-                $"run: gatto serve start {modelHint} after fixing the model");
+            //a profile that does not load fails the models row, and a name with no profile fails no row but this one
+            return loadedModels.ContainsKey(localModel)
+                ? NotChecked(name, $"model '{localModel}' failed to load")
+                : Failed(name, $"model '{localModel}' failed to load (no such model)", $"run: gatto serve start {localModel} after fixing the model");
         }
-        else if (running.Any(r => r.Port == active.Model.Profile.Port))
+        else if (running.Any(r => r.Port == active.Profile.Port))
         {
             //another model's server would answer the probe, and its health is not the default's
-            return new CheckResult(false, $"server reachable: {modelHint} is not being served {g.Dot} run: gatto serve start {modelHint}");
+            return Stopped(active);
         }
         else
         {
-            url = $"http://127.0.0.1:{active.Model.Profile.Port}";
+            url = $"http://127.0.0.1:{active.Profile.Port}";
         }
 
+        var start = $"run: gatto serve start {localModel ?? "<model>"}";
         using var read = DeadlineFor(ct);
         try
         {
             using var resp = await http.GetAsync(url.TrimEnd('/') + "/health", read.Token).ConfigureAwait(false);
             return resp.IsSuccessStatusCode
-                ? new CheckResult(true, $"server reachable: {url}")
-                : new CheckResult(false, $"server reachable: {url} responded {(int)resp.StatusCode} {g.Dot} run: gatto serve start {modelHint}");
+                ? Passed(name, $"running at {url}")
+                : Failed(name, $"{url} responded {(int)resp.StatusCode}", start);
+        }
+        //nothing listens where gatto would serve the model, the state between two sessions and no fault
+        catch (HttpRequestException ex) when (active is not null && own is null && ex.HttpRequestError is HttpRequestError.ConnectionError)
+        {
+            return Stopped(active);
         }
         catch (Exception)
         {
-            return new CheckResult(false, $"server reachable: {url} unreachable {g.Dot} run: gatto serve start {modelHint}");
+            return Failed(name, $"{url} unreachable", start);
         }
+
+        Row Stopped(Model model) => Info(name, $"not running {g.Dot} "
+            + (ABareLaunchStarts(model, config, rolesDir) ? $"gatto starts {model.Id} by default" : $"gatto serve start {model.Id}"));
     }
 
-    //1b. every non-local endpoint with a base_url answers /v1/models
-    private async Task<CheckResult> CheckEndpointReachableAsync(
-        string name, Gatto.Core.Client.EndpointConfig ep, Gatto.Terminal.GlyphSet g, CancellationToken ct)
+    //a home before setup: the default endpoint is gatto's own, with no address and no model
+    private static bool NoModelYet(GattoConfig config) =>
+        config.DefaultEndpoint == "local" && config.ModelDefaultFor("local") is null
+        && config.Endpoints.TryGetValue("local", out var local) && local.BaseUrl is null;
+
+    //whether gatto typed alone starts this model: its profile does not say no, and the default role and endpoint lead to it
+    private static bool ABareLaunchStarts(Model model, GattoConfig config, string rolesDir)
+    {
+        RoleFile? role;
+        try { role = DefaultRole(config, rolesDir); }
+        catch (GattoConfigException) { return false; }   //the launch refuses on this role, and the roles row says why
+        return AutoServe.Decide(interactive: true,
+                gattoServesThisEndpoint: (role?.Endpoint ?? config.DefaultEndpoint) == "local"
+                    && string.Equals(role?.Model ?? model.Id, model.Id, StringComparison.OrdinalIgnoreCase),
+                serverAnswered: false, model.Profile.AutoServe, canAsk: true) is AutoServeAction.Serve;
+    }
+
+    private static RoleFile? DefaultRole(GattoConfig config, string rolesDir) =>
+        config.DefaultRole is { } named && !RoleFile.IsDefault(named) ? RoleFile.Load(rolesDir, named) : null;
+
+    //the endpoint a launch talks to, the default role's own before gatto.json's
+    private static string LaunchEndpoint(GattoConfig config, string rolesDir)
+    {
+        try { return DefaultRole(config, rolesDir)?.Endpoint ?? config.DefaultEndpoint; }
+        catch (GattoConfigException) { return config.DefaultEndpoint; }
+    }
+
+    //1b. every endpoint but local that has a base_url answers /v1/models. the ones that do share a row, and one that does not has its own
+    private async Task<IReadOnlyList<Row>> CheckEndpointsAsync(string rolesDir, GattoConfig config, Gatto.Terminal.GlyphSet g, CancellationToken ct)
+    {
+        var answers = new List<string>();
+        var apart = new List<Row>();
+        var needed = LaunchEndpoint(config, rolesDir);
+        foreach (var (name, ep) in config.Endpoints)
+        {
+            if (name == "local" || ep.BaseUrl is null) continue;   //the server row speaks for local
+            var (models, row) = await ReadEndpointAsync(name, ep, name == needed, g, ct).ConfigureAwait(false);
+            if (row is not null) apart.Add(row);
+            else answers.Add($"{name}, {Plural.Of(models, "model")}");
+        }
+        return answers.Count == 0 ? apart : [Passed("endpoints", string.Join($" {g.Dot} ", answers)), .. apart];
+    }
+
+    private async Task<(int Models, Row? Row)> ReadEndpointAsync(
+        string name, Gatto.Core.Client.EndpointConfig ep, bool needed, Gatto.Terminal.GlyphSet g, CancellationToken ct)
     {
         var url = ep.BaseUrl!.TrimEnd('/') + "/v1/models";
+        (int, Row?) Fault(string what, string fix) => (0, Failed("endpoint", $"{name} {g.Dot} {url} {what}", fix));
         using var read = DeadlineFor(ct);
         try
         {
@@ -219,9 +300,8 @@ public sealed class Doctor(
             using var resp = await http.SendAsync(req, read.Token).ConfigureAwait(false);
 
             if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
-                return new CheckResult(false,
-                    $"endpoint '{name}': {url} rejected auth {g.Dot} set key_env in gatto.json if this server needs a key, " +
-                    "or check this is the right port (wrong port: something else may own it) " + g.Dot + " then run: gatto doctor");
+                return Fault("rejected auth", "set key_env in gatto.json if this server needs a key, "
+                    + "or check this is the right port (wrong port: something else may own it)");
 
             var body = await resp.Content.ReadAsStringAsync(read.Token).ConfigureAwait(false);
             try
@@ -229,46 +309,47 @@ public sealed class Doctor(
                 using var doc = System.Text.Json.JsonDocument.Parse(body);
                 if (doc.RootElement.TryGetProperty("data", out var data) &&
                     data.ValueKind == System.Text.Json.JsonValueKind.Array)
-                    return new CheckResult(true, $"endpoint '{name}': {url} answers ({data.GetArrayLength()} model(s))");
+                    return (data.GetArrayLength(), null);
             }
             catch (System.Text.Json.JsonException) { }
-            return new CheckResult(false,
-                $"endpoint '{name}': {url} answered but is not OpenAI-shaped {g.Dot} something else owns this port {g.Dot} " +
-                "run: check the port in gatto.json");
+            return Fault($"answered but is not OpenAI-shaped {g.Dot} something else owns this port", "check the port in gatto.json");
+        }
+        //a server of the user's own on this machine is off, and a launch does not need it
+        catch (HttpRequestException ex) when (!needed && new Uri(url).IsLoopback && ex.HttpRequestError is HttpRequestError.ConnectionError)
+        {
+            return (0, Info(name, "not running"));
         }
         catch (Exception)
         {
-            return new CheckResult(false,
-                $"endpoint '{name}': {url} unreachable {g.Dot} server not running / wrong port {g.Dot} run: start your server, then: gatto doctor");
+            return Fault($"unreachable {g.Dot} server not running / wrong port", "start your server");
         }
     }
 
     //info: the model file lives in Downloads. the folder and the containment rule come from ModelLocation, which the wizard's move offer asks too
-    private static CheckResult? CheckDownloadsLocation(
+    private static Row? CheckDownloadsLocation(
         IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels, Gatto.Terminal.GlyphSet g)
     {
         var dl = Gatto.Core.Acquire.ModelLocation.DownloadsDir;
         foreach (var (id, (model, _)) in loadedModels)
             if (model is not null && Gatto.Core.Acquire.ModelLocation.IsInside(dl, model.Profile.ActivePath))
-                return new CheckResult(true,
-                    $"model '{id}': model file is inside Downloads, {Gatto.Core.OsWords.Say("which Windows can be set to clean automatically", "which is easy to clean out by accident")} {g.Dot} " +
-                    "consider moving it and updating the model's files", Info: true);
+                return Info("downloads", $"model '{id}' is inside Downloads, "
+                    + Gatto.Core.OsWords.Say("which Windows can be set to clean automatically", "which is easy to clean out by accident")
+                    + $" {g.Dot} consider moving it and updating the model's files");
         return null;
     }
 
-    //names the project's file when it sets auto-compaction, and stays silent when the home has it off too
-    private static CheckResult? CheckAutoCompact(string cwd, GattoConfig? home, FolderSettings project, Gatto.Terminal.GlyphSet g)
+    //says so when the project's file sets auto-compaction, and stays silent when the home has it off too
+    private static Row? CheckAutoCompact(GattoConfig? home, FolderSettings project, Gatto.Terminal.GlyphSet g)
     {
         if (home is null || project.Settings is not { } own || !own.Sets("auto_compact")) return null;
-        var path = Short(own.Path, cwd);
         return own.Over(home).AutoCompact is double at
-            ? new CheckResult(true, $"auto-compaction: at {(int)Math.Round(at * 100)}% of the window, set by {path}", Info: true)
+            ? Info("auto-compact", $"{(int)Math.Round(at * 100)}%, set by the project")
             : home.AutoCompact is null ? null
-            : new CheckResult(true, $"auto-compaction: disabled by {path} {g.Dot} long sessions will elide instead", Info: true);
+            : Info("auto-compact", $"disabled by the project {g.Dot} long sessions will elide instead");
     }
 
     //info: one row per gatto-managed server running, in the records' order
-    private static IEnumerable<CheckResult> CheckRunningServers(IReadOnlyList<Gatto.Roles.Serve.RunningInfo> running,
+    private static IEnumerable<Row> CheckRunningServers(IReadOnlyList<Gatto.Roles.Serve.RunningInfo> running,
         IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels, Gatto.Terminal.GlyphSet g)
     {
         foreach (var run in running)
@@ -278,26 +359,23 @@ public sealed class Doctor(
             if (loadedModels.TryGetValue(run.Model, out var p) && p.Model is not null
                 && Gatto.Core.Acquire.ModelDiscovery.SetBytesOrNull(p.Model.Profile.ActivePath) is { } bytes)
                 size = ", " + SizeWords.Gb(bytes, approx: true);
-            yield return new CheckResult(true,
-                $"llama-server is running {g.Dot} {run.Model} (port {run.Port}, started {run.Started}{size}) {g.Dot} gatto serve stop {run.Model} to eject",
-                Info: true);
+            yield return Info("running", $"{run.Model} (port {run.Port}, started {run.Started}{size}) {g.Dot} gatto serve stop {run.Model} to eject");
         }
     }
 
     //2. gatto.json parses and has no unknown keys
-    private static CheckResult CheckConfig(GattoConfig? config, string? error, string configPath, Gatto.Terminal.GlyphSet g) =>
-        config is not null
-            ? new CheckResult(true, $"gatto.json parses ({configPath})")
-            : new CheckResult(false, $"gatto.json: {error} {g.Dot} fix: edit {configPath}, then run: gatto doctor");
+    private static Row CheckConfig(GattoConfig? config, string? error, string configPath) =>
+        config is not null ? Passed("gatto.json", "parses") : Failed("gatto.json", AfterName(error!, "gatto.json"), $"edit {configPath}");
 
     //3. models consistent
-    private static CheckResult CheckModels(
-        string modelsDir, string weightsRoot, IReadOnlyList<string> modelIds,
+    private static Row CheckModels(
+        string modelsDir, string usualWeights, string weightsRoot, IReadOnlyList<string> modelIds,
         IReadOnlyDictionary<string, (Model? Model, string? Error)> loadedModels, Gatto.Terminal.GlyphSet g)
     {
-        if (modelIds.Count == 0)
-            return new CheckResult(true,
-                $"models: none configured under {modelsDir}, weights root {weightsRoot} (nothing to check)");
+        //the weight files' folder is said only where the user moved it, in its usual place it is under the home the top line names
+        var elsewhere = string.Equals(Path.GetFullPath(weightsRoot), Path.GetFullPath(usualWeights), Gatto.Core.PathCase.Comparison)
+            ? "" : $" {g.Dot} weights in {weightsRoot}";
+        if (modelIds.Count == 0) return Passed("models", "none configured" + elsewhere);
 
         var problems = new List<string>();
         foreach (var id in modelIds)
@@ -316,23 +394,18 @@ public sealed class Doctor(
         }
 
         return problems.Count == 0
-            //both folders get named: profiles under models, weight files under the weights root the user can move
-            ? new CheckResult(true,
-                $"models: {modelIds.Count} model(s) under {modelsDir}, weights root {weightsRoot}, all consistent")
-            : new CheckResult(false,
-                $"models: {string.Join("; ", problems)} " + g.Dot + $" fix the listed model(s) or their files under {modelsDir}");
+            ? Passed("models", $"{modelIds.Count}, all consistent" + elsewhere)
+            : Failed("models", problems, $"fix the listed model(s) or their files under {modelsDir}");
     }
 
     //4. roles parse and validate
-    private static CheckResult CheckRoles(string rolesDir, string home, GattoConfig? config, Gatto.Terminal.GlyphSet g, List<string> conflicts)
+    private static Row CheckRoles(string rolesDir, string home, GattoConfig? config, Gatto.Terminal.GlyphSet g, List<string> conflicts)
     {
         var names = RoleFile.ListNames(rolesDir);
         //a home with no role file is a working home, the seat with no role needs none
-        var noneLine = $"roles: no role files found under {rolesDir}";
+        const string none = "no role files found";
 
-        if (config is null)
-            return names.Count == 0 ? new CheckResult(true, noneLine) : new CheckResult(false,
-                "roles: cannot validate " + g.Dot + " gatto.json failed to load " + g.Dot + " fix gatto.json (see the check below), then run: gatto doctor");
+        if (config is null) return names.Count == 0 ? Passed("roles", none) : NotChecked("roles", NoConfig);
 
         var problems = new List<string>();
         var saidOnce = new HashSet<string>(StringComparer.Ordinal);   //an endpoint's companion line is said once however many roles resolve there
@@ -371,6 +444,7 @@ public sealed class Doctor(
             var effectiveModel = RoleFile.EffectiveModel(role, null, saved);
             if (effectiveModel is null)
             {
+                if (endpointName == "local" && NoModelYet(config)) continue;   //the server row says it once, for every role that has no model of its own
                 //a role with no model is the normal unconfigured state, so the line names the first-run fix
                 problems.Add($"'{name}': no model configured yet {g.Dot} set defaults.{endpointName}.model in {savedIn}, " +
                     "add \"model\" to this role, or launch with -m <model>");
@@ -382,15 +456,15 @@ public sealed class Doctor(
             problems.Add($"default_role names '{dr}', and {Path.Combine("roles", dr + ".json")} does not exist");
 
         return problems.Count == 0
-            ? new CheckResult(true, (names.Count == 0 ? noneLine : $"roles: {names.Count} role(s) under {rolesDir} all valid")
+            ? Passed("roles", (names.Count == 0 ? none : $"{names.Count}, all valid")
                 + (config.DefaultRole is { } named ? $" {g.Dot} default_role is {named}" : ""))
-            : new CheckResult(false, $"roles: {string.Join("; ", problems)} " + g.Dot + $" fix the listed role file(s) under {rolesDir}");
+            : Failed("roles", problems, $"fix the listed role file(s) under {rolesDir}");
     }
 
-    //measured and never refused: one info line per role and ground its tint reads under 4.5:1 on, the light colour on white and the dark one on black
-    private static List<CheckResult> CheckTintContrast(string rolesDir)
+    //measured and never refused: one info row per role and ground its tint reads under 4.5:1 on, the light colour on white and the dark one on black
+    private static List<Row> CheckTintContrast(string rolesDir)
     {
-        var lines = new List<CheckResult>();
+        var lines = new List<Row>();
         var black = Theme.ParseTint("#000000");
         var white = Theme.ParseTint("#FFFFFF");
         foreach (var name in RoleFile.ListNames(rolesDir))
@@ -403,32 +477,24 @@ public sealed class Doctor(
             var onBlack = Theme.ContrastRatio(Theme.ParseTint(tint), black);
             var onWhite = Theme.ContrastRatio(Theme.ParseTint(light), white);
             if (onBlack < 4.5)
-                lines.Add(new CheckResult(true, $"roles: {name} tint {tint} reads at {RatioText(onBlack)}:1 on black", Info: true));
+                lines.Add(Info("tint", $"{name} {tint} reads at {RatioText(onBlack)}:1 on black"));
             if (onWhite < 4.5)
-                lines.Add(new CheckResult(true, $"roles: {name} tint {light} reads at {RatioText(onWhite)}:1 on white", Info: true));
+                lines.Add(Info("tint", $"{name} {light} reads at {RatioText(onWhite)}:1 on white"));
         }
         return lines;
     }
 
     //the weight of the sessions and blobs of the whole home and of this folder's mailbox, three info rows that never judge
-    private static IEnumerable<CheckResult> CheckStores(string home, string cwd, Gatto.Terminal.GlyphSet g)
+    private static IEnumerable<Row> CheckStores(string home, string cwd, Gatto.Terminal.GlyphSet g)
     {
-        var sessions = Path.Combine(home, "sessions");
-        var blobs = Path.Combine(home, "blobs");
-        var mailbox = Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(cwd, home), "mailbox");
-        yield return Weigh("sessions", "transcript", sessions, StoreWeight.IsTranscript, recurse: false, Tilde(sessions));
-        yield return Weigh("blobs", "image", blobs, _ => true, recurse: false, Tilde(blobs));
-        yield return Weigh("mailbox", "letter", mailbox, StoreWeight.IsLetter, recurse: true, Short(mailbox, cwd));
+        yield return Weigh("sessions", null, Path.Combine(home, "sessions"), StoreWeight.IsTranscript, recurse: false);
+        yield return Weigh("blobs", "image", Path.Combine(home, "blobs"), _ => true, recurse: false);
+        yield return Weigh("mailbox", "letter", Path.Combine(Gatto.Core.Home.GattoFolder.DataFor(cwd, home), "mailbox"), StoreWeight.IsLetter, recurse: true);
 
-        CheckResult Weigh(string store, string noun, string folder, Func<string, bool> isItem, bool recurse, string shown)
+        Row Weigh(string store, string? noun, string folder, Func<string, bool> isItem, bool recurse)
         {
-            StoreWeight.Weight? weight;
-            try { weight = StoreWeight.Of(folder, isItem, recurse); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return new CheckResult(true, $"{store}: not weighed {g.Dot} {ex.Message}", Info: true);
-            }
-            return new CheckResult(true, StoreWeight.Row(store, noun, weight, shown, g.Dot), Info: true);
+            try { return Info(store, StoreWeight.Text(noun, StoreWeight.Of(folder, isItem, recurse), g.Dot)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Info(store, $"not weighed {g.Dot} {ex.Message}"); }
         }
     }
 
@@ -437,13 +503,13 @@ public sealed class Doctor(
         (Math.Floor(ratio * 10) / 10).ToString("F1", CultureInfo.InvariantCulture);
 
     //extensions compile
-    private static CheckResult CheckExtensions(string home, string extensionsDir, Gatto.Terminal.GlyphSet g,
+    private static Row CheckExtensions(string home, string extensionsDir, Gatto.Terminal.GlyphSet g,
         IReadOnlySet<string>? shippedHistorical)
     {
         var failures = ExtensionHost.CompileCheck(extensionsDir);   //compiles the script, nothing runs it
         var count = ExtensionDiscovery.Discover(extensionsDir).Count;
         if (failures.Count == 0)
-            return new CheckResult(true, $"extensions: {count} script(s) compile");
+            return Passed("extensions", count == 0 ? "none" : $"{count} compile");
 
         //doctor stays read-only, so an older unmodified shipped copy that fails to compile reads as the next launch's repair
         var stale = shippedHistorical is null
@@ -463,31 +529,29 @@ public sealed class Doctor(
         }
 
         if (blocking.Count > 0)
-            return new CheckResult(false,
-                $"extensions: {string.Join("; ", blocking)} " + g.Dot + $" fix the listed extension script(s) under {extensionsDir}");
+            return Failed("extensions", blocking, $"fix the listed extension script(s) under {extensionsDir}");
 
         var named = string.Join("; ", excused.Select(e => $"{e} is an older shipped copy, the next gatto launch updates it"));
-        return new CheckResult(true, $"extensions: {count} script(s) compile " + g.Dot + $" {named}");
+        return Passed("extensions", $"{count} compile {g.Dot} {named}");
     }
 
-    //a companion file the launch would refuse on, or two that carry one endpoint, is a problem line and not a silent pass. no line when every companion reads alone
-    private static CheckResult? CheckCompanions(string home, string extensionsDir, List<string> conflicts, Gatto.Terminal.GlyphSet g)
+    //a companion file the launch would refuse on, or two that carry one endpoint, is a failed row and not a silent pass. no row when every companion reads alone
+    private static Row? CheckCompanions(string home, string extensionsDir, List<string> conflicts)
     {
         var problems = conflicts.Concat(CompanionDefaults.Broken(home).Select(b => b.Problem)).ToList();
-        return problems.Count == 0
-            ? null
-            : new CheckResult(false, $"companions: {string.Join("; ", problems)} " + g.Dot + $" fix or remove the listed file(s) under {extensionsDir}");
+        return problems.Count == 0 ? null : Failed("companions", problems, $"fix or remove the listed file(s) under {extensionsDir}");
     }
 
-    //5. llama_server, one row per engine: gatto.json's and each profile's own, grouped by full path so one binary is probed once whatever names it
-    private IEnumerable<CheckResult> CheckEngines(GattoConfig? config, IReadOnlyList<string> modelIds,
+    //5. the engines, gatto.json's and each profile's own, grouped by full path so one binary is probed once whatever names it. the ones that start share a row, and one that does not has its own
+    private List<Row> CheckEngines(string home, GattoConfig? config, IReadOnlyList<string> modelIds,
         Dictionary<string, (Model? Model, string? Error)> loadedModels, Gatto.Terminal.GlyphSet g)
     {
+        var rows = new List<Row>();
         var engines = new List<EngineUse>();
-        if (CheckGlobalEngineSet(config, modelIds, g) is { } unset) yield return unset;
+        if (CheckGlobalEngineSet(config, modelIds, g) is { } unset) rows.Add(unset);
         else engines.Add(new EngineUse(config!.LlamaServer!, Global: true));
 
-        //serve starts the profile's own engine instead of the global one, so each one it names joins the row of its path
+        //serve starts the profile's own engine instead of the global one, so each one it names joins the engine of its path
         foreach (var (id, (model, _)) in loadedModels.OrderBy(m => m.Key, StringComparer.OrdinalIgnoreCase))
         {
             if (model?.Profile.LlamaServer is not { } path || string.IsNullOrWhiteSpace(path)) continue;
@@ -497,7 +561,13 @@ public sealed class Doctor(
             use.Profiles.Add(id);
         }
 
-        foreach (var use in engines) yield return CheckEngine(use, g);
+        var start = new List<string>();
+        var failed = new List<Row>();
+        foreach (var use in engines)
+            if (CheckEngine(use, g) is { } fault) failed.Add(fault);
+            else start.Add(EngineName(use.Path, home) + UsedBy(use));
+        if (start.Count > 0) rows.Add(Passed("engines", string.Join($" {g.Dot} ", start)));
+        return [.. rows, .. failed];
     }
 
     //one engine path and what names it, gatto.json and the profiles in id order
@@ -513,98 +583,85 @@ public sealed class Doctor(
         catch (Exception) { return path; }
     }
 
-    //the global engine is set when a local model needs one, null when it is and its path goes to the probe
-    private static CheckResult? CheckGlobalEngineSet(GattoConfig? config, IReadOnlyList<string> modelIds, Gatto.Terminal.GlyphSet g)
+    //an engine gatto keeps goes by its folder's name, in this home or in the usual one. any other goes by its path
+    internal static string EngineName(string path, string home)
     {
-        if (modelIds.Count == 0)
-            return new CheckResult(true, "llama_server: skipped " + g.Dot + " no local models configured");
+        var folder = Path.GetDirectoryName(EngineKey(path));
+        var keep = Path.GetDirectoryName(folder);
+        return keep is not null && new[] { home, GattoHome.Usual() }.Any(h => string.Equals(keep, Path.GetFullPath(Path.Combine(h, "llama")), Gatto.Core.PathCase.Comparison))
+            ? Path.GetFileName(folder)! : path;
+    }
 
-        if (config is null)
-            return new CheckResult(false,
-                "llama_server: cannot check " + g.Dot + " gatto.json failed to load " + g.Dot + " fix gatto.json (see the check below), then run: gatto doctor");
-
+    //the global engine is set when a local model needs one, null when it is and its path goes to the probe
+    private static Row? CheckGlobalEngineSet(GattoConfig? config, IReadOnlyList<string> modelIds, Gatto.Terminal.GlyphSet g)
+    {
+        if (modelIds.Count == 0) return Passed("engines", $"skipped {g.Dot} no local models configured");
+        if (config is null) return NotChecked("engines", NoConfig);
         if (string.IsNullOrWhiteSpace(config.LlamaServer))
-            return new CheckResult(false, "llama_server: not set " + g.Dot + " run: set \"llama_server\" in gatto.json to your " + Gatto.Core.OsWords.Server + " path");
+            return Failed("engine", "not set", "set \"llama_server\" in gatto.json to your " + Gatto.Core.OsWords.Server + " path");
 
         return null;
     }
 
-    //one engine path: present, then its --version probe read for shape. a passing row counts what names it, a failing row names each and each file to fix
-    private CheckResult CheckEngine(EngineUse use, Gatto.Terminal.GlyphSet g)
+    //one engine path: present, then its --version probe read for shape. null when it is the server and starts, else the row that names who uses it and what to fix
+    private Row? CheckEngine(EngineUse use, Gatto.Terminal.GlyphSet g)
     {
-        var global = use.Global ? new[] { "gatto.json" } : [];
-        var label = use.Profiles.Count == 0 ? "llama_server" : $"llama_server ({string.Join(", ", global.Concat(use.Profiles))})";
-        var source = JoinAnd([.. global, .. use.Profiles.Select(id => Path.Combine("models", id, "profile.json"))]);
         var path = use.Path;
-
         if (!File.Exists(path))
-            return new CheckResult(false,
-                $"{label}: {path} does not exist {g.Dot} run: fix \"llama_server\" in {source} to point at your {Gatto.Core.OsWords.Server}");
+            return Failed("engine", $"{path} does not exist", $"fix \"llama_server\" in "
+                + JoinAnd([.. use.Global ? new[] { "gatto.json" } : [], .. use.Profiles.Select(id => Path.Combine("models", id, "profile.json"))])
+                + $" to point at your {Gatto.Core.OsWords.Server}");
+
+        var who = use.Profiles.Count == 0 ? "" : $", the engine of {JoinAnd([.. use.Global ? new[] { "gatto.json" } : [], .. use.Profiles])}";
+        Row Fault(string what, params string[] fix) => Failed("engine", $"{path}{who} {g.Dot} {what}", fix);
 
         //probe --version under a 5 second deadline, existence is not shape, and probeBinary is the test seam while production runs the real probe
         var probe = (probeBinary ?? (p => LlamaServerProbe.Run(p, TimeSpan.FromSeconds(5))))(path);
         return probe.Shape switch
         {
-            ProbeShape.ClassicServer => new CheckResult(true, $"llama_server: {path} ({probe.Detail})" + UsedBy(use, g)),
-            ProbeShape.TimedOut => new CheckResult(false,
-                $"{label}: {path} {g.Dot} {probe.Detail} {g.Dot} run: check this is {Gatto.Core.OsWords.Server} and not a hung binary, then: gatto doctor"),
-            ProbeShape.NotClassic => new CheckResult(false,
-                $"{label}: {path} {g.Dot} {probe.Detail}"),
+            ProbeShape.ClassicServer => null,
+            ProbeShape.TimedOut => Fault(probe.Detail, $"check this is {Gatto.Core.OsWords.Server} and not a hung binary"),
+            ProbeShape.NotClassic => Fault(probe.Detail),
             //the config names one of the release's other programs, so name the server file that belongs there
             ProbeShape.KnownSibling when probe.SiblingName is { Length: > 0 } sibling =>
-                new CheckResult(false,
-                    $"{label}: {path} {g.Dot} that is {sibling}, not the server {g.Dot} run: "
-                    + $"point it at {Gatto.Core.Acquire.LlamaSiblings.ServerName} in the same folder, "
-                    + "then: gatto doctor"),
+                Fault($"that is {sibling}, not the server", $"point it at {Gatto.Core.Acquire.LlamaSiblings.ServerName} in the same folder"),
             //the missing C++ runtime is the one cause named here, it rests on an exclusion rather than a guess
-            ProbeShape.DllNotFound when probe.VcRuntimeAbsent => new CheckResult(false,
-                $"{label}: {path} {g.Dot} {probe.Detail} {g.Dot} run: install the Microsoft "
-                + "\"Visual C++ Redistributable (x64)\", then: gatto doctor"),
+            ProbeShape.DllNotFound when probe.VcRuntimeAbsent => Fault(probe.Detail, "install the Microsoft \"Visual C++ Redistributable (x64)\""),
             //no discriminator means no cause, so hint at the folder rather than assert CUDA
-            ProbeShape.DllNotFound => new CheckResult(false,
-                $"{label}: {path} {g.Dot} {probe.Detail} {g.Dot} run: check everything from "
-                + "the download was extracted into the same folder (a CUDA build also needs its "
-                + "cudart zip extracted beside it), then: gatto doctor"),
-            _ => new CheckResult(false,
-                $"{label}: {path} {g.Dot} {probe.Detail} {g.Dot} run: check the binary is the classic {Gatto.Core.OsWords.Server}, then: gatto doctor"),
+            ProbeShape.DllNotFound => Fault(probe.Detail, "check everything from the download was extracted into the same folder "
+                + "(a CUDA build also needs its cudart zip extracted beside it)"),
+            _ => Fault(probe.Detail, $"check the binary is the classic {Gatto.Core.OsWords.Server}"),
         };
     }
 
-    //the tail of a passing row: nothing for gatto.json alone, else the count of profiles on this engine
-    private static string UsedBy(EngineUse use, Gatto.Terminal.GlyphSet g)
-    {
-        if (use.Profiles.Count == 0) return "";
-        var count = use.Profiles.Count == 1 ? "1 profile" : $"{use.Profiles.Count} profiles";
-        return $" {g.Dot} " + (use.Global ? $"gatto.json and {count}" : count);
-    }
+    //who else starts this engine: nothing for gatto.json alone, else the count of profiles on it
+    private static string UsedBy(EngineUse use) =>
+        use.Profiles.Count == 0 ? "" : (use.Global ? ", gatto.json and " : ", ") + Plural.Of(use.Profiles.Count, "profile");
 
     //a, b and c, so a failing row names every file to fix in one sentence
     private static string JoinAnd(IReadOnlyList<string> items) =>
         items.Count <= 1 ? string.Join("", items) : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1];
 
     //6. this folder's grants in the home parse
-    private static CheckResult CheckPermissions(string home, string cwd, Gatto.Terminal.GlyphSet g)
+    private static Row CheckPermissions(string home, string cwd)
     {
         var path = PermissionStore.PathFor(home, cwd);
-        if (!File.Exists(path))
-            return new CheckResult(true, "permissions: none granted for this folder");
+        if (!File.Exists(path)) return Passed("permissions", "none granted for this folder");
 
         //reuse the warning Load already produces as the failure text, rather than parsing the file again
-        PermissionStore.Load(home, cwd, out var warning);
-        return warning is null
-            ? new CheckResult(true, $"permissions: {path}")
-            : new CheckResult(false, $"{warning} {g.Dot} fix or delete {path}, then run: gatto doctor");
+        var store = PermissionStore.Load(home, cwd, out var warning);
+        if (warning is not null) return Failed("permissions", warning, $"fix or delete {path}");
+        //the file stays when its last grant is revoked, so it is what it holds that counts
+        return Passed("permissions", store.ListEntries().Count > 0 || store.Wild || store.AttachMany ? "some granted for this folder" : "none granted for this folder");
     }
 
     //7. context files: the files actually loaded for this folder, through the same Collect call the launch makes. paths in load order, the nearest last
-    private static CheckResult CheckContextFiles(string home, string cwd, GattoConfig? homeConfig, FolderSettings project,
+    private static Row CheckContextFiles(string home, string cwd, GattoConfig? homeConfig, FolderSettings project,
         Gatto.Terminal.GlyphSet g)
     {
         var defaultPath = Path.Combine(home, "GATTO.md");
-        if (homeConfig is null)
-            return new CheckResult(false,
-                "context files: cannot determine " + g.Dot + " gatto.json failed to load " + g.Dot + " fix gatto.json (see the gatto.json check above), then run: gatto doctor");
-        if (project.Refused) return Undetermined("context files", cwd, project, g);
+        if (homeConfig is null) return NotChecked("context files", NoConfig);
+        if (project.Refused) return NotChecked("context files", ProjectRefused);
 
         var config = project.Over(homeConfig);
         var files = ContextFiles.Collect(cwd, config.ContextCompat, config.ContextHome ? defaultPath : null);
@@ -613,49 +670,41 @@ public sealed class Doctor(
         {
             //ask the set whether it holds the home file (the home folder can be an ancestor of cwd, then it's in the set too)
             var listsHome = files.Any(f => PathsEqual(f.Path, defaultPath));
-            var note = listsHome ? "" : config.ContextHome ? HomeAbsentNote(defaultPath, g) : $" {g.Dot} home layer off";
+            var note = listsHome ? "" : config.ContextHome ? HomeNote(defaultPath, g) : $" {g.Dot} home layer off";
             note += CwdFileNote(g, cwd, files, config.ContextCompat, config.ContextHome ? defaultPath : null);
-            //name the shadowed file, a count of 1 loaded reads as if compat did something. the shadow check stays unconditional
+            //name the shadowed file, or a compat that did nothing reads as one that works
             var shadowed = ContextFiles.ShadowedFallbacks(files.Select(f => f.Path));
             if (shadowed.Count > 0)
                 note += $" {g.Dot} shadowed by GATTO.md: " + string.Join(", ", shadowed.Select(p => Short(p, cwd)));
-            return new CheckResult(true,
-                $"context files: {files.Count} loaded for {Tilde(cwd)} (compat: {(config.ContextCompat ? "true" : "false")}) " + g.Dot + " "
-                + string.Join($" {g.Right} ", files.Select(f => Short(f.Path, cwd))) + note);
+            return Passed("context files", string.Join($" {g.Right} ", files.Select(f => Short(f.Path, cwd))) + note);
         }
 
         //the empty arm is green and uses the same WhyMissing classification as the non-empty one, so a comment-only home file is never denied
         var cwdNote = CwdFileNote(g, cwd, files, config.ContextCompat, config.ContextHome ? defaultPath : null);
-        return config.ContextHome
-            ? new CheckResult(true, EmptySetLine(cwd, defaultPath, g) + cwdNote)
-            : new CheckResult(true,
-                $"context files: none loaded for {Tilde(cwd)} {g.Dot} no GATTO.md here or above it, and context_files.home is false {g.Dot} "
-                + $"run: write a GATTO.md for this project, or set home back to true in {(project.Settings?.Sets("context_files.home") == true ? Short(project.Path, cwd) : "gatto.json")}" + cwdNote);
+        return Passed("context files", "none loaded " + g.Dot + " " + (config.ContextHome ? EmptySet(defaultPath, g)
+            : $"no GATTO.md here or above it, and context_files.home is false {g.Dot} "
+                + $"write a GATTO.md for this project, or set home back to true in {(project.Settings?.Sets("context_files.home") == true ? Short(project.Path, cwd) : "gatto.json")}") + cwdNote);
     }
 
-    //the reason comes from ContextFiles.WhyMissing, so a note never says the home file is missing when it is there
-    private static string HomeAbsentNote(string homePath, Gatto.Terminal.GlyphSet g) =>
+    //the reason comes from ContextFiles.WhyMissing, so a note never says the home file is missing when it is there. a home without one is usual and gets no note
+    private static string HomeNote(string homePath, Gatto.Terminal.GlyphSet g) =>
         ContextFiles.WhyMissing(homePath) switch
-    {
-        ContextFiles.MissingReason.Absent => $" {g.Dot} no home GATTO.md ({Tilde(homePath)})",
-        ContextFiles.MissingReason.Unreadable => $" {g.Dot} home GATTO.md not readable ({Tilde(homePath)})",
-        ContextFiles.MissingReason.CommentOnly => $" {g.Dot} home GATTO.md is comment-only ({Tilde(homePath)})",
-        _ => $" {g.Dot} home GATTO.md not loaded ({Tilde(homePath)})",
-    };
+        {
+            ContextFiles.MissingReason.Absent => "",
+            ContextFiles.MissingReason.Unreadable => $" {g.Dot} home GATTO.md not readable",
+            ContextFiles.MissingReason.CommentOnly => $" {g.Dot} home GATTO.md is comment-only",
+            _ => $" {g.Dot} home GATTO.md not loaded",
+        };
 
     //the empty-set sentence comes from the same WhyMissing the non-empty arm uses, and only Absent says the file is not there
-    private static string EmptySetLine(string cwd, string homePath, Gatto.Terminal.GlyphSet g) =>
+    private static string EmptySet(string homePath, Gatto.Terminal.GlyphSet g) =>
         ContextFiles.WhyMissing(homePath) switch
         {
             ContextFiles.MissingReason.CommentOnly =>
-                $"context files: none loaded for {Tilde(cwd)} {g.Dot} no GATTO.md here or above it, and the home GATTO.md is comment-only ({Tilde(homePath)}) {g.Dot} "
-                + "run /init in the REPL to write one",
+                $"no GATTO.md here or above it, and the home GATTO.md is comment-only {g.Dot} run /init in the REPL to write one",
             ContextFiles.MissingReason.Unreadable =>
-                $"context files: none loaded for {Tilde(cwd)} {g.Dot} no GATTO.md here or above it, and the home GATTO.md is not readable ({Tilde(homePath)}) {g.Dot} "
-                + "run: fix its permissions, or write a GATTO.md for this project",
-            _ =>
-                $"context files: none loaded for {Tilde(cwd)} {g.Dot} no GATTO.md in {Tilde(Path.GetDirectoryName(homePath)!)}, here, or above it {g.Dot} "
-                + "run /init in the REPL to write one",
+                $"no GATTO.md here or above it, and the home GATTO.md is not readable {g.Dot} fix its permissions, or write a GATTO.md for this project",
+            _ => $"no GATTO.md in the home, here, or above it {g.Dot} run /init in the REPL to write one",
         };
 
     //report this folder's own GATTO.md whenever it is not in the set, and every file above it the walk picks and the strip empties. homeNamed is the home file the home note already names
@@ -675,27 +724,21 @@ public sealed class Doctor(
     }
 
     //8. project memory: whether memory is on for this folder and which file turned it off
-    private static CheckResult CheckMemory(string cwd, GattoConfig? home, FolderSettings project, Gatto.Terminal.GlyphSet g)
+    private static Row CheckMemory(string cwd, GattoConfig? home, FolderSettings project, Gatto.Terminal.GlyphSet g)
     {
-        if (home is null)
-            return new CheckResult(false,
-                "memory: cannot determine " + g.Dot + " gatto.json failed to load " + g.Dot + " fix gatto.json (see the gatto.json check above), then run: gatto doctor");
+        if (home is null) return NotChecked("memory", NoConfig);
         //off in the home is off whatever the project says, so the file to edit is the home's
-        if (!home.MemoryEnabled)
-            return new CheckResult(true, "memory: disabled by \"memory\": {\"enabled\": false} in gatto.json " + g.Dot + " no facts are read or written");
-        if (project.Refused) return Undetermined("memory", cwd, project, g);
+        if (!home.MemoryEnabled) return Passed("memory", $"disabled by \"memory\": {{\"enabled\": false}} in gatto.json {g.Dot} no facts are read or written");
+        if (project.Refused) return NotChecked("memory", ProjectRefused);
 
         var config = project.Over(home);
-        if (!config.MemoryEnabled)
-            return new CheckResult(true, $"memory: disabled by {Short(project.Path, cwd)} {g.Dot} no facts are read or written");
+        if (!config.MemoryEnabled) return Passed("memory", $"disabled by the project {g.Dot} no facts are read or written");
 
         var facts = MemoryDir.FactFiles(MemoryDir.FindProjectRoot(cwd)).Count;
-        //report the effective budget and which source decided it, a derived number with no provenance sends the operator hunting
-        var budget = config.MemoryIndexBudget is int b
-            ? $"{b} tokens ({(project.Settings?.Sets("memory.index_budget") == true ? Short(project.Path, cwd) : "gatto.json")})"
-            : $"{GattoApp.DerivedMemoryBudget(null)} tokens (derived {g.Dot} no model armed; a model's context sets it, capped {GattoApp.MemoryBudgetFloor}{g.Range}{GattoApp.MemoryBudgetCeiling})";
-        return new CheckResult(true,
-            $"memory: enabled {g.Dot} {facts} fact{(facts == 1 ? "" : "s")} in {Short(MemoryDir.DirFor(MemoryDir.FindProjectRoot(cwd)), cwd)}, index budget {budget}");
+        //a budget somebody set says who, and one derived from the model's context says nothing more
+        var budget = config.MemoryIndexBudget is not int set ? $"{GattoApp.DerivedMemoryBudget(null)}"
+            : $"{set}, set by {(project.Settings?.Sets("memory.index_budget") == true ? "the project" : "gatto.json")}";
+        return Passed("memory", $"{Plural.Of(facts, "fact")} {g.Dot} index budget {budget}");
     }
 
     private static string Short(string path, string cwd) => PathWords.Short(path, cwd);
@@ -711,17 +754,25 @@ public sealed class Doctor(
     private static bool PathsEqual(string a, string b) =>
         string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), Gatto.Core.PathCase.Comparison);
 
-    //the folder's own settings file: what it sets, or what is wrong with it
-    private static CheckResult CheckProjectSettings(string cwd, FolderSettings project, Gatto.Terminal.GlyphSet g) =>
-        project.Fault is { } fault
-            //the fault quotes the file, which a stranger may have written
-            ? new CheckResult(false, $"project settings: {TermText.Sanitize(fault)} {g.Dot} fix {Short(project.Path, cwd)}, then run: gatto doctor")
-        : project.Settings is not { } own ? new CheckResult(true, "project settings: none here")
-        : new CheckResult(true, $"project settings: {Short(own.Path, cwd)} sets {(own.Held.Count == 0 ? "nothing" : string.Join(", ", own.Held))}");
+    private const string ProjectRefused = "the project's file is refused";
 
-    //a file that was read and is wrong refuses the launch here, so a row on a value it may set has no answer
-    private static CheckResult Undetermined(string row, string cwd, FolderSettings project, Gatto.Terminal.GlyphSet g) =>
-        new(false, $"{row}: cannot determine {g.Dot} {Short(project.Path, cwd)} failed to load {g.Dot} fix it (see the project settings check), then run: gatto doctor");
+    //the folder's own settings file: what it sets, or what is wrong with it
+    private static Row CheckProjectSettings(string cwd, FolderSettings project)
+    {
+        const string name = "project";
+        var path = Short(project.Path, cwd);
+        if (project.Fault is { } fault) return Failed(name, AfterName(fault, path), $"fix {path}");
+        return project.Settings is not { } own ? Passed(name, $"no custom settings ({path} not found)")
+            : Passed(name, own.Held.Count == 0 ? "sets nothing" : "sets " + string.Join(", ", own.Held));
+    }
+
+    //a fault opens with the name of the file, which the row or its fix says too, so the text starts at what is wrong
+    private static string AfterName(string fault, string file)
+    {
+        foreach (var opening in new[] { file + " has an invalid ", file + " " })
+            if (fault.StartsWith(opening, StringComparison.Ordinal)) return fault[opening.Length..];
+        return fault;
+    }
 
     //the folder's settings as a launch here would read them, with the fault when they did not load. refused means the launch would stop on it
     private sealed record FolderSettings(string Path, ProjectSettings? Settings, string? Fault, bool Refused)

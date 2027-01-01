@@ -1,6 +1,6 @@
 # It does not start, or does not answer
 
-Run `gatto doctor`. Each line with ✗ is a problem, and ends with what to do. If a model's server is the problem, `gatto serve start <model>` shows the server's own messages.
+Run `gatto doctor`. Each line with ✗ is a problem, with what to do under it. If a model's server is the problem, `gatto serve start <model>` shows the server's own messages.
 
 ## gatto stops with a message about a file
 

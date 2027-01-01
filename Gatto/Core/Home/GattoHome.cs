@@ -7,7 +7,10 @@ public static class GattoHome
     public static string Resolve() =>
         Environment.GetEnvironmentVariable("GATTO_HOME") is { Length: > 0 } h
             ? h
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gatto");
+            : Usual();
+
+    //the home of a gatto that is told no other
+    internal static string Usual() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gatto");
 
     //the home as gatto's own files name it, which each home's copy says in its own words
     internal static readonly string Written = Path.Combine("~", ".gatto");

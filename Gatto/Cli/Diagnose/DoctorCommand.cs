@@ -30,11 +30,13 @@ internal static class DoctorCommand
 
         //colour follows stdout alone, doctor never reads a key. an unloadable config keeps the auto theme, so a broken gatto.json cannot stop doctor
         var theme = ctx.Theme;
-        CommandBanner.WriteHeader(ctx.Out, theme, "doctor", CommandBanner.GlyphsFor(ctx.Home),
-            stamp: ctx.Stamp);
+        //the header without its closing blank, the line with the two folders sits right under it
+        ctx.Out.WriteLine();
+        ctx.Out.WriteLine(CommandBanner.HeaderLine(theme, "doctor", CommandBanner.GlyphsFor(ctx.Home), ctx.Stamp));
         var code = await new Doctor(http, runningServers: running, theme: theme,
             //the update check runs on a diagnostic's budget, 1s whole exchange and 500ms to connect
-            checkUpdate: probes.CheckUpdate)
+            checkUpdate: probes.CheckUpdate,
+            width: ctx.Interactive ? TableWidth.Of(ctx) : 0)
             .RunAsync(home, cwd, ctx.Out, CancellationToken.None);
         ctx.Surface().Close();   //the frame's closing row, paired with the header above it
         return code;

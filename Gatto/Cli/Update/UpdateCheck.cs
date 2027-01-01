@@ -113,7 +113,7 @@ internal static class UpdateCheck
             return $"couldn't compare this build ({ReleaseVersion.WithV(running)}) with the tag GitHub reported ({ReleaseVersion.WithV(latest)})";
 
         return mine.IsNewerThan(theirs)
-            ? $"this build ({ReleaseVersion.WithV(running)}) is ahead of the latest release ({ReleaseVersion.WithV(latest)})"
+            ? $"this build is ahead of the latest release, {ReleaseVersion.WithV(latest)}"
             : $"you're on the latest release ({ReleaseVersion.WithV(running)})";
     }
 

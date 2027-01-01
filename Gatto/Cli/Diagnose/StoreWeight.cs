@@ -41,13 +41,12 @@ internal static class StoreWeight
 
     internal static bool IsLetter(string name) => name.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
 
-    //the row reads the count, the size and the oldest date, and an empty store says it is empty
-    internal static string Row(string store, string noun, Weight? weight, string shownPath, string dot)
+    //the count, the size and the oldest date, and an empty store says it is empty. no noun where the row's name is what is counted
+    internal static string Text(string? noun, Weight? weight, string dot)
     {
-        if (weight is null) return $"{store}: none {dot} no {shownPath}";
-        if (weight.Items == 0) return $"{store}: none {dot} {shownPath}";
+        if (weight is null or { Items: 0 }) return "none";
         var oldest = weight.Oldest!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        return $"{store}: {Gatto.Core.Plural.Of(weight.Items, noun)}, {Size(weight.Bytes)}, oldest {oldest} {dot} {shownPath}";
+        return $"{(noun is null ? $"{weight.Items}" : Gatto.Core.Plural.Of(weight.Items, noun))} {dot} {Size(weight.Bytes)} {dot} oldest {oldest}";
     }
 
     //whole kilobytes below a megabyte, so a small store never reads as 0 MB, then the shared download form

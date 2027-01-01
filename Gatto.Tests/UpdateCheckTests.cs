@@ -126,7 +126,7 @@ public class UpdateCheckTests : IDisposable
     public void SILENCE_HAS_THREE_MEANINGS_AND_SAYS_WHICH()
     {
         //both versions take the one display form, SilenceNote reads it as Line does
-        Assert.Equal("this build (v0.4.1) is ahead of the latest release (v0.4.0)",
+        Assert.Equal("this build is ahead of the latest release, v0.4.0",
             UpdateCheck.SilenceNote("v0.4.0", "0.4.1"));
 
         //the build level with the release
