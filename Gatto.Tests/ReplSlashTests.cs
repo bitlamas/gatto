@@ -221,7 +221,7 @@ public class ReplWildTests : IDisposable
     public void Wild_BareToggle_TurnsOn_PrintsKaomoji_DoesNotPersist()
     {
         var store = PermissionStore.Load(_root, _root, out _);
-        var wild = new WildState { On = store.Wild };
+        var wild = new WildState { On = store.Wild == true };
 
         var (output, w) = RunWild("/wild\n/quit\n", wild, store);
 
@@ -253,7 +253,7 @@ public class ReplWildTests : IDisposable
     public void Wild_ToggleTwice_TurnsBackOff()
     {
         var store = PermissionStore.Load(_root, _root, out _);
-        var wild = new WildState { On = store.Wild };
+        var wild = new WildState { On = store.Wild == true };
 
         var (output, w) = RunWild("/wild\n/wild\n/quit\n", wild, store);
 
@@ -265,7 +265,7 @@ public class ReplWildTests : IDisposable
     public void Wild_Always_TurnsOn_AndPersistsToProjectFile()
     {
         var store = PermissionStore.Load(_root, _root, out _);
-        var wild = new WildState { On = store.Wild };
+        var wild = new WildState { On = store.Wild == true };
 
         var (_, w) = RunWild("/wild always\n/quit\n", wild, store);
 
@@ -274,24 +274,24 @@ public class ReplWildTests : IDisposable
     }
 
     [Fact]
-    public void Wild_Never_TurnsOff_AndRemovesPersistence()
+    public void Wild_Never_TurnsOff_AndSavesOff()
     {
         var store = PermissionStore.Load(_root, _root, out _);
-        store.SetWild(true, persist: true);           //seed persisted state, so /wild never has something to remove
+        store.SetWild(true, persist: true);           //seed a saved on, so /wild never has something to replace
         Assert.Contains("\"wild\"", File.ReadAllText(PermissionsPath));
-        var wild = new WildState { On = store.Wild };
+        var wild = new WildState { On = store.Wild == true };
 
         var (_, w) = RunWild("/wild never\n/quit\n", wild, store);
 
         Assert.False(w.On);
-        Assert.DoesNotContain("\"wild\"", File.ReadAllText(PermissionsPath));   //a false value drops the key from the file
+        Assert.Contains("\"wild\": false", File.ReadAllText(PermissionsPath));
     }
 
     [Fact]
     public void Wild_UnknownArg_PrintsUsage_LeavesStateUnchanged()
     {
         var store = PermissionStore.Load(_root, _root, out _);
-        var wild = new WildState { On = store.Wild };
+        var wild = new WildState { On = store.Wild == true };
 
         var (output, w) = RunWild("/wild sideways\n/quit\n", wild, store);
 
@@ -344,6 +344,17 @@ public class ReplPermissionsTests : IDisposable
 
         Assert.Contains("no standing grants", output);
         Assert.Contains("wild mode: off", output);
+    }
+
+    [Theory]
+    [InlineData(false, "wild mode: off")]
+    [InlineData(true, "wild mode: on")]
+    public void THE_LIST_READS_THE_SAVED_WILD_WHERE_THE_SESSION_HAS_NONE(bool saved, string row)
+    {
+        var store = PermissionStore.Load(_root, _root, out _);
+        store.SetWild(saved, persist: true);
+
+        Assert.Contains(row, RunPermissions("/permissions\n/quit\n", store), StringComparison.Ordinal);
     }
 
     [Fact]

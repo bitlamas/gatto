@@ -7,12 +7,12 @@ To turn it on, press `Shift+Tab` or type `/wild`. It stays on until you turn it 
 ## Turn it off
 
 - `Shift+Tab` again, or `/safe`: off for this session
-- `/wild never`: off, also for this project's next sessions, if `wild` is not `true` in `gatto.json`
+- `/wild never`: off, also for this project's next sessions
 
 ## Keep it on
 
 - For one project: `/wild always`.
-- For every project: `wild` set to `true` in `gatto.json`.
+- For every project: `wild` set to `true` in `gatto.json`. A project where you typed `/wild never` stays off.
 
 ## Never allow it in a project
 

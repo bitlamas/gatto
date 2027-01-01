@@ -87,10 +87,10 @@ public sealed class ProjectSettingsLaunchTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_cwd, ".gatto.json"), """{"wild":false,"no_such_key":1}""");
 
-        var run = await Launch("/wild never\n/quit\n", ",\"wild\":true");
+        var run = await Launch("/wild\n/quit\n", ",\"wild\":true");
 
         Assert.Equal(0, run.Exit);
-        Assert.Contains("wild mode off for this session, gatto.json sets \"wild\": true", run.Out, StringComparison.Ordinal);
+        Assert.Contains("wild mode off", run.Out, StringComparison.Ordinal);
         Assert.DoesNotContain(".gatto.json", run.Out + run.Err, StringComparison.Ordinal);
     }
 

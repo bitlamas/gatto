@@ -1378,7 +1378,9 @@ public class DoctorTests : IDisposable
         store.SetWild(true, persist: true);
         Assert.Equal("✓ permissions    some granted for this folder", Line((await Report()).Out, "permissions"));
 
-        store.SetWild(false, persist: true);
+        store.SetWild(false, persist: true);   //a saved off grants nothing
+        Assert.Equal("✓ permissions    none granted for this folder", Line((await Report()).Out, "permissions"));
+
         store.GrantAttachMany();
         Assert.Equal("✓ permissions    some granted for this folder", Line((await Report()).Out, "permissions"));
     }

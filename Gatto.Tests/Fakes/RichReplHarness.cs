@@ -168,7 +168,7 @@ public sealed class RichReplHarness
         //the clipboard Alt+V reads, absent unless a test pastes, as the real one would read this machine's clipboard
         Gatto.Terminal.IClipboardImageNative? clipboardImages = null,
         //the wild state and its seams, passed straight through as the interactive entry passes them, absent as a session with no wild state
-        Gatto.Core.Loop.Permissions.WildState? wild = null, Action<bool>? persistWild = null, Func<bool>? wildPersisted = null, bool wildFromHome = false,
+        Gatto.Core.Loop.Permissions.WildState? wild = null, Action<bool>? persistWild = null, bool wildFromHome = false,
         //the home's default role and the /role seam, the seat with no role as a home with no default_role
         string? defaultRole = "default", Func<string, RoleSwitchResult>? switchRole = null,
         //the launched role and its file's colours and rows, the seat with no role and none of them as a bare launch
@@ -225,7 +225,7 @@ public sealed class RichReplHarness
             //the closure is assigned after construction so it can see the harness. a test sets it to make the recompose warn or count calls.
             recomposeSystem: () => Composed.Text(Recompose?.Invoke() ?? systemPrompt) with { Aside = RecomposeAside },
             memoryAside: memoryAside, updateNotice: updateNotice, updateCounted: updateCounted,
-            wild: wild, persistWild: persistWild, wildPersisted: wildPersisted, wildFromHome: wildFromHome, sandbox: sandbox,
+            wild: wild, persistWild: persistWild, wildFromHome: wildFromHome, sandbox: sandbox,
             switchRole: switchRole ?? (_ => new RoleSwitchResult(false, "", null, null, "no roles in the harness")),
             defaultRole: defaultRole,
             pump: Pump = new InputPump(new KeyInputSource(keySource ?? Keys)),

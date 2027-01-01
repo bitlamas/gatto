@@ -652,7 +652,7 @@ public sealed class Doctor(
         var store = PermissionStore.Load(home, cwd, out var warning);
         if (warning is not null) return Failed("permissions", warning, $"fix or delete {path}");
         //the file stays when its last grant is revoked, so it is what it holds that counts
-        return Passed("permissions", store.ListEntries().Count > 0 || store.Wild || store.AttachMany ? "some granted for this folder" : "none granted for this folder");
+        return Passed("permissions", store.ListEntries().Count > 0 || store.Wild == true || store.AttachMany ? "some granted for this folder" : "none granted for this folder");
     }
 
     //7. context files: the files actually loaded for this folder, through the same Collect call the launch makes. paths in load order, the nearest last

@@ -569,15 +569,20 @@ public class GattoAppTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, true, true, false, null)]   //the user set it in gatto.json for every launch, so the launch says nothing
+    [InlineData(null, true, true, false, null)]   //the user set it in gatto.json for every launch, so the launch says nothing
     [InlineData(true, false, true, false, "wild mode: ON for this project, stored in your gatto home")]
     [InlineData(true, true, true, false, null)]
-    [InlineData(false, true, false, true, "wild mode: off, F sets \"wild\": false for this project")]
-    [InlineData(false, false, false, false, null)]
-    public void THE_WILD_NOTICE_NAMES_THE_SOURCE_THAT_TURNED_IT_ON(bool grant, bool fromHome, bool on, bool forbidden, string? expected)
+    [InlineData(null, true, false, true, "wild mode: off, F sets \"wild\": false for this project")]
+    [InlineData(true, false, false, true, "wild mode: off, F sets \"wild\": false for this project")]
+    [InlineData(null, false, false, false, null)]
+    [InlineData(false, true, false, false, "wild mode: off for this project")]
+    [InlineData(false, false, false, false, null)]   //off is what gatto.json says too
+    [InlineData(false, true, false, true, "wild mode: off, F sets \"wild\": false for this project")]   //the project's file is read first, so it is the one named
+    [InlineData(false, false, false, true, null)]
+    public void THE_WILD_NOTICE_NAMES_THE_SOURCE_THAT_DECIDED(bool? saved, bool fromHome, bool on, bool forbidden, string? expected)
     {
         var permissions = PermissionStore.Load(_home, _cwd, out _);
-        if (grant) permissions.SetWild(true, persist: true);
+        if (saved is { } word) permissions.SetWild(word, persist: true);
         var wild = new WildState { On = on, ForbiddenBy = forbidden ? "F" : null };
         Assert.Equal(expected, GattoApp.WildNotice(permissions, wild, fromHome));
     }

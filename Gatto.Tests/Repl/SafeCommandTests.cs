@@ -3,7 +3,7 @@ using Gatto.Tests.Fakes;
 
 namespace Gatto.Tests.Repl;
 
-//safe is the off half of a bare wild for this session, and never under a home-wide true says the next launch is wild again
+//safe is the off half of a bare wild for this session, and always and never say what new sessions start with
 [Collection("e2e")]
 public class SafeCommandTests
 {
@@ -44,44 +44,37 @@ public class SafeCommandTests
         Assert.False(wild.On);
     }
 
-    [Fact]
-    public async Task WILD_NEVER_UNDER_A_HOME_WIDE_TRUE_PRINTS_THE_NEXT_LAUNCH_LINE()
+    //the saved row speaks of new sessions, whatever gatto.json says and whatever was saved before
+    [Theory]
+    [InlineData("/wild never", false, true, "off", "always")]
+    [InlineData("/wild never", false, false, "off", "always")]
+    [InlineData("/wild always", true, false, "on", "never")]
+    public async Task ALWAYS_AND_NEVER_SAY_WHAT_THEY_SAVED(string command, bool on, bool fromHome, string start, string other)
     {
         var persisted = new List<bool>();
-        var wild = new WildState { On = true };
-        var h = new RichReplHarness(Path.GetTempPath(), wild: wild, wildFromHome: true,
-            persistWild: persisted.Add, wildPersisted: () => false);
-        h.Keys.Line("/wild never").Line("/quit");
+        var wild = new WildState { On = !on };
+        var h = new RichReplHarness(Path.GetTempPath(), wild: wild, wildFromHome: fromHome, persistWild: persisted.Add);
+        h.Keys.Line(command).Line("/quit");
         await h.RunAsync();
 
-        Assert.True(h.Saw("wild mode off for this session, gatto.json sets \"wild\": true, so it is on again next launch"), h.Written());
-        Assert.False(wild.On);
-        Assert.Equal([false], persisted);
+        Assert.True(h.Saw(Gatto.Repl.Commands.CommandText.WildLine(on, Gatto.Terminal.GlyphSet.Unicode)), h.Written());
+        Assert.True(h.Saw($"new sessions in this project start with wild {start}, \"/wild {other}\" changes that"), h.Written());
+        Assert.Equal(on, wild.On);
+        Assert.Equal([on], persisted);
     }
 
+    //a project's settings file refuses /wild always, so the row names no way back
     [Fact]
-    public async Task WILD_NEVER_UNDER_A_HOME_WIDE_TRUE_STILL_SAYS_A_GRANT_WAS_REMOVED()
-    {
-        var wild = new WildState { On = true };
-        var h = new RichReplHarness(Path.GetTempPath(), wild: wild, wildFromHome: true, persistWild: _ => { }, wildPersisted: () => true);
-        h.Keys.Line("/wild never").Line("/quit");
-        await h.RunAsync();
-
-        Assert.True(h.Saw("so it is on again next launch"), h.Written());
-        Assert.True(h.Saw("persistence removed from your gatto home"), h.Written());
-    }
-
-    //a project's settings file keeps every launch in that folder off, so the next launch is not wild there
-    [Fact]
-    public async Task WILD_NEVER_UNDER_A_PROJECT_VETO_PROMISES_NO_WILD_NEXT_LAUNCH()
+    public async Task WILD_NEVER_UNDER_A_PROJECT_VETO_OFFERS_NO_COMMAND()
     {
         var wild = new WildState { On = false, ForbiddenBy = Path.Combine(Path.GetTempPath(), ".gatto", "config.json") };
-        var h = new RichReplHarness(Path.GetTempPath(), wild: wild, wildFromHome: true, persistWild: _ => { }, wildPersisted: () => false);
+        var h = new RichReplHarness(Path.GetTempPath(), wild: wild, wildFromHome: true, persistWild: _ => { });
         h.Keys.Line("/wild never").Line("/quit");
         await h.RunAsync();
 
         Assert.True(h.Saw(Gatto.Repl.Commands.CommandText.WildLine(false, null)), h.Written());
-        Assert.False(h.Saw("on again next launch"), h.Written());
+        Assert.True(h.Saw("new sessions in this project start with wild off"), h.Written());
+        Assert.False(h.Saw("changes that"), h.Written());
     }
 
     //gatto.json can start the session wild with no grant stored, and the listing says what the session is
@@ -99,31 +92,8 @@ public class SafeCommandTests
             await h.RunAsync();
 
             Assert.True(h.Saw("wild mode: on"), h.Written());
-            Assert.False(store.Wild);
+            Assert.Null(store.Wild);
         }
         finally { try { Directory.Delete(root, true); } catch { } }
-    }
-
-    [Fact]
-    public async Task WILD_NEVER_WITHOUT_A_GRANT_PRINTS_NO_REMOVAL_ROW()
-    {
-        var wild = new WildState { On = true };
-        var h = new RichReplHarness(Path.GetTempPath(), wild: wild, persistWild: _ => { }, wildPersisted: () => false);
-        h.Keys.Line("/wild never").Line("/quit");
-        await h.RunAsync();
-
-        Assert.True(h.Saw(Gatto.Repl.Commands.CommandText.WildLine(false, null)), h.Written());
-        Assert.False(h.Saw("persistence removed"), h.Written());
-    }
-
-    [Fact]
-    public async Task WILD_NEVER_WITH_A_GRANT_PRINTS_THE_REMOVAL_ROW()
-    {
-        var wild = new WildState { On = true };
-        var h = new RichReplHarness(Path.GetTempPath(), wild: wild, persistWild: _ => { }, wildPersisted: () => true);
-        h.Keys.Line("/wild never").Line("/quit");
-        await h.RunAsync();
-
-        Assert.True(h.Saw("persistence removed from your gatto home"), h.Written());
     }
 }

@@ -25,6 +25,11 @@ internal static class CommandText
         ? $"wild mode on, permission prompts are OFF for this session  {(glyphs ?? Gatto.Terminal.GlyphSet.Unicode).Wild}"
         : "wild mode off, permission prompts are back on";
 
+    //what /wild always and /wild never saved. it speaks of new sessions alone, since /wild and /safe still turn the running one
+    internal static string WildSaved(bool on, bool changeable = true) =>
+        $"new sessions in this project start with wild {(on ? "on" : "off")}"
+        + (changeable ? $", \"/wild {(on ? "never" : "always")}\" changes that" : "");
+
     //the one order both tool renders read: built-ins by name, then each extension's tools by origin, then name, all ordinal
     internal static List<ToolInfo> Ordered(IReadOnlyList<ToolInfo> tools) => tools
         .OrderBy(t => t.Origin is null ? 0 : 1)
@@ -177,7 +182,7 @@ internal static class CommandText
                 sb.Append(($"{(glyphs ?? Gatto.Terminal.GlyphSet.Unicode).Ellipsis} ")).Append((entries.Count - shown).ToString(System.Globalization.CultureInfo.InvariantCulture))
                     .Append(" more, /permissions all").Append('\n');
         }
-        sb.Append(WildRow(wildOn ?? store.Wild));
+        sb.Append(WildRow(wildOn ?? store.Wild == true));
         if (entries.Count > 0) sb.Append('\n').Append(PermissionsHint);
         return sb.ToString();
     }

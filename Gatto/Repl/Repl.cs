@@ -147,9 +147,8 @@ public sealed partial class Repl(
     ITokenCounter? tokenCounter = null,
     //the clipboard Alt+V reads images from, injectable so a test can paste. null uses the real one
     Gatto.Terminal.IClipboardImageNative? clipboardImageSource = null,
-    //gatto.json turns wild on for every launch, so /wild never can end this session's wild and not the next launch's
+    //gatto.json turns wild on for every launch, so the rule says safe when it is off and says nothing when it is on
     bool wildFromHome = false,
-    Func<bool>? wildPersisted = null,   //whether the home holds a wild grant for this folder, read before /wild never clears it
     Gatto.Core.Sandbox.SandboxState? sandbox = null,   //the process's sandbox, which /sandbox reads and turns on. null off Windows and Linux
     //the role a bare launch runs from this home, and the rule names a role only when it is not this one. null names every role
     string? defaultRole = null,

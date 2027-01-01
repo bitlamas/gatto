@@ -32,12 +32,12 @@ public sealed class PermissionStore
     private readonly List<string> _shellPrefixes = new();
     private readonly List<string> _writeDirs = new();
     private readonly List<string> _tools = new();
-    private bool _wild;
+    private bool? _wild;
     private readonly object _sync = new();   //one lock for every read and write of the lists and the file, since the composer and the turn both grant
     private bool _attachMany;
 
-    //wild mode for this project, as set this session or persisted in the file
-    public bool Wild => _wild;
+    //what the user saved for wild mode in this project, null when nothing is and gatto.json's own wild decides
+    public bool? Wild => _wild;
 
     //the project's standing yes to attaching a batch of pasted images, a grant like the others
     public bool AttachMany => _attachMany;
@@ -81,7 +81,7 @@ public sealed class PermissionStore
             var dirs = ReadStringArray(root, "write_dirs");
             var tools = ReadStringArray(root, "tools");
             var wild = ReadBool(root, "wild");
-            var attachMany = ReadBool(root, "attach_many");
+            var attachMany = ReadBool(root, "attach_many") == true;
 
             //the key only names the file, so the folder it records must be this one. the shape is read first, a corrupt file says what is wrong with it
             var recorded = root.TryGetProperty("project", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
@@ -103,10 +103,10 @@ public sealed class PermissionStore
         }
     }
 
-    //an absent key is false, any value but a boolean makes the whole file corrupt
-    private static bool ReadBool(JsonElement root, string key)
+    //an absent key is null, any value but a boolean makes the whole file corrupt
+    private static bool? ReadBool(JsonElement root, string key)
     {
-        if (!root.TryGetProperty(key, out var v)) return false;
+        if (!root.TryGetProperty(key, out var v)) return null;
         if (v.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             throw new FormatException($"\"{key}\" must be a boolean");
         return v.GetBoolean();
@@ -216,7 +216,7 @@ public sealed class PermissionStore
         }
     }
 
-    //sets wild for the session, and off is written by leaving the key out so the file stays minimal
+    //saves the project's wild mode. off is written too, since an absent key leaves the word to gatto.json
     public void SetWild(bool on, bool persist)
     {
         lock (_sync)
@@ -346,7 +346,7 @@ public sealed class PermissionStore
                 foreach (var t in _tools) w.WriteStringValue(t);
                 w.WriteEndArray();
             }
-            if (_wild) w.WriteBoolean("wild", true);
+            if (_wild is { } wild) w.WriteBoolean("wild", wild);
             if (_attachMany) w.WriteBoolean("attach_many", true);
             w.WriteEndObject();
         }

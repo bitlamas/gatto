@@ -98,7 +98,7 @@ public sealed class TurnCommandsMidTurnTests : IDisposable
 
         Assert.Equal(["taken"], record);
         Assert.Equal([true, false], persisted);
-        AssertSaidMidTurn(written, "persisted for this project");
+        AssertSaidMidTurn(written, "new sessions in this project start with wild on, \"/wild never\" changes that");
     }
 
     //the inverse of the toggle takes wild off while the turn still runs

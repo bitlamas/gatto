@@ -1163,11 +1163,11 @@ public static class GattoApp
             //blind only on a definite false, read live so a /model switch is seen, and a cloud endpoint answers unknown
             toolCtx = new AppToolContext(cwd, home, prompter, sessions, sandbox) { VisionBlind = () => state.ProbeServing().Vision == false };
             permissions = PermissionStore.Load(home, cwd, out var permWarning);   //a corrupt permissions file loads as no grants, so every mutating tool prompts, with a warning
-            if (permWarning is not null) warn.Warn(permWarning);
+            if (permWarning is not null) warn.Warn(config.Wild ? $"{permWarning}, and wild mode stays off" : permWarning);
 
-            //one shared switch that auto-allows every permission, seeded from the folder's grant or gatto.json's wild unless the project's file forbids it
+            //one shared switch that auto-allows every permission, seeded from what the user saved for the folder, else gatto.json's wild, unless the project's file forbids it. a file that cannot be read may hold a saved off
             var wildForbiddenBy = project is { ForbidsWild: true } ? project.Shown : null;
-            wildState = new WildState { On = (permissions.Wild || config.Wild) && wildForbiddenBy is null, ForbiddenBy = wildForbiddenBy };
+            wildState = new WildState { On = (permissions.Wild ?? (config.Wild && permWarning is null)) && wildForbiddenBy is null, ForbiddenBy = wildForbiddenBy };
 
             gate = new PermissionGate(permissions, permPrompter, autoYes: args.Yes, wild: wildState, home: home, profile: state.Profile,
                 skills: () => state.Skills.Skills, agentRunsUnasked: state.RunsUnasked);
@@ -1659,7 +1659,7 @@ public static class GattoApp
                 cloudSwitchHint: unlistedRemote && state.Cloud ? CloudSwitchHint(state.EndpointName) : null,
                 unmanagedVisionNotice: !state.ServedHere() ? UnmanagedSession.VisionUnavailable(state.LaunchBaseUrl) : null,
                 deafWatch: deafWatch,
-                wildFromHome: config.Wild, wildPersisted: () => permissions.Wild, sandbox: sandbox,
+                wildFromHome: config.Wild, sandbox: sandbox,
                 defaultRole: config.DefaultRole ?? RoleFile.DefaultName,
                 roleTint: state.Role.ParsedTint(), roleAvatar: state.Role.Avatar, firstMessage: state.Role.FirstMessage,
                 armTasks: tasks => ((AppToolContext)toolCtx).Tasks = tasks,
@@ -1802,11 +1802,12 @@ public static class GattoApp
         : project is { TurnsSandboxOn: true } ? project.Shown
         : null;
 
-    //the launch line about wild mode: on from a project grant, or off because the project's file forbids what the home says. null when wild is plainly off, and when gatto.json turned it on, since the user chose it for every launch
+    //the launch line about wild mode: on from a project grant, or off against what gatto.json or the grant says. null when wild is plainly off, and when gatto.json turned it on, since the user chose it for every launch
     internal static string? WildNotice(PermissionStore permissions, WildState wild, bool wildFromHome) =>
         wild.On && wildFromHome ? null
         : wild.On ? "wild mode: ON for this project, stored in your gatto home"
-        : (permissions.Wild || wildFromHome) && wild.ForbiddenBy is { } by ? $"wild mode: off, {TermText.Sanitize(by)} sets \"wild\": false for this project"
+        : (permissions.Wild == true || wildFromHome) && wild.ForbiddenBy is { } by ? $"wild mode: off, {TermText.Sanitize(by)} sets \"wild\": false for this project"
+        : wildFromHome && permissions.Wild == false ? "wild mode: off for this project"
         : null;
 
     //call it after sessions.Save, since CurrentPath is null before the first save, and a connection failure exits 1 with no line at all

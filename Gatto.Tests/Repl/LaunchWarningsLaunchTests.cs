@@ -71,16 +71,58 @@ public class LaunchWarningsLaunchTests : IDisposable
         Assert.Matches(@"(?m)^\S wild mode: ON for this project, stored in your gatto home \S /safe to turn off\r?$", stdout);
     }
 
+    //the user set it in gatto.json for every launch, so the launch says nothing of it until the project's own off replaces it
     [Fact]
-    public async Task A_HOME_WIDE_WILD_LAUNCHES_QUIET_AND_NEVER_SAYS_THE_NEXT_LAUNCH_IS_WILD_AGAIN()
+    public async Task WILD_NEVER_HOLDS_OVER_A_HOME_WIDE_WILD_IN_THE_NEXT_LAUNCH()
     {
         await using var server = new FakeOpenAiServer();
 
-        var (stdout, _) = await LaunchPlain(server, "/wild never\n/quit\n", ",\"wild\":true");
+        var (first, _) = await LaunchPlain(server, "/wild never\n/quit\n", ",\"wild\":true");
+        Assert.DoesNotContain("wild mode:", first, StringComparison.Ordinal);
+        Assert.Contains("wild mode off, permission prompts are back on", first, StringComparison.Ordinal);
+        Assert.Contains("new sessions in this project start with wild off, \"/wild always\" changes that", first, StringComparison.Ordinal);
 
-        //the user set it in gatto.json for every launch, so the launch says nothing of it
-        Assert.DoesNotContain("wild mode: ON", stdout, StringComparison.Ordinal);
-        Assert.Contains("wild mode off for this session, gatto.json sets \"wild\": true, so it is on again next launch", stdout, StringComparison.Ordinal);
+        var (second, _) = await LaunchPlain(server, "/wild\n/quit\n", ",\"wild\":true");
+        Assert.Matches(@"(?m)^\S wild mode: off for this project\r?$", second);
+        Assert.Contains("wild mode on", second, StringComparison.Ordinal);   //the toggle still turns this one session
+
+        var (third, _) = await LaunchPlain(server, "/wild always\n/quit\n", ",\"wild\":true");
+        Assert.Contains("wild mode: off for this project", third, StringComparison.Ordinal);   //the toggle before it saved nothing, and every launch says so
+        var (fourth, _) = await LaunchPlain(server, "/wild\n/quit\n", ",\"wild\":true");
+        Assert.Contains("wild mode off", fourth, StringComparison.Ordinal);
+    }
+
+    //the file may hold a saved off, so the home's wild waits for a file that can be read
+    [Fact]
+    public async Task AN_UNREADABLE_PERMISSIONS_FILE_KEEPS_A_HOME_WIDE_WILD_OFF()
+    {
+        await using var server = new FakeOpenAiServer();
+        var path = PermissionStore.PathFor(_home, _cwd);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "{ \"wild\": fal");
+
+        var (stdout, stderr) = await LaunchPlain(server, "/wild\n/quit\n", ",\"wild\":true");
+
+        Assert.Contains("ignoring all grants, and wild mode stays off", stdout + stderr, StringComparison.Ordinal);
+        Assert.Contains("wild mode on", stdout, StringComparison.Ordinal);   //the toggle found it off
+
+        var (plain, plainErr) = await LaunchPlain(server, "/quit\n");   //nothing asked for wild, so the warning has nothing to add
+        Assert.Contains("ignoring all grants", plain + plainErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("wild mode", plain + plainErr, StringComparison.Ordinal);
+    }
+
+    //a grant alone says nothing about wild, so the file it lives in leaves the word to gatto.json
+    [Fact]
+    public async Task A_FILE_OF_GRANTS_WITH_NO_WILD_LEAVES_A_HOME_WIDE_WILD_ON()
+    {
+        await using var server = new FakeOpenAiServer();
+        var path = PermissionStore.PathFor(_home, _cwd);
+        PermissionStore.Load(_home, _cwd, out _).GrantShellPrefix("git status", persist: true);
+        Assert.DoesNotContain("wild", File.ReadAllText(path), StringComparison.Ordinal);
+
+        var (stdout, _) = await LaunchPlain(server, "/wild\n/quit\n", ",\"wild\":true");
+
+        Assert.Contains("wild mode off", stdout, StringComparison.Ordinal);   //the toggle found it on
     }
 
     //the off notice under a project veto names the file and nothing to turn off, since wild is already off
@@ -97,14 +139,14 @@ public class LaunchWarningsLaunchTests : IDisposable
     }
 
     [Fact]
-    public async Task WILD_NEVER_ON_A_GRANTED_FOLDER_SAYS_THE_GRANT_IS_REMOVED()
+    public async Task WILD_NEVER_ON_A_GRANTED_FOLDER_SAVES_OFF()
     {
         await using var server = new FakeOpenAiServer();
         PermissionStore.Load(_home, _cwd, out _).SetWild(true, persist: true);
 
         var (stdout, _) = await LaunchPlain(server, "/wild never\n/quit\n");
 
-        Assert.Contains("persistence removed from your gatto home", stdout, StringComparison.Ordinal);
+        Assert.Contains("new sessions in this project start with wild off", stdout, StringComparison.Ordinal);
         Assert.False(PermissionStore.Load(_home, _cwd, out _).Wild);
     }
 

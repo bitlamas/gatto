@@ -422,10 +422,10 @@ public class PermissionStoreTests : IDisposable
     }
 
     [Fact]
-    public void Wild_defaults_false_and_roundtrips_through_persist_and_load()
+    public void Wild_defaults_to_nothing_saved_and_roundtrips_through_persist_and_load()
     {
         var store = PermissionStore.Load(_root, _root, out _);
-        Assert.False(store.Wild);
+        Assert.Null(store.Wild);
 
         store.SetWild(true, persist: true);
         Assert.True(store.Wild);
@@ -433,6 +433,9 @@ public class PermissionStoreTests : IDisposable
         var reloaded = PermissionStore.Load(_root, _root, out var warning);
         Assert.Null(warning);
         Assert.True(reloaded.Wild);
+
+        store.SetWild(false, persist: true);
+        Assert.False(PermissionStore.Load(_root, _root, out _).Wild);
     }
 
     [Fact]
@@ -444,7 +447,7 @@ public class PermissionStoreTests : IDisposable
 
         var store = PermissionStore.Load(_root, _root, out var warning);
         Assert.NotNull(warning);                      //the wrong type must surface a load warning.
-        Assert.False(store.Wild);
+        Assert.Null(store.Wild);
         Assert.False(store.AllowsShell("git status"));   //fail closed means no grant survives a corrupt file.
     }
 

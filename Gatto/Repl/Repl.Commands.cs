@@ -543,16 +543,11 @@ public sealed partial class Repl
             case "always":
                 wild.On = true;
                 persistWild?.Invoke(true);
-                return [WildSays(true), "persisted for this project in your gatto home, /wild never removes it"];
+                return [WildSays(true), CommandText.WildSaved(true)];
             case "never":
                 wild.On = false;
-                var hadGrant = wildPersisted?.Invoke() == true;   //read before the persist below clears the grant
                 persistWild?.Invoke(false);
-                //the next-launch row only where gatto.json's wild would really start the next launch, a project veto keeps it off
-                SystemLine off = wildFromHome && wild.ForbiddenBy is null
-                    ? "wild mode off for this session, gatto.json sets \"wild\": true, so it is on again next launch"
-                    : WildSays(false);
-                return hadGrant ? [off, (SystemLine)"persistence removed from your gatto home"] : [off];
+                return [WildSays(false), CommandText.WildSaved(false, changeable: wild.ForbiddenBy is null)];   //under the project's veto /wild always is refused
             default:
                 return [WildUsage];
         }
