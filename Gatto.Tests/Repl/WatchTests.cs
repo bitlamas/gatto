@@ -442,6 +442,41 @@ public sealed class WatchTests : IDisposable
         Assert.Equal(Enumerable.Range(1, 8).Select(i => $"letter {i}"), Got().Select(Body));
     }
 
+    //the sink frees the held letters, so the release always falls between the first held name and the last
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_RELEASE_IN_THE_MIDDLE_OF_A_SCAN_HANDS_THE_HELD_LETTERS_OVER_IN_NAME_ORDER(bool typed)
+    {
+        Directory.CreateDirectory(Folder);
+        var (first, last) = (Letter("a.md", "one"), Letter("c.md", "three"));
+        Letter("b.md", "two");
+        _watch = Watch.Arm(Folder, (w, text) =>
+        {
+            lock (_got) _got.Add(text);
+            if (Body(text) == "two") { if (typed) w.Typed(); else w.Release(); }
+            return true;
+        }, _ => { }, held: [first, last]);
+        _watch.Start();
+        WaitFor(3);
+        Assert.Equal(["two", "one", "three"], Got().Select(Body));
+    }
+
+    //a held set given from outside may spell a name in another case, which is the same file only where case does not count
+    [Fact]
+    public async Task A_HELD_PATH_IN_ANOTHER_CASE_HOLDS_THE_LETTER_WHERE_CASE_DOES_NOT_COUNT()
+    {
+        Directory.CreateDirectory(Folder);
+        Letter("a.md", "one");
+        Letter("b.md", "two");
+        _watch = Watch.Arm(Folder, (_, text) => { lock (_got) _got.Add(text); return true; }, _ => { }, held: [Path.Combine(Folder, "A.md")]);
+        _watch.Start();
+        WaitFor(1);
+        await Settle();
+        string[] expected = Gatto.Core.PathCase.Comparer.Equals("a", "A") ? ["two"] : ["one", "two"];
+        Assert.Equal(expected, Got().Select(Body));
+    }
+
     [Fact]
     public async Task A_HELD_LETTER_DELETED_BEFORE_THE_RELEASE_IS_NOT_HANDED_OVER_AND_NOTHING_IS_SAID()
     {

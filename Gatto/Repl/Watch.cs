@@ -168,6 +168,9 @@ internal sealed class Watch : IDisposable
         try { paths = Gatto.Core.Listing.Letters(Folder); }
         catch (Exception) { return true; }   //a folder gone or locked for a moment is tried again
         Array.Sort(paths, StringComparer.OrdinalIgnoreCase);
+        //the pass keeps to what was held as it began, a release in the middle of one would hand the later names over first
+        HashSet<string> held;
+        lock (_lock) held = new(_held, _held.Comparer);
         var again = false;
         foreach (var path in paths)
         {
@@ -175,7 +178,7 @@ internal sealed class Watch : IDisposable
             lock (_lock)
             {
                 if (_off.IsCancellationRequested || _paused || (_pause ? _count + _pending : _pending) >= K) return again;
-                if (_seen.Contains(path) || _held.Contains(path)) continue;
+                if (_seen.Contains(path) || held.Contains(path)) continue;
             }
             string? body;
             try { body = ReadBody(path); }
