@@ -66,11 +66,11 @@ public sealed partial class FooterContextTests : IDisposable
         Assert.InRange(footer, screen - 1, screen + 1);
     }
 
-    private Gatto.Repl.Repl Plain(FakeChatClient client, int window)
+    private Gatto.Repl.Repl Plain(FakeChatClient client, int window, ReasoningHistory history = ReasoningHistory.All)
     {
         var tools = new ToolRegistry();
         tools.Register(new WordyTool());
-        var loop = new AgentLoop(client, tools, new HookBus(), new TestToolContext(_cwd), "m");
+        var loop = new AgentLoop(client, tools, new HookBus(), new TestToolContext(_cwd), "m", reasoningHistory: history);
         return new Gatto.Repl.Repl(loop, new Gatto.Core.Session.Conversation("sys"), "generalist", "m", null, client, null, window, _cwd,
             () => Composed.Text("sys"), _ => new Gatto.Repl.RoleSwitchResult(false, "", null, null, "unused"));
     }
@@ -90,6 +90,44 @@ public sealed partial class FooterContextTests : IDisposable
         await Plain(client, 2_300).RunAsync(CancellationToken.None);
 
         Assert.Equal(offers, written.ToString().Contains("context 85% full", StringComparison.Ordinal));
+    }
+
+    //the next request leaves the reasoning of the last reply out under none, so neither figure may hold it
+    [Theory]
+    [InlineData(ReasoningHistory.All, true)]
+    [InlineData(ReasoningHistory.None, false)]
+    public async Task THE_OFFER_COUNTS_THE_LAST_REPLY_AS_IT_IS_SENT_BACK(ReasoningHistory history, bool offers)
+    {
+        var client = new FakeChatClient();
+        client.EnqueueTurn(new StreamEvent.ReasoningDelta(new string('r', 8_000)), new StreamEvent.TextDelta("ok"), new StreamEvent.Finished("stop", new Usage(100, 1)));
+        var written = new StringWriter();
+        Console.SetOut(written);
+        Console.SetIn(new StringReader("hello\n/quit\n"));
+
+        await Plain(client, 2_300, history).RunAsync(CancellationToken.None);
+
+        Assert.Equal(offers, written.ToString().Contains("context 85% full", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(ReasoningHistory.All, 21)]
+    [InlineData(ReasoningHistory.None, 1)]
+    public async Task THE_FOOTER_COUNTS_THE_LAST_REPLY_AS_IT_IS_SENT_BACK(ReasoningHistory history, int percent)
+    {
+        RichReplHarness? h = null;
+        h = new RichReplHarness(_cwd, width: 120, height: 40, contextBudget: 10_000,
+            contextInputs: usage =>
+            {
+                h!.Loop.EnableAutoCompact(null, usage, null);   //the harness arms no loop, so the first command hands it the state the footer reads
+                return new ContextInputs("m", "sys", [], [], [], new RequestShape([], null, null, history), 10_000, null, 1.0, null, null);
+            });
+        h.Loop.UpdateReasoningHistory(history);
+        h.Client.EnqueueTurn(new StreamEvent.ReasoningDelta(new string('r', 8_000)), new StreamEvent.TextDelta("the reply"), new StreamEvent.Finished("stop", new Usage(100, 1)));
+        h.Keys.Line("/context").Line("hello");
+
+        await h.RunUntilAsync(() => h.Saw("the reply") && h.FinalFrame().Any(r => r.Contains($"ctx {percent}%", StringComparison.Ordinal)));
+
+        Assert.Contains(h.FinalFrame(), r => r.Contains($"ctx {percent}%", StringComparison.Ordinal));
     }
 
     [Fact]

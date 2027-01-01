@@ -45,7 +45,11 @@ public sealed partial class Repl
     }
 
     //the figure the footer shows, the server's last count and what was added since, or gatto's estimate while there is none
-    private int RequestTokens(IReadOnlyList<ChatMessage> held) => ContextBudget.UsedTokens(held, _usageState) ?? RequestEstimate(held);
+    private int RequestTokens(IReadOnlyList<ChatMessage> held) => CountedTokens(held) ?? RequestEstimate(held);
+
+    //the server's last count and what was added since, as the next request sends it, so reasoning the model is not sent back is left out
+    private int? CountedTokens(IReadOnlyList<ChatMessage> held) =>
+        ContextBudget.UsedTokens(ContextBudget.ShapeReasoning(ContextBudget.ShapeUpdates(held), loop.RequestShape.ReasoningHistory), _usageState);
 
     //the size of the request as it would go out now, the tool definitions in it, which a role switch or a source turned off changes at once
     private int RequestEstimate(IReadOnlyList<ChatMessage> held)
