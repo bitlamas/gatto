@@ -719,9 +719,88 @@ public sealed partial class ContextBlockLaunchTests : IDisposable
         Assert.InRange(CountOn(@"tool results \S 1", stdout), 10, 600);
     }
 
-    //the count on the row with this label, past its swatch and the mark of an estimate, which differ between the two glyph sets
-    private static int CountOn(string label, string stdout) =>
-        int.Parse(Regex.Match(stdout, $@"\S {label}\s+\D?([\d,]+)\s+[\d.]+%").Groups[1].Value.Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture);
+    private string ProjectNotes => Path.Combine(_cwd, "GATTO.md");
+
+    private const string FilesRow = @"context files \S 1";
+
+    //a resume sends the recorded prompt again, so the row measures the file as the session read it, whatever became of it since
+    [Theory]
+    [InlineData("short")]
+    [InlineData(null)]
+    public async Task CONTEXT_ON_A_RESUME_COUNTS_THE_CONTEXT_FILE_THE_MODEL_STILL_HOLDS(string? now)
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        File.WriteAllText(ProjectNotes, new string('g', 3_000));
+        await OneShot(server, "one");
+        if (now is null) File.Delete(ProjectNotes); else File.WriteAllText(ProjectNotes, now);
+
+        var (before, _) = await Launch(["--continue"], [("/context", null), ("/quit", null)]);
+        for (var i = 0; i < 2; i++) server.Enqueue(Answer("ok"));
+        var (after, _) = await Launch(["--continue"], [("two", null), ("/context", null), ("/quit", null)]);
+
+        Assert.Contains(new string('g', 3_000), SystemOf(server.RequestBodies[^1]), StringComparison.Ordinal);
+        Assert.InRange(CountOn(FilesRow, before), 750, 1_000);
+        Assert.InRange(CountOn(FilesRow, after), 750, 1_000);
+    }
+
+    //the summary sits behind the parts, so it moves none of them
+    [Fact]
+    public async Task CONTEXT_ON_A_RESUME_AFTER_A_COMPACT_COUNTS_THE_CONTEXT_FILE_THE_MODEL_STILL_HOLDS()
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        File.WriteAllText(ProjectNotes, new string('g', 3_000));
+        await Compacting(server, ("one", null), ("/compact", null), ("two", null));
+        File.WriteAllText(ProjectNotes, "short");
+
+        var (stdout, _) = await Launch(["--continue"], [("/context", null), ("/quit", null)]);
+
+        Assert.InRange(CountOn(FilesRow, stdout), 750, 1_000);
+        Assert.Contains(ContextCount.CompactSummary, stdout, StringComparison.Ordinal);
+    }
+
+    //both compose the prompt again from the files as they are now, so the row follows them
+    [Theory]
+    [InlineData("/new")]
+    [InlineData("/compact")]
+    public async Task CONTEXT_AFTER_A_RECOMPOSE_IN_A_RESUMED_SESSION_COUNTS_THE_FILE_AS_IT_IS_NOW(string line)
+    {
+        await using var server = new FakeOpenAiServer();
+        WriteConfig(server);
+        File.WriteAllText(ProjectNotes, new string('g', 3_000));
+        await Compacting(server, ("one", null));
+        File.WriteAllText(ProjectNotes, "short");
+
+        //grown while the session is open, so neither the recorded prompt nor the one this launch composed has its size
+        var (stdout, _) = await Launch(["--continue"], [(line, () => File.WriteAllText(ProjectNotes, new string('n', 6_000))), ("/context", null), ("/quit", null)]);
+
+        Assert.InRange(CountOn(FilesRow, stdout), 1_500, 1_750);
+    }
+
+    //the pick composes the same text as this launch did, which is not the one the session holds
+    [Fact]
+    public async Task THE_SAME_MODEL_PICKED_AGAIN_AFTER_A_RESUME_KEEPS_THE_ROWS_OF_THE_SESSION()
+    {
+        await using var server = new FakeOpenAiServer();
+        File.WriteAllText(Path.Combine(_home, "gatto.json"),
+            $$$"""{"endpoints":{"listed":{"base_url":"{{{server.BaseUrl}}}","models":["test-model"]}},"defaults":{"listed":{"model":"test-model"}},"default_endpoint":"listed"}""");
+        File.WriteAllText(ProjectNotes, new string('g', 3_000));
+        await OneShot(server, "one");
+        File.WriteAllText(ProjectNotes, "short");
+
+        var (stdout, _) = await Launch(["--continue"], [("/model test-model", null), ("/context", null), ("/quit", null)]);
+
+        Assert.InRange(CountOn(FilesRow, stdout), 750, 1_000);
+    }
+
+    //the count on the row with this label, past its swatch and the mark of an estimate, which differ between the two glyph sets. the share beside it is drawn only where the window is known
+    private static int CountOn(string label, string stdout)
+    {
+        var row = Regex.Match(stdout, $@"\S {label}\s+\D?([\d,]+)(\s+[\d.]+%|\r?$)", RegexOptions.Multiline);
+        Assert.True(row.Success, stdout);
+        return int.Parse(row.Groups[1].Value.Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     //the opening of one /context screen, its dot left open since the two glyph sets differ in it
     [GeneratedRegex(@"context \S [\d,]+ of ")]

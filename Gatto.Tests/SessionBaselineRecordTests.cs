@@ -25,7 +25,8 @@ public sealed class SessionBaselineRecordTests : IDisposable
 
     private static SessionBaseline Baseline(BaselineSources sources, ThinkingMark? thinking = null) =>
         new(3, "generalist", "test-model", "none", thinking ?? new ThinkingMark("high", "{\"chat_template_kwargs\":{\"enable_thinking\":true}}"),
-            new List<ToolMark> { new("read_file", "t1"), new("shell", "t2") }, sources);
+            new List<ToolMark> { new("read_file", "t1"), new("shell", "t2") }, sources,
+            Parts: [new("system prompt", null, 812), new(null, null, 40), new("context files", "2", 1_200)]);
 
     //the round trip compares every field, a list element by element
     private static bool SameSources(BaselineSources a, BaselineSources b) =>
@@ -41,6 +42,7 @@ public sealed class SessionBaselineRecordTests : IDisposable
             (actual!.Seq, actual.Role, actual.Model, actual.ReasoningHistory, actual.Thinking));
         Assert.True(BaselineMarks.SameTools(expected.Tools, actual.Tools));
         Assert.True(SameSources(expected.Sources, actual.Sources));
+        Assert.Equal(expected.Parts, actual.Parts);
     }
 
     private static SessionBaseline? RoundTrip(SessionBaseline b)
@@ -101,6 +103,18 @@ public sealed class SessionBaselineRecordTests : IDisposable
         Assert.NotNull(back);
         Assert.Null(back!.Sources.Blocks);
         Assert.Equal(Full().Skills, back.Sources.Skills);
+    }
+
+    //a session from before the field still resumes, and its screen counts the parts of the launch that reads it
+    [Fact]
+    public void A_RECORD_WITH_NO_PARTS_KEEPS_ITS_BASELINE_AND_WRITES_NO_ARRAY()
+    {
+        foreach (var none in new[] { null, Array.Empty<SystemPartMark>() })
+        {
+            var bare = Baseline(Full()) with { Parts = none };
+            Assert.DoesNotContain("\"parts\"", SessionStore.ChatJson(new ChatMessage("system", "sys"), null, bare), StringComparison.Ordinal);
+            AssertSame(bare with { Parts = null }, RoundTrip(bare));
+        }
     }
 
     [Fact]

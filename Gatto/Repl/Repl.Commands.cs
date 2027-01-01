@@ -23,11 +23,12 @@ public sealed partial class Repl
     private async Task<ContextFigures?> ContextFiguresAsync(CancellationToken ct) =>
         contextInputs is null ? null : await ContextCount.BuildAsync(Own(contextInputs(_usageState)), tokenCounter, ct) with { Folder = cwd };
 
-    //the text and the sources of the conversation itself, since a replay sends the recorded ones and not what this launch composed. one with no user message has sent nothing yet, whatever the loop sent for the one before it
+    //the text, its parts and its sources of the conversation itself, since a replay sends the recorded ones and not what this launch composed. one with no user message has sent nothing yet, whatever the loop sent for the one before it
     private ContextInputs Own(ContextInputs inputs)
     {
         var held = convo.MessagesSnapshot();
-        var own = inputs with { SystemText = held.FirstOrDefault(m => m.Role == "system")?.Content ?? inputs.SystemText, Sources = convo.Baseline?.Sources };
+        var (text, baseline) = (held.FirstOrDefault(m => m.Role == "system")?.Content ?? inputs.SystemText, convo.Baseline);
+        var own = inputs with { SystemText = text, SystemParts = ContextCount.SystemParts(text, baseline?.Parts) ?? inputs.SystemParts, Sources = baseline?.Sources };
         static bool Turn(ChatMessage m) => m.Role is not ("system" or "assistant");   //a role's opening line is an assistant record no request carried
         if (own.Shape.LastSent is not null && held.Any(Turn)) return own;
         own = own with { Shape = own.Shape with { LastSent = null }, LastTimings = null, LastUsage = null };

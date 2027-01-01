@@ -11,6 +11,8 @@ public sealed record PolicyMark(string Extension, string Line);
 public sealed record ContextBlockMark(string Extension, string Text);
 //one row of the skills list as composed, hashed over its two lines, so an edit to a body alone moves no mark
 public sealed record SkillRowMark(string Name, string Path, string Sha256);
+//one block of the composed system text and its length in characters, in the order of the text. the label is the row /context counts it on, null for an extension's block, which the sources name
+public sealed record SystemPartMark(string? Label, string? Detail, int Length);
 public sealed record ThinkingMark(string? Level, string? BodyJson)
 {
     //held compact, so a session record stays on one line and a body read back equals the live one however the profile indented it
@@ -41,7 +43,8 @@ public sealed record BaselineSources(
 public sealed record SessionBaseline(
     int Seq, string Role, string Model, string ReasoningHistory, ThinkingMark Thinking,
     IReadOnlyList<ToolMark> Tools, BaselineSources Sources,
-    string? Endpoint = null);   //the endpoint name the session ran on, null only in a record written before the field existed
+    string? Endpoint = null,   //the endpoint name the session ran on, null only in a record written before the field existed
+    IReadOnlyList<SystemPartMark>? Parts = null);   //where each part of the system text ends, so a replay counts the text it sends. null in a record that holds none
 
 //a composed system text and the baseline it came from, built only in full, since a dropped baseline makes the next resume reset
 public sealed record ComposedSystem(string Text, SessionBaseline? Baseline)

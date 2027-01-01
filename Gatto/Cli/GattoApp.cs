@@ -1450,7 +1450,7 @@ public static class GattoApp
             ResumeDecision? resumeDecision = null;
             ResumeDelta? resumeDelta = null;
             resumeLine = null;
-            convo = new Conversation(state.Comp.SystemText, baseline: state.NextBaseline(state.Comp.Sources));
+            convo = new Conversation(state.Comp.SystemText, baseline: state.NextBaseline(state.Comp));
             convo.SetGattoRole(state.Role.Name);   //the launch role name, so messages from before a /role replay with their own tint
             resumedFrom = null;
             var resumeSpan = continuePath is null ? default : trace.Open(Gatto.Core.Trace.Resume);

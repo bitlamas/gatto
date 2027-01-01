@@ -375,6 +375,19 @@ public sealed class SessionStore(string homePath, string cwd)
         w.WriteEndArray();
         WriteSources(w, b.Sources);
         if (b.Endpoint is not null) w.WriteString("endpoint", b.Endpoint);
+        if (b.Parts is { Count: > 0 } parts)
+        {
+            w.WriteStartArray("parts");
+            foreach (var p in parts)
+            {
+                w.WriteStartObject();
+                if (p.Label is not null) w.WriteString("label", p.Label);
+                if (p.Detail is not null) w.WriteString("detail", p.Detail);
+                w.WriteNumber("length", p.Length);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
         w.WriteEndObject();
     }
 
@@ -420,7 +433,11 @@ public sealed class SessionStore(string homePath, string cwd)
                 .Select(t => new ToolMark(t.GetProperty("name").GetString()!, t.GetProperty("sha256").GetString()!)).ToList();
             return new SessionBaseline(b.GetProperty("seq").GetInt32(), b.GetProperty("role").GetString()!, b.GetProperty("model").GetString()!,
                 b.GetProperty("reasoning_history").GetString()!, thinking, tools, ReadSources(b.GetProperty("sources")),
-                b.TryGetProperty("endpoint", out var ep) && ep.ValueKind == JsonValueKind.String ? ep.GetString() : null);   //absent in a record from before the field, and a required read would reset every such session
+                b.TryGetProperty("endpoint", out var ep) && ep.ValueKind == JsonValueKind.String ? ep.GetString() : null,   //absent in a record from before the field, and a required read would reset every such session
+                b.TryGetProperty("parts", out var pa)
+                    ? pa.EnumerateArray().Select(p => new SystemPartMark(p.TryGetProperty("label", out var l) ? l.GetString() : null,
+                        p.TryGetProperty("detail", out var dt) ? dt.GetString() : null, p.GetProperty("length").GetInt32())).ToList()
+                    : null);
         }
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
     }

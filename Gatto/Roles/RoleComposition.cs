@@ -21,6 +21,9 @@ public sealed record Composition(
 {
     //the rows the skills block took, empty when no block was composed, which /skills reads to say what the model was told
     public IReadOnlyList<Gatto.Core.Skills.SkillRow> ListedSkills { get; init; } = [];
+
+    //where each block of the text ends, which the session keeps beside the text
+    public IReadOnlyList<Gatto.Core.Client.SystemPartMark> PartMarks { get; init; } = [];
 }
 
 //role x model x context files, pure and total so /role and /compact can recompose through it
@@ -133,11 +136,8 @@ public static class RoleComposition
         foreach (var b in blocks) labelled.Add((null, null, b.Text));
         //last, so a second session in the same project re-reads this line and not the head before it. a raw role keeps it, it serves the user's tooling
         if (sessionId is { Length: > 0 }) labelled.Add(("session", null, Gatto.Core.Loop.Compactor.SessionLine(sessionId)));
-        var systemText = string.Join("\n\n", labelled.Select(p => p.Text));
-        //one part per source in first-seen order, the blocks of a source joined as the prompt joins them
-        var systemParts = labelled.Where(p => p.Label is not null).GroupBy(p => p.Label!)
-            .Select(g => new Gatto.Core.Loop.ContextPartText(g.Key, Gatto.Core.Loop.ContextGroup.Prefix, string.Join("\n\n", g.Select(p => p.Text)), g.First().Detail))
-            .ToList();
+        var systemText = string.Join(Gatto.Core.Loop.ContextCount.BlockGap, labelled.Select(p => p.Text));
+        var marks = labelled.Select(p => new Gatto.Core.Client.SystemPartMark(p.Label, p.Detail, p.Text.Length)).ToList();
 
         //the role's request wins, then an effort saved for a non-local endpoint, then the model's own default_effort, then Medium
         var effective = role.ThinkingRequested ?? savedEffort ?? model?.Profile.DefaultEffort ?? ThinkingLevel.Medium;
@@ -168,7 +168,7 @@ public static class RoleComposition
                 listed.Count == 0 ? null
                     : listed.Select(r => new Gatto.Core.Client.SkillRowMark(r.Name, r.Path, Gatto.Core.Client.BaselineMarks.Sha256Hex(Gatto.Core.Skills.SkillList.RowText(r)))).ToList(),
                 blocks.Count == 0 ? null : blocks),
-            systemParts)
-        { ListedSkills = listed };
+            Gatto.Core.Loop.ContextCount.SystemParts(systemText, marks) ?? [])
+        { ListedSkills = listed, PartMarks = marks };
     }
 }

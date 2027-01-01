@@ -45,6 +45,24 @@ public static class ContextCount
     //the label of what a compaction left of the conversation, which the system message carries
     public const string CompactSummary = "compact summary";
 
+    //what stands between two blocks of the system text, which the marks leave out
+    public const string BlockGap = "\n\n";
+
+    //a system text split by the marks it was composed with, one part per source in first-seen order, the blocks of a source joined as the prompt joins them. null when there are no marks or the text ends before they do
+    public static IReadOnlyList<ContextPartText>? SystemParts(string text, IReadOnlyList<SystemPartMark>? marks)
+    {
+        if (marks is not { Count: > 0 }) return null;
+        var (blocks, at) = (new List<(string Label, string? Detail, string Text)>(), 0);
+        foreach (var m in marks)
+        {
+            if (m.Length < 0 || m.Length > text.Length - at) return null;
+            if (m.Label is { } label) blocks.Add((label, m.Detail, text.Substring(at, m.Length)));
+            at += m.Length + BlockGap.Length;
+        }
+        return [.. blocks.GroupBy(b => b.Label).Select(g =>
+            new ContextPartText(g.Key, ContextGroup.Prefix, string.Join(BlockGap, g.Select(b => b.Text)), g.First().Detail))];
+    }
+
     //an extension's row by its file name, as /tools names it, so no extension can take the name of a part of gatto's own
     public static string ExtensionLabel(string name) => name + ".csx";
 

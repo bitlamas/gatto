@@ -56,7 +56,7 @@ internal sealed class LaunchState(
     //the session every composition names last, read from the store after it changed, so a rotation that never committed names nothing it began
     private SessionIdentity? Session => sessionOf?.Invoke();
     private string? SessionId => Session?.IdText;
-    internal BaselineSources LastComposedSources = null!;
+    private Composition LastComposed = null!;
     //the rows and parts of the last composition, which /new and /compact recompose without replacing Comp, so /skills and /context read these
     internal IReadOnlyList<SkillRow> LastListedSkills = [];
     internal IReadOnlyList<ContextPartText>? LastSystemParts;
@@ -158,7 +158,7 @@ internal sealed class LaunchState(
     private void Recorded(Composition comp, SkillSet skills)
     {
         LastComposedSystem = comp.SystemText;
-        LastComposedSources = comp.Sources;
+        LastComposed = comp;
         LastListedSkills = comp.ListedSkills;
         LastSystemParts = comp.SystemParts;
         Skills = skills;
@@ -502,8 +502,8 @@ internal sealed class LaunchState(
     internal static ThinkingMark ThinkingOf(Composition c) => new(c.Thinking.ToString().ToLowerInvariant(), c.ThinkingBody?.GetRawText());
 
     //the thinking is the one in force, which the effort switch and the toggle move away from what a fresh composition picks
-    internal SessionBaseline NextBaseline(BaselineSources sources) => new(++BaselineSeq, Role.Name, ModelString,
-        ReasoningHistory == ReasoningHistory.None ? "none" : "all", ThinkingOf(Comp), BaselineMarks.ToolsOf(Tools.Specs()), sources, EndpointName);
+    internal SessionBaseline NextBaseline(Composition composed) => new(++BaselineSeq, Role.Name, ModelString,
+        ReasoningHistory == ReasoningHistory.None ? "none" : "all", ThinkingOf(Comp), BaselineMarks.ToolsOf(Tools.Specs()), composed.Sources, EndpointName, composed.PartMarks);
 
     //a Toggle model stores its choice in the same ModelDefaultEffort slot, on as the map's on-level and off as None
     internal bool DefaultThinkOn(Model? m) =>
@@ -553,7 +553,7 @@ internal sealed class LaunchState(
             contextBlocks: BlocksFor(session, Role.Name, ModelString));
         //never Comp, which carries the effort and the toggle the user set, so a fresh composition here would record the role's default
         Recorded(composed, skills);
-        return new ComposedSystem(LastComposedSystem, NextBaseline(composed.Sources)) { Aside = MemoryIndex.Aside(memory.ShownLines, memory.TruncatedLines) };
+        return new ComposedSystem(LastComposedSystem, NextBaseline(composed)) { Aside = MemoryIndex.Aside(memory.ShownLines, memory.TruncatedLines) };
     }
 
     //the three variables a shell child reads, rewritten only where the launch arms or a switch commits, so a refused command moves nothing
@@ -612,7 +612,7 @@ internal sealed class LaunchState(
         _launchTheme?.SetRoleTint(Role.Name, switchedTint?.Dark ?? Theme.Accent, switchedTint?.Light);
         AdoptEnvironment();   //the switch committed, so shell children read the new role's endpoint, model and level
         return new RoleSwitchResult(true, Role.Name, ModelString, Comp.SystemText, null,
-            ThinkingFooterName(), NextBaseline(Comp.Sources), switchedTint, Role.Avatar, Role.FirstMessage);
+            ThinkingFooterName(), NextBaseline(Comp), switchedTint, Role.Avatar, Role.FirstMessage);
     }
 
     //arms a model and leaves the role's gates alone, the decision is in ModelSwitch.Decide and the side effects here only on success
@@ -664,7 +664,7 @@ internal sealed class LaunchState(
             return new ModelSwitchResult(true, requestedModel,
                 string.Equals(systemBefore, Comp.SystemText, StringComparison.Ordinal) ? null : Comp.SystemText,
                 ContextBudget, null, null,
-                ThinkingFooterName(), ThinkCap == ThinkCapability.Toggle, ThinkingUnavailable(), NextBaseline(LastComposedSources));
+                ThinkingFooterName(), ThinkCap == ThinkCapability.Toggle, ThinkingUnavailable(), NextBaseline(LastComposed));
         }
 
         //refused here as well as at the Repl's gate, so a remote endpoint never reaches the serving machinery below
@@ -759,7 +759,7 @@ internal sealed class LaunchState(
         return new ModelSwitchResult(true, outcome.ModelId, outcome.SystemText, ContextBudget,
             SwapConfirm.SwitchNotice(confirmed, outgoing?.Id, outcome.ModelId) ?? outcome.Message,
             loaded?.NCtx, ThinkingFooterName(), ThinkCap == ThinkCapability.Toggle,
-            ThinkingUnavailable(), NextBaseline(Comp.Sources));
+            ThinkingUnavailable(), NextBaseline(Comp));
     }
 
     //the id as its folder spells it, so a record is matched by the name it was written under. null when it does not load, and the switch says why

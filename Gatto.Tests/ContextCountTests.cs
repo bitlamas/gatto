@@ -271,4 +271,29 @@ public class ContextCountTests
         Assert.All(c.SystemParts!, p => Assert.Contains(p.Text.Split("\n\n")[0], c.SystemText));
         Assert.Equal(c.SystemText.Length, c.SystemParts!.Sum(p => p.Text.Length) + 2 * (c.SystemParts!.Count - 1) + 0);
     }
+
+    private static readonly SystemPartMark[] Marks = [new("system prompt", null, 4), new("system prompt", null, 3), new(null, null, 5), new("context files", "2", 1), new("session", null, 2)];
+
+    //an extension's block has its own row from the sources, so its text is stepped over and is on no row here
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n\nwhat a compaction added")]
+    public void THE_MARKS_SPLIT_A_TEXT_INTO_THE_PARTS_IT_WAS_COMPOSED_FROM(string behind)
+    {
+        var parts = ContextCount.SystemParts("head\n\nenv\n\nzzzzz\n\nf\n\nid" + behind, Marks)!;
+
+        Assert.Equal([("system prompt", null, "head\n\nenv"), ("context files", "2", "f"), ("session", null, "id")], parts.Select(p => (p.Label, p.Detail, p.Text)));
+        Assert.All(parts, p => Assert.Equal(ContextGroup.Prefix, p.Group));
+    }
+
+    //a text the marks do not describe is split by none of them, and the screen keeps the parts it was handed
+    [Fact]
+    public void MARKS_PAST_THE_END_OF_A_TEXT_SPLIT_NOTHING()
+    {
+        Assert.Null(ContextCount.SystemParts("head\n\nenv\n\nzzzzz\n\nf\n\ni", Marks));
+        Assert.Null(ContextCount.SystemParts("head", Marks));
+        Assert.Null(ContextCount.SystemParts("head", [new("system prompt", null, -1)]));
+        Assert.Null(ContextCount.SystemParts("head", []));
+        Assert.Null(ContextCount.SystemParts("head", null));
+    }
 }
